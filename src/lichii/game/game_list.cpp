@@ -1024,6 +1024,7 @@ void GameList::AddGamePopup(Spotlight::Menu& context_menu, u64 program_id, const
     QMenu* shortcut_menu = group(context_menu, tr("Add to desktop"), u"push-pin");
     QAction* create_desktop_shortcut = shortcut_menu->addAction(tr("Desktop"));
     QAction* create_applications_menu_shortcut = shortcut_menu->addAction(tr("Applications menu"));
+    QAction* create_steam_shortcut = shortcut_menu->addAction(tr("Steam"));
 #endif
     context_menu.addSeparator();
     QAction* favorite = context_menu.addAction(tr("Add to favourites\tF"));
@@ -1194,6 +1195,9 @@ void GameList::AddGamePopup(Spotlight::Menu& context_menu, u64 program_id, const
             [this, program_id, path]() {
                 emit CreateShortcut(program_id, path, QtCommon::Game::ShortcutTarget::Applications);
             });
+    connect(create_steam_shortcut, &QAction::triggered, this, [this, program_id, path]() {
+        emit CreateShortcut(program_id, path, QtCommon::Game::ShortcutTarget::Steam);
+    });
 #endif
     connect(properties, &QAction::triggered, this,
             [this, program_id, path]() { emit OpenPerGameGeneralRequested(program_id, path); });
