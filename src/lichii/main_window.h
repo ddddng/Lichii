@@ -73,6 +73,7 @@ class QMenu;
 class QHBoxLayout;
 class WaitTreeWidget;
 class PerformanceOverlay;
+class ScreenshotFeedback;
 namespace Spotlight {
 class FullscreenHint;
 class InGameBar;
@@ -455,6 +456,9 @@ private slots:
     void OnCreateHomeMenuDesktopShortcut();
     void OnCreateHomeMenuApplicationMenuShortcut();
     void OnCaptureScreenshot();
+    void OnScreenshotSaved(bool success);
+    /// The game's picture in global coordinates, for the screenshot feedback.
+    QRect ScreenshotFeedbackArea() const;
     void OnReportBug();
     /// Checks for decryption keys; `prompt` asks to install them when they are missing.
     void OnCheckFirmwareDecryption(bool prompt = true);
@@ -617,6 +621,7 @@ private:
     Spotlight::StoppingOverlay* shutdown_dialog{};
     BugReportDialog* bug_report_dialog{};
     PerformanceOverlay* perf_overlay = nullptr;
+    ScreenshotFeedback* screenshot_feedback = nullptr;
 #ifdef HAS_RESHADE
     ConfigurePostProcessing* post_processing_dialog = nullptr;
 #endif
