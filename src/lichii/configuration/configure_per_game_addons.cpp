@@ -18,9 +18,10 @@
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QString>
-#include <QStringList>
 #include <QTimer>
 #include <QTreeView>
+
+#include <QStringList>
 
 #include "common/common_types.h"
 #include "configuration/addon/mod_select_dialog.h"
@@ -275,16 +276,21 @@ void ConfigurePerGameAddons::AddonDeleteRequested(QList<QModelIndex> selected) {
             failed << index.data().toString();
     }
 
-    if (failed.empty()) {
-        QtCommon::Frontend::Information(tr("Successfully deleted"),
-                                        tr("Successfully deleted all selected mods."));
-    } else {
+    if (!failed.empty()) {
         QtCommon::Frontend::Warning(
             tr("Some add-ons could not be deleted"),
             tr("Failed to delete the following add-ons:\n%1\n\nCheck that no other program is "
                "using them and try again.")
                 .arg(failed.join(QStringLiteral("\n"))));
+        item_model->removeRows(0, item_model->rowCount());
+        list_items.clear();
+        LoadConfiguration();
+        UISettings::values.is_game_list_reload_pending.exchange(true);
+        return;
     }
+
+    QtCommon::Frontend::Information(tr("Successfully deleted"),
+                                    tr("Successfully deleted all selected mods."));
 
     item_model->removeRows(0, item_model->rowCount());
     list_items.clear();
