@@ -1021,7 +1021,7 @@ void GameList::AddGamePopup(Spotlight::Menu& context_menu, u64 program_id, const
 #endif
     archive->menuAction()->setVisible(!archive->isEmpty());
 #if !defined(__APPLE__)
-    QMenu* shortcut_menu = group(context_menu, tr("Add to desktop"), u"push-pin");
+    QMenu* shortcut_menu = group(context_menu, tr("Create shortcut"), u"push-pin");
     QAction* create_desktop_shortcut = shortcut_menu->addAction(tr("Desktop"));
     QAction* create_applications_menu_shortcut = shortcut_menu->addAction(tr("Applications menu"));
     QAction* create_steam_shortcut = shortcut_menu->addAction(tr("Steam"));
