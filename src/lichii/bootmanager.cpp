@@ -35,6 +35,7 @@
 #include <QLayout>
 #include <QList>
 #include <QMessageBox>
+#include <QPointer>
 #include <QScreen>
 #include <QSize>
 #include <QStringLiteral>
@@ -818,6 +819,8 @@ bool GRenderWindow::CaptureScreenshot(const QString& screenshot_path) {
     }()};
 
     screenshot_image = QImage(QSize(layout.width, layout.height), QImage::Format_RGB32);
+    // The window can close while the screenshot is still being written.
+    const QPointer<GRenderWindow> window{this};
     renderer.RequestScreenshot(
         screenshot_image.bits(),
         [=, this](bool invert_y) {
@@ -834,9 +837,16 @@ bool GRenderWindow::CaptureScreenshot(const QString& screenshot_path) {
             } else {
                 LOG_ERROR(Frontend, "Failed to save screenshot to \"{}\"", std_screenshot_path);
             }
-            // This runs on the renderer's thread.
+            // This runs on the renderer's thread: the application, which outlives the window,
+            // delivers the result while the window is still open.
             QMetaObject::invokeMethod(
-                this, [this, saved] { emit ScreenshotSaved(saved); }, Qt::QueuedConnection);
+                QCoreApplication::instance(),
+                [window, saved] {
+                    if (window) {
+                        emit window->ScreenshotSaved(saved);
+                    }
+                },
+                Qt::QueuedConnection);
         },
         layout);
     return true;
