@@ -259,8 +259,12 @@ SDL_Window* EmuWindow_SDL3::CreateRenderWindow(const char* title, SDL_WindowFlag
                 width, height, usable.w - left - right, usable.h - top - bottom);
             if (inner.width != width || inner.height != height) {
                 SDL_SetWindowSize(window, inner.width, inner.height);
-                SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED_DISPLAY(target),
-                                      SDL_WINDOWPOS_CENTERED_DISPLAY(target));
+                // Centre the whole frame, not just the client area, so the title bar stays
+                // inside the display.
+                const auto origin = ::EmuWindow::CenterFrameInArea(
+                    usable.x, usable.y, usable.w, usable.h, inner.width, inner.height, top, left,
+                    bottom, right);
+                SDL_SetWindowPosition(window, origin.x, origin.y);
                 SDL_SyncWindow(window);
             }
         }

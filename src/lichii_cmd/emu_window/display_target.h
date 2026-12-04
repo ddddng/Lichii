@@ -63,4 +63,21 @@ inline WindowSize FitWindowToArea(int width, int height, int area_width, int are
     return {fitted < 1 ? 1 : fitted, area_height};
 }
 
+struct WindowOrigin {
+    int x;
+    int y;
+};
+
+// Client-area origin that centres the decorated frame (client plus title bar and borders) inside
+// an area. SDL_WINDOWPOS_CENTERED_DISPLAY centres the client rect alone, which leaves the title
+// bar above the area when the borders are uneven.
+inline WindowOrigin CenterFrameInArea(int area_x, int area_y, int area_width, int area_height,
+                                      int client_width, int client_height, int top, int left,
+                                      int bottom, int right) {
+    const int frame_width = client_width + left + right;
+    const int frame_height = client_height + top + bottom;
+    return {area_x + (area_width - frame_width) / 2 + left,
+            area_y + (area_height - frame_height) / 2 + top};
+}
+
 } // namespace EmuWindow

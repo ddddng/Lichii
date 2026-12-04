@@ -7,6 +7,7 @@
 
 #include "lichii_cmd/emu_window/display_target.h"
 
+using EmuWindow::CenterFrameInArea;
 using EmuWindow::DisplayTargetInRange;
 using EmuWindow::FitWindowToArea;
 using EmuWindow::ParseDisplayIndex;
@@ -79,4 +80,16 @@ TEST_CASE("A fitted window is never smaller than 1x1", "[lichii_cmd][display]") 
     const auto thin = FitWindowToArea(4000, 10, 100, 1000);
     CHECK((thin.width == 100));
     CHECK((thin.height >= 1));
+}
+
+TEST_CASE("CenterFrameInArea centres the decorated frame", "[display]") {
+    // Measured on an 854x480 display at (2560,0) with a 432 px usable height: client 698x393,
+    // borders top 31, left/right/bottom 8. The frame must start at y=0 and be centred in x.
+    const auto origin = CenterFrameInArea(2560, 0, 854, 432, 698, 393, 31, 8, 8, 8);
+    CHECK(((origin.x == 2638)));
+    CHECK(((origin.y == 31)));
+    // No borders: same as centring the client.
+    const auto plain = CenterFrameInArea(100, 50, 800, 600, 400, 300, 0, 0, 0, 0);
+    CHECK(((plain.x == 300)));
+    CHECK(((plain.y == 200)));
 }
