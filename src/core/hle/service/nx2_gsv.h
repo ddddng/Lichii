@@ -85,6 +85,7 @@
 #include "core/hle/service/nx2_stub_interface.h"
 #include "core/hle/service/nx2_fence_action.h"
 #include "core/hle/service/nx2_frame_interval.h"
+#include "core/hle/service/nx2_frames_ahead.h"
 #include "core/hle/service/nx2_hdr_notifications.h"
 #include "core/hle/service/nx2_image_layout.h"
 #include "core/hle/service/nx2_movie_clock.h"
@@ -2110,21 +2111,10 @@ private:
             const char* value = std::getenv("EDEN_NX2_FRAMES_AHEAD");
             return value == nullptr ? -1 : value[0] == '1' ? 1 : 0;
         }();
-        // Donkey Kong Bananza's channels wait on each other every frame, so it always ran a frame
-        // ahead, where it rewrote memory the GPU thread hadn't read yet (misread commands, then
-        // a freeze or crash; rubberbanding while moving). Title 1 runs ahead without either.
-        constexpr u64 DonkeyKongBananzaProgramId = 0x040074A01BF12000ULL;
-        // Ocarina waited ~12 ms a frame on its previous frame's fence here (#161).
-        constexpr u64 OcarinaOfTimeProgramId = 0x0400486024DEC000ULL;
-        constexpr u64 SplatoonRaidersProgramId = 0x0400380020056000ULL;
-        int frames_ahead = frames_ahead_setting;
+        // Per-title defaults (Nx2FramesAhead). Title 1 runs ahead without the problems listed
+        // there.
         const u64 app_program_id = system.GetApplicationProcessProgramID();
-        if (frames_ahead == -1 &&
-            (app_program_id == DonkeyKongBananzaProgramId || app_program_id == SplatoonRaidersProgramId)) {
-            frames_ahead = 0;
-        } else if (frames_ahead == -1 && app_program_id == OcarinaOfTimeProgramId) {
-            frames_ahead = 1;
-        }
+        int frames_ahead = Nx2FramesAhead(frames_ahead_setting, app_program_id);
         constexpr u64 DuskbloodsNetworkTestProgramId = 0x0400D1D02399A000ULL;
         const bool duskbloods_auto_ahead =
             frames_ahead_setting == -1 && app_program_id == DuskbloodsNetworkTestProgramId;
