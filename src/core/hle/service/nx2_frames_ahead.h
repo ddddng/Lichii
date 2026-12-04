@@ -21,6 +21,8 @@ inline constexpr u64 OcarinaOfTime = 0x0400486024DEC000ULL;
 // 1.5x, uncapped, 33-37 FPS with 200-300 frames of 50 ms or more in 90 s, against 53 FPS and
 // under 10 such frames a frame ahead.
 inline constexpr u64 FireEmblemFortunesWeave = 0x04007EF01F8AE000ULL;
+// Its GPU channels wait on semaphores the game releases only after the present returns.
+inline constexpr u64 DuskbloodsNetworkTest = 0x0400D1D02399A000ULL;
 } // namespace Nx2FramesAheadTitles
 
 /// Which fence a present waits for: this frame's (0), the previous frame's, so the game prepares
@@ -35,10 +37,22 @@ inline constexpr u64 FireEmblemFortunesWeave = 0x04007EF01F8AE000ULL;
     if (program_id == DonkeyKongBananza || program_id == SplatoonRaiders) {
         return 0;
     }
-    if (program_id == OcarinaOfTime || program_id == FireEmblemFortunesWeave) {
+    if (program_id == OcarinaOfTime || program_id == FireEmblemFortunesWeave ||
+        program_id == DuskbloodsNetworkTest) {
         return 1;
     }
     return -1;
+}
+
+/// A frame ahead with the previous frame still on the GPU, the present also waits for this
+/// frame. Whether that wait gives up once a GPU channel suspends, as the adaptive mode does,
+/// instead of holding the present for up to 4 s: a suspended channel may need the present to
+/// return before this frame can finish. Only for the per-title defaults that need it; Ocarina of
+/// Time and an explicit EDEN_NX2_FRAMES_AHEAD=1 keep the fixed wait.
+[[nodiscard]] constexpr bool Nx2AheadWaitYields(int env_setting, u64 program_id) {
+    using namespace Nx2FramesAheadTitles;
+    return env_setting == -1 &&
+           (program_id == FireEmblemFortunesWeave || program_id == DuskbloodsNetworkTest);
 }
 
 } // namespace Service
