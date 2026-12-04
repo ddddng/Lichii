@@ -257,13 +257,26 @@ SDL_Window* EmuWindow_SDL3::CreateRenderWindow(const char* title, SDL_WindowFlag
         if (SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right)) {
             const auto inner = ::EmuWindow::FitWindowToArea(
                 width, height, usable.w - left - right, usable.h - top - bottom);
-            if (inner.width != width || inner.height != height) {
+            const bool resize = inner.width != width || inner.height != height;
+            if (resize) {
                 SDL_SetWindowSize(window, inner.width, inner.height);
-                // Centre the whole frame, not just the client area, so the title bar stays
-                // inside the display.
+                SDL_SyncWindow(window);
+            }
+            int client_x = 0;
+            int client_y = 0;
+            int client_w = 0;
+            int client_h = 0;
+            SDL_GetWindowPosition(window, &client_x, &client_y);
+            SDL_GetWindowSize(window, &client_w, &client_h);
+            // Centre the whole frame, not just the client area, so the title bar stays inside
+            // the display. A frame that already sits inside the usable bounds is left alone
+            // unless the window was just resized.
+            if (resize || !::EmuWindow::FrameInsideArea(usable.x, usable.y, usable.w, usable.h,
+                                                        client_x, client_y, client_w, client_h,
+                                                        top, left, bottom, right)) {
                 const auto origin = ::EmuWindow::CenterFrameInArea(
-                    usable.x, usable.y, usable.w, usable.h, inner.width, inner.height, top, left,
-                    bottom, right);
+                    usable.x, usable.y, usable.w, usable.h, client_w, client_h, top, left, bottom,
+                    right);
                 SDL_SetWindowPosition(window, origin.x, origin.y);
                 SDL_SyncWindow(window);
             }

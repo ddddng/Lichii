@@ -80,4 +80,13 @@ inline WindowOrigin CenterFrameInArea(int area_x, int area_y, int area_width, in
             area_y + (area_height - frame_height) / 2 + top};
 }
 
+// True when the decorated frame (client at x,y plus the borders) lies fully inside the area.
+inline bool FrameInsideArea(int area_x, int area_y, int area_width, int area_height, int client_x,
+                            int client_y, int client_width, int client_height, int top, int left,
+                            int bottom, int right) {
+    return client_x - left >= area_x && client_y - top >= area_y &&
+           client_x + client_width + right <= area_x + area_width &&
+           client_y + client_height + bottom <= area_y + area_height;
+}
+
 } // namespace EmuWindow

@@ -9,6 +9,7 @@
 
 using EmuWindow::CenterFrameInArea;
 using EmuWindow::DisplayTargetInRange;
+using EmuWindow::FrameInsideArea;
 using EmuWindow::FitWindowToArea;
 using EmuWindow::ParseDisplayIndex;
 
@@ -92,4 +93,22 @@ TEST_CASE("CenterFrameInArea centres the decorated frame", "[display]") {
     const auto plain = CenterFrameInArea(100, 50, 800, 600, 400, 300, 0, 0, 0, 0);
     CHECK(((plain.x == 300)));
     CHECK(((plain.y == 200)));
+}
+
+TEST_CASE("FrameInsideArea separates containment from resizing", "[display]") {
+    // Usable 854x550, top border 31, other borders 0: the fit leaves an 854x500 client. Centring
+    // the client alone puts it at y=25, so the frame top is at -6 and the frame is not contained.
+    CHECK(((!FrameInsideArea(0, 0, 854, 550, 0, 25, 854, 500, 31, 0, 0, 0))));
+    // Centring the frame instead gives client y=31 + (550 - 531) / 2 = 40: contained.
+    const auto origin = CenterFrameInArea(0, 0, 854, 550, 854, 500, 31, 0, 0, 0);
+    CHECK(((origin.x == 0)));
+    CHECK(((origin.y == 40)));
+    CHECK(((FrameInsideArea(0, 0, 854, 550, origin.x, origin.y, 854, 500, 31, 0, 0, 0))));
+    // A frame already inside the area is reported contained, so it is never moved.
+    CHECK(((FrameInsideArea(0, 0, 854, 550, 0, 40, 854, 500, 31, 0, 0, 0))));
+    CHECK(((FrameInsideArea(2560, 0, 854, 432, 2638, 31, 698, 393, 31, 8, 8, 8))));
+    // Each edge reports a breach.
+    CHECK(((!FrameInsideArea(0, 0, 854, 550, 0, 40, 854, 500, 31, 8, 0, 0))));
+    CHECK(((!FrameInsideArea(0, 0, 854, 550, 0, 40, 855, 500, 31, 0, 0, 0))));
+    CHECK(((!FrameInsideArea(0, 0, 854, 550, 0, 51, 854, 500, 31, 0, 0, 0))));
 }
