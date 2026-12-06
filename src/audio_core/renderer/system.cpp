@@ -114,7 +114,7 @@ Result System::Initialize(const AudioRendererParameterInternal& params,
         return Service::Audio::ResultInsufficientBuffer;
     }
 
-    if (process_handle_ == 0) {
+    if (process_handle_ == 0 || transfer_memory == nullptr) {
         return Service::Audio::ResultInvalidHandle;
     }
 
