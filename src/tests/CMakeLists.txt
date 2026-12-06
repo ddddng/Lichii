@@ -177,6 +177,7 @@ add_executable(tests
     core/vfs_real.cpp
     core/multi_wait_bounds.cpp
     core/lm_log_reader.cpp
+    core/placeholder_cache_write.cpp
     core/vfs_file_flush.cpp
     core/kip_ini.cpp
     core/add_on_application_id.cpp
