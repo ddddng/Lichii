@@ -1755,24 +1755,37 @@ u8 FromVer3GetGlassType(u8 type) {
     return FromVer3GlassTypeTable[type];
 }
 
+namespace {
+// A Ver3 color is a 3-bit field, from a guest or an amiibo, but its table can hold fewer than
+// eight entries. An index past the table reads the first entry instead of past the array.
+constexpr std::size_t ClampVer3Index(u32 color, std::size_t size) {
+    return color < size ? static_cast<std::size_t>(color) : 0;
+}
+} // namespace
+
 FacelineColor GetFacelineColorFromVer3(u32 color) {
-    return static_cast<FacelineColor>(Ver3FacelineColorTable[color]);
+    return static_cast<FacelineColor>(
+        Ver3FacelineColorTable[ClampVer3Index(color, Ver3FacelineColorTable.size())]);
 }
 
 CommonColor GetHairColorFromVer3(u32 color) {
-    return static_cast<CommonColor>(Ver3HairColorTable[color]);
+    return static_cast<CommonColor>(
+        Ver3HairColorTable[ClampVer3Index(color, Ver3HairColorTable.size())]);
 }
 
 CommonColor GetEyeColorFromVer3(u32 color) {
-    return static_cast<CommonColor>(Ver3EyeColorTable[color]);
+    return static_cast<CommonColor>(
+        Ver3EyeColorTable[ClampVer3Index(color, Ver3EyeColorTable.size())]);
 }
 
 CommonColor GetMouthColorFromVer3(u32 color) {
-    return static_cast<CommonColor>(Ver3MouthColorTable[color]);
+    return static_cast<CommonColor>(
+        Ver3MouthColorTable[ClampVer3Index(color, Ver3MouthColorTable.size())]);
 }
 
 CommonColor GetGlassColorFromVer3(u32 color) {
-    return static_cast<CommonColor>(Ver3GlassColorTable[color]);
+    return static_cast<CommonColor>(
+        Ver3GlassColorTable[ClampVer3Index(color, Ver3GlassColorTable.size())]);
 }
 
 } // namespace Service::Mii::RawData
