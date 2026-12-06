@@ -499,6 +499,9 @@ void HLE_TransformFeedbackSetup::Execute(Core::System& system, Engines::Maxwell3
 void MacroInterpreterImpl::Execute(Core::System& system, Engines::Maxwell3D& maxwell3d, std::span<const u32> params, u32 method) {
     Reset();
 
+    if (params.empty()) {
+        return;
+    }
     registers[1] = params[0];
     parameters.resize(params.size());
     std::memcpy(parameters.data(), params.data(), params.size() * sizeof(u32));
@@ -530,6 +533,11 @@ void MacroInterpreterImpl::Reset() {
 /// the interpreter should keep running.
 /// @param is_delay_slot Whether the current step is being executed due to a delay slot in a previous instruction.
 bool MacroInterpreterImpl::Step(Core::System& system, Engines::Maxwell3D& maxwell3d, bool is_delay_slot) {
+    // The macro code is guest data: a branch or a missing exit can leave pc outside it.
+    if ((pc % sizeof(u32)) != 0 || pc / sizeof(u32) >= code.size()) {
+        LOG_ERROR(HW_GPU, "Macro program counter {:#x} is outside the macro code", pc);
+        return false;
+    }
     u32 base_address = pc;
 
     Macro::Opcode opcode = GetOpcode();
@@ -752,7 +760,11 @@ u32 MacroInterpreterImpl::Read(Engines::Maxwell3D& maxwell3d, u32 method) const 
 
 /// Returns the next parameter in the parameter queue.
 u32 MacroInterpreterImpl::FetchParameter() {
-    ASSERT(next_parameter_index < parameters.size());
+    if (next_parameter_index >= parameters.size()) {
+        LOG_ERROR(HW_GPU, "Macro fetched parameter {} of {}", next_parameter_index,
+                  parameters.size());
+        return 0;
+    }
     return parameters[next_parameter_index++];
 }
 
