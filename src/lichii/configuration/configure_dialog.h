@@ -6,14 +6,25 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
+#include <QComboBox>
 #include <QDialog>
-#include <QHash>
-#include "configuration/shared_widget.h"
-#include "qt_common/config/shared_translation.h"
+#include <QList>
+#include <QPixmap>
+#include <QPointer>
+#include <QString>
+#include "common/common_types.h"
+#include "common/settings_enums.h"
+#include "qt_common/config/uisettings.h"
 #include "qt_common/util/vk.h"
-#include "lichii/configuration/configuration_shared.h"
+
+#ifdef Q_OS_WIN
+#include "lichii/spotlight/top_bar.h"
+#endif
 
 namespace Core {
 class System;
@@ -30,6 +41,7 @@ class ConfigureGraphicsAdvanced;
 class ConfigureGraphicsExtensions;
 class ConfigureHotkeys;
 class ConfigureInput;
+class ConfigureMicrophone;
 class ConfigureProfileManager;
 class ConfigureSystem;
 class ConfigureNetwork;
@@ -37,6 +49,29 @@ class ConfigureUi;
 class ConfigureWeb;
 
 class HotkeyRegistry;
+class QAbstractButton;
+class QCheckBox;
+class QColor;
+class QComboBox;
+class QLabel;
+class QDateEdit;
+class QSlider;
+class QtConfig;
+class QVBoxLayout;
+
+namespace ConfigurationShared {
+class Builder;
+}
+
+namespace Settings {
+class BasicSetting;
+}
+
+namespace Spotlight {
+class PresetCard;
+class SettingsPage;
+class ToggleSwitch;
+}
 
 namespace InputCommon {
 class InputSubsystem;
@@ -51,9 +86,10 @@ class ConfigureDialog : public QDialog {
 
 public:
     explicit ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_,
-                             InputCommon::InputSubsystem* input_subsystem,
+                             InputCommon::InputSubsystem* input_subsystem_,
                              std::vector<VkDeviceInfo::Record>& vk_device_records,
-                             Core::System& system_, bool enable_web_config = true);
+                             Core::System& system_, QtConfig& config_,
+                             bool enable_web_config = true);
     ~ConfigureDialog() override;
 
     void ApplyConfiguration();
@@ -61,52 +97,179 @@ public:
     /// Drop the controller edits that were not applied; the Controls tab changes them live.
     void RestoreInputConfiguration();
 
+    /// Opens on the Controls page, where each player's buttons are mapped.
+    void OpenControls();
+
+    /// The games the Artwork page offers icons and banners for.
+    struct ArtworkGame {
+        QString title;
+        u64 program_id = 0;
+        QPixmap icon;
+    };
+    void SetArtworkGames(QList<ArtworkGame> games);
+
+    /// A new interface language was applied: the dialog closed to be opened again translated.
+    bool ReopenRequested() const {
+        return reopen_requested;
+    }
+
 private slots:
     void OnLanguageChanged(const QString& locale);
 
 signals:
     void LanguageChanged(const QString& locale);
-    void ExternalContentDirsChanged();
+    void FullscreenOnStartChanged(bool enabled);
+    void OpenGameFolderRequested(const QString& folder);
+    void GraphicsPresetChanged();
+    /// The background brightness slider moved; Spotlight::BackgroundTone holds the preview.
+    void BackgroundTonePreviewed();
+    /// A game's custom icon was set or removed on the Artwork page.
+    void CustomArtworkChanged(u64 program_id);
 
 private:
     void changeEvent(QEvent* event) override;
-    void showEvent(QShowEvent* event) override;
-    void RetranslateUI();
+    void reject() override;
+#ifdef Q_OS_WIN
+    bool event(QEvent* event) override;
+    bool nativeEvent(const QByteArray& event_type, void* message, qintptr* result) override;
 
-    /// Widens the dialog until the open page and its tab row fit without a horizontal scrollbar,
-    /// up to the screen width. A page that still does not fit is switched to its compact style.
-    void FitPageWidth();
+    Spotlight::WindowsWindowFrame window_frame;
+#endif
+    struct PresetSources {
+        QComboBox* resolution = nullptr;
+        QComboBox* filter = nullptr;
+        QComboBox* aa = nullptr;
+        QCheckBox* frame_generation = nullptr;
+        QComboBox* device = nullptr;
 
-    void HandleApplyButtonClicked();
+        bool CanApply() const;
+    };
 
-    void SetConfiguration();
-    void UpdateVisibleTabs();
-    void PopulateSelectionList();
+    void BuildSettings();
+    void SetupGraphics(int graphics);
+    void SetupControls(int controls);
+    void BuildGeneral(int general, int controls);
+    void BuildGraphics(int graphics);
+    void BuildControls(int category);
+    void BuildShortcuts(int general);
+    void BuildArtwork(int artwork);
+    void BuildChannel(int category);
+    void BuildSystem(int system_page);
+    void RebuildProfiles();
+    void EnsureInput();
+    void AddSettingRow(QVBoxLayout* group, QWidget* page, const Settings::BasicSetting& setting,
+                       const QString& title, const QString& detail, const QString& icon,
+                       const QColor& color);
+    PresetSources FindPresetSources() const;
+    const VkDeviceInfo::Record* SelectedGpu(const PresetSources& sources) const;
+    int CurrentPreset(const PresetSources& sources) const;
+    void ApplyPreset(const PresetSources& sources, int selection);
+    void BuildMicrophone(int category, ConfigureMicrophone* microphone);
+    void RebuildGameFolders();
+    QString GameFolderSummary() const;
+    void AddGameFolder();
+    void OpenGetStarted(int controls, const QList<Spotlight::PresetCard*>& presets);
 
     std::unique_ptr<Ui::ConfigureDialog> ui;
     HotkeyRegistry& registry;
+    QtConfig& config;
+    bool auto_preset = false;
+    bool applying_preset = false;
 
     Core::System& system;
+    const std::vector<VkDeviceInfo::Record>& devices;
+    InputCommon::InputSubsystem* input_subsystem;
+    int mapping_page = -1;
+    QVBoxLayout* profile_rows = nullptr;
+    QAbstractButton* add_profile = nullptr;
+    bool input_initialized = false;
+    QList<int> vibration_strength;
+    /// Sliders moved (by the player, or by the Vibration dialog's changes) since the page was
+    /// built or last applied: only these are written.
+    QList<bool> vibration_touched;
     std::unique_ptr<ConfigurationShared::Builder> builder;
-    std::vector<ConfigurationShared::Tab*> tab_group;
 
-    std::unique_ptr<ConfigureApplets> applets_tab;
-    std::unique_ptr<ConfigureAudio> audio_tab;
-    std::unique_ptr<ConfigureCpu> cpu_tab;
-    std::unique_ptr<ConfigureDebugTab> debug_tab_tab;
-    std::unique_ptr<ConfigureFilesystem> filesystem_tab;
+    template <typename T>
+    class LazyTab {
+    public:
+        explicit LazyTab(std::function<std::unique_ptr<T>()> make_) : make{std::move(make_)} {}
+
+        T* get() {
+            if (!tab) {
+                tab = std::exchange(make, {})();
+                tab->hide();
+            }
+            return tab.get();
+        }
+        T* operator->() {
+            return get();
+        }
+        T* Built() const {
+            return tab.get();
+        }
+
+    private:
+        std::function<std::unique_ptr<T>()> make;
+        std::unique_ptr<T> tab;
+    };
+
+    bool expose_compute_option = false;
+
+    LazyTab<ConfigureApplets> applets_tab;
+    LazyTab<ConfigureAudio> audio_tab;
+    LazyTab<ConfigureCpu> cpu_tab;
+    LazyTab<ConfigureDebugTab> debug_tab_tab;
+    LazyTab<ConfigureFilesystem> filesystem_tab;
     std::unique_ptr<ConfigureGeneral> general_tab;
-    std::unique_ptr<ConfigureGraphicsAdvanced> graphics_advanced_tab;
-    std::unique_ptr<ConfigureGraphicsExtensions> graphics_extensions_tab;
+    LazyTab<ConfigureGraphicsAdvanced> graphics_advanced_tab;
+    LazyTab<ConfigureGraphicsExtensions> graphics_extensions_tab;
     std::unique_ptr<ConfigureUi> ui_tab;
     std::unique_ptr<ConfigureGraphics> graphics_tab;
-    std::unique_ptr<ConfigureHotkeys> hotkeys_tab;
-    std::unique_ptr<ConfigureInput> input_tab;
-    std::unique_ptr<ConfigureNetwork> network_tab;
-    std::unique_ptr<ConfigureProfileManager> profile_tab;
-    std::unique_ptr<ConfigureSystem> system_tab;
+    LazyTab<ConfigureHotkeys> hotkeys_tab;
+    LazyTab<ConfigureInput> input_tab;
+    LazyTab<ConfigureNetwork> network_tab;
+    LazyTab<ConfigureProfileManager> profile_tab;
+    LazyTab<ConfigureSystem> system_tab;
     std::unique_ptr<ConfigureWeb> web_tab;
 
-    /// The scroll area each tab is shown in, created when its category is first opened.
-    QHash<QWidget*, QScrollArea*> scroll_areas;
+    Spotlight::SettingsPage* settings_page = nullptr;
+    Spotlight::ToggleSwitch* start_fullscreen = nullptr;
+    QSlider* background_tone = nullptr;
+    QSlider* channel_music_volume = nullptr;
+    QSlider* channel_background_opacity = nullptr;
+    // Channel colours picked here (#rrggbb, empty for the theme's), saved on OK.
+    QString channel_menu_color;
+    QString channel_button_color;
+    QString channel_highlight_color;
+    bool channel_colors_shown = false;
+    QDateEdit* channel_birthday = nullptr;
+    bool channel_birthday_changed = false; // Saved only once the player picks a day.
+    QSlider* channel_fps = nullptr;
+    QSlider* channel_cache_mb = nullptr;
+    QCheckBox* channel_animated_art = nullptr;
+    QCheckBox* channel_effects = nullptr;
+    QCheckBox* channel_bar_icons = nullptr;
+    QSlider* channel_grid_columns = nullptr;
+    QSlider* channel_grid_rows = nullptr;
+    QSlider* channel_tile_height = nullptr; // In steps of 5%.
+    std::optional<Settings::LauncherStyle> pending_launcher_style;
+    QCheckBox* alternate_home_screens = nullptr;
+    QCheckBox* pause_menu_chord = nullptr;
+    int controls_category = -1;
+    QList<ArtworkGame> artwork_games;
+    // The Artwork page's game list and its "add games" note, once the page is built.
+    QPointer<QComboBox> artwork_game_box;
+    QPointer<QWidget> artwork_empty_note;
+    QCheckBox* channel_auto_order = nullptr;
+    QCheckBox* channel_sounds = nullptr;
+    QCheckBox* channel_animations = nullptr;
+    QCheckBox* channel_intro = nullptr;
+    QCheckBox* channel_music = nullptr;
+    QCheckBox* channel_game_music = nullptr;
+    QVector<UISettings::GameDir> game_dirs;
+    Spotlight::ToggleSwitch* scan_game_folders = nullptr;
+    QVBoxLayout* folders_layout = nullptr;
+    QLabel* folder_summary = nullptr;
+    bool game_dirs_changed = false;
+    bool reopen_requested = false;
 };

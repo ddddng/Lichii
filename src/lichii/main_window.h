@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -37,6 +38,10 @@
 #include "lichii/hotkeys.h"
 #include "lichii/user_data_migration.h"
 
+#ifdef Q_OS_WIN
+#include "lichii/spotlight/top_bar.h"
+#endif
+
 #ifdef __unix__
 #include <QDBusObjectPath>
 #include <QSocketNotifier>
@@ -51,6 +56,7 @@
 #endif
 
 class QtConfig;
+class ControllerNavigation;
 class EmuThread;
 class GameList;
 class GImageInfo;
@@ -67,16 +73,30 @@ class NupProgressDialog;
 class ShaderWarmDialog;
 class WhatsNewDialog;
 class NxTools;
-class QSlider;
+class QAbstractSlider;
+class QMenu;
 class QHBoxLayout;
 class WaitTreeWidget;
 class PerformanceOverlay;
+namespace Spotlight {
+class FullscreenHint;
+class InGameBar;
+class InGameMenu;
+class StoppingOverlay;
+} // namespace Spotlight
 #ifdef HAS_RESHADE
 class ConfigurePostProcessing;
 #endif
 enum class GameListOpenTarget;
 enum class DumpRomFSTarget;
 class GameListPlaceholder;
+class QStackedWidget;
+namespace Channel {
+class Home;
+class PauseOverlay;
+class PointerLayer;
+class StyleChooser;
+}
 
 class QtAmiiboSettingsDialog;
 class QtControllerSelectorDialog;
@@ -144,6 +164,11 @@ namespace Ui {
 class MainWindow;
 }
 
+namespace Spotlight {
+class Launcher;
+class RunningTitleBar;
+} // namespace Spotlight
+
 enum class EmulatedDirectoryTarget {
     NAND,
     SDMC,
@@ -153,28 +178,6 @@ namespace VkDeviceInfo {
 class Record;
 }
 
-class VolumeButton : public QPushButton {
-    Q_OBJECT
-public:
-    explicit VolumeButton(QWidget* parent = nullptr) : QPushButton(parent), scroll_multiplier(1) {
-        connect(&scroll_timer, &QTimer::timeout, this, &VolumeButton::ResetMultiplier);
-    }
-
-signals:
-    void VolumeChanged();
-
-protected:
-    void wheelEvent(QWheelEvent* event) override;
-
-private slots:
-    void ResetMultiplier();
-
-private:
-    int scroll_multiplier;
-    QTimer scroll_timer;
-    constexpr static int MaxMultiplier = 8;
-};
-
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -182,7 +185,6 @@ class MainWindow : public QMainWindow {
     static const int max_recent_files_item = 10;
 
 public:
-    void filterBarSetChecked(bool state);
     void UpdateUITheme();
     explicit MainWindow(bool has_broken_vulkan);
     ~MainWindow() override;
@@ -247,7 +249,7 @@ signals:
 public slots:
     void OnLoadComplete();
     void OnExecuteProgram(std::size_t program_index);
-    void OnLaunchInNewSession(u64 program_id);
+    bool OnLaunchInNewSession(u64 program_id, std::vector<std::vector<u8>> parameters);
     void OnExit();
     void OnSaveConfig();
     void AmiiboSettingsShowDialog(const Core::Frontend::CabinetParameters& parameters,
@@ -301,7 +303,8 @@ private:
     void BootGame(const QString& filename, Service::AM::FrontendAppletParameters params,
                   StartGameType with_config = StartGameType::Normal);
     void BootGameFromList(const QString& filename, StartGameType with_config);
-    void ShutdownGame();
+    /// Ends the session and waits for it; next says on the stopping overlay what follows.
+    void ShutdownGame(const QString& next = {});
     void ExitIfEmulationThreadStuck();
 
     void SetDiscordEnabled(bool state);
@@ -341,9 +344,10 @@ private:
     bool ConfirmChangeGame();
     bool ConfirmForceLockedExit();
     void RequestGameExit();
-    void changeEvent(QEvent* event) override;
+    void UpdateClassicTheme();
     void closeEvent(QCloseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void moveEvent(QMoveEvent* event) override;
 
     std::string CreateTASFramesString(
@@ -433,7 +437,7 @@ private slots:
     void OnApplyRecommendedSettings();
     void OnRestorePreviousSettings();
     void OnDataDialog();
-    void OnToggleFilterBar();
+    void OnFocusLibrarySearch();
     void OnToggleStatusBar();
     void OnTogglePerfOverlay();
 #ifdef HAS_RESHADE
@@ -445,6 +449,7 @@ private slots:
     bool UsingExclusiveFullscreen();
     void ShowFullscreen();
     void HideFullscreen();
+    void RestoreWindowAfterReset();
     void ToggleWindowMode();
     void ResetWindowSize(u32 width, u32 height);
     void ResetWindowSize720();
@@ -452,6 +457,58 @@ private slots:
     void ResetWindowSize1080();
 
     void SetGameListMode(Settings::GameListMode mode);
+    // Shows the Spotlight, Basic or Channel home screen. Falls back to Basic if one fails.
+    void ApplyLauncherStyle(Settings::LauncherStyle style);
+    void SetHomeInlineEmulation(bool running);
+    void ShowLauncherStyleChooser(bool startup);
+    // The saved home screen, or Spotlight while the other home screens are turned off.
+    static Settings::LauncherStyle SavedLauncherStyle();
+    /// Basic's old window, or back from it: the frame and theme change only at a restart.
+    void OfferRestartForWindowLook();
+    /// The old status bar's buttons (Basic): renderer, GPU accuracy, console mode, filter,
+    /// anti-aliasing and volume, which click to cycle and right-click for the choices.
+    void InitializeClassicStatusBar();
+    void RefreshClassicStatusBar();
+
+public:
+    /// Set when the user chose to restart Lichii; main() starts it again once this one has closed.
+    static inline bool restart_requested = false;
+
+private:
+    // F11 and Esc on the home screens, while no game runs or one is suspended.
+    bool HomeOwnsFullscreen() const;
+    bool HomeLooksFullscreen() const;
+    void SetHomeFullscreen(bool fullscreen);
+    // Tells the pointer layer whether a game runs; pointers never read input during play.
+    void UpdatePointerState();
+    // Channel's "Game paused" overlay, suspended game and logo button.
+    void PollGuideButton();
+    void OnGuideButton();
+    void OpenPauseOverlay();
+    void OnPauseFrame(quint64 request, bool invert_y);
+    void ShowPauseOverlay();
+    void ResumeFromPause();
+    void SuspendToHome();
+    void ResumeSuspended();
+    void CloseChannelGame();
+    // Saves the config with the player's own Mute while a suspended game is muted by Lichii.
+    void SaveConfigKeepingMute();
+    // Turns Mute off: the player's own, while a suspended game is muted by Lichii.
+    void Unmute();
+    // The open game is on its way out (Stop, Close game, closing Lichii): it can't be resumed,
+    // suspended or switched from any more.
+    bool GameExiting() const;
+    // A game holding its exit lock: asks as Stop does, unless Confirm before stopping is Never.
+    bool ConfirmLockedExit();
+    void LaunchFromChannel(const QString& path, u64 program_id);
+    // Says why the game at path can't start now, as BootGame would, if something holds it back.
+    bool BootHeldBack(const QString& path);
+    // The icon went into the game file but its animation for the Channel tiles couldn't be saved.
+    QString MovingIconLost() const;
+    void OpenChannelDiscord();
+    void ResumeWhenButtonsReleased();
+    void ShowGuideButtonTip();
+    void SetChannelGameState(int state);
     void SetGridView();
     void SetTreeView();
     void SetCarouselView();
@@ -472,7 +529,7 @@ private slots:
     void OnLanguageChanged(const QString& locale);
     void OnMouseActivity();
     bool OnShutdownBegin();
-    void OnShutdownBeginDialog();
+    void OnShutdownBeginDialog(const QString& next);
     void OnEmulationStopped();
     void OnEmulationStopTimeExpired();
     void OnEmulationStopTimeout();
@@ -498,11 +555,35 @@ private slots:
     void SyncNextendoProfile(bool force);
 
 private:
+    using NupJobProgress =
+        std::function<void(const QString& step, const FileSys::Nup::PackProgress& progress)>;
+    /// Runs a NUP job on a worker behind the progress card. work reports its progress and
+    /// returns what to run on the UI thread when it is done.
+    void StartNupJob(
+        const std::string& game_path, const QString& operation, const QString& title,
+        const QPixmap& icon,
+        std::function<std::function<void()>(const NupJobProgress&, const std::atomic_bool*)> work);
+    void ConvertDumpToNup(const std::filesystem::path& root, const std::string& game_path);
+    void ConvertPackageToNup(const std::string& game_path);
+    /// Whether the game file may be rewritten now: not while its game runs or another job does.
+    bool CanRewriteArchive(const std::string& game_path, const QString& title);
+    /// Writes the edit into the NUP behind the progress card; the original is replaced only when
+    /// the new file is complete. on_success runs once the NUP holds the edit: `written` is false
+    /// when it held it already, so nothing was written.
+    void WriteNupMetadata(const std::string& game_path, FileSys::Nup::MetadataEdit edit,
+                          const QString& title, const QPixmap& icon,
+                          std::function<void(bool written)> on_success = {});
+    /// An icon picked in Game Settings goes into the NUP or NX file; edit opens the file's editor.
+    /// moving_icon, if set, replaces the Channel tiles' moving icon once the NUP holds the icon
+    /// (written now, or already there).
+    void WriteArchiveFromSettings(u64 title_id, const std::string& game_path,
+                                  const std::optional<QByteArray>& icon,
+                                  const std::optional<QString>& moving_icon, bool edit);
     void OnGameListNxTool(const std::string& game_path, void (NxTools::*tool)(const std::string&));
     void OnGameListEditNxMetadata(const std::string& game_path);
+    bool CanWriteNxMetadata();
+    bool PrepareNxMetadataWrite();
     void RemovePlayTimeData(u64 program_id);
-    bool SelectRomFSDumpTarget(const FileSys::ContentProvider&, u64 program_id,
-                               u64* selected_title_id, u8* selected_content_record_type);
     ContentManager::InstallResult InstallNCA(const QString& filename);
     void UpdateWindowTitle(std::string_view title_name = {}, std::string_view title_version = {},
                            std::string_view gpu_vendor = {});
@@ -515,9 +596,16 @@ private:
     void UpdateFrameGenButton();
 
     void UpdateVolumeUI();
+    // The player's own Mute, which Lichii's mute of a suspended game leaves alone.
+    bool PlayerMuted() const;
+    void SetPlayerMuted(bool muted);
     void UpdateStatusBar();
+    void UpdateOnlineSpeedLock();
+    void ToggleInGameMenu();
+    void UpdateInGameGraphicsSummary();
     void UpdateGPUAccuracyButton();
     void UpdateStatusButtons();
+    void UpdateLetterboxBars();
     void UpdateMenuIcons();
     void UpdateUISettings();
     void UpdateInputDrivers();
@@ -575,9 +663,58 @@ private:
         bool using_global;
     };
     std::optional<SessionSpeedLimit> speed_limit_before_hotkeys;
+    bool online_speed_was_locked = false;
 
     GRenderWindow* render_window = nullptr;
     GameList* game_list = nullptr;
+    Spotlight::Launcher* launcher = nullptr;
+    QStackedWidget* home_stack = nullptr;
+    QWidget* basic_page = nullptr;
+    Channel::Home* channel_home = nullptr;
+    bool open_controls_next = false; // The next settings dialog opens on Controls.
+    Channel::PointerLayer* pointer_layer = nullptr;
+    QPointer<Channel::StyleChooser> style_chooser;
+    bool game_suspended = false;
+    bool game_paused = false; // Paused by the user, not by loading or a focus change.
+    int channel_game_state = 0; // Channel::GameState::State
+    QTimer guide_timer;
+    QTimer resume_timer;
+    qint64 resume_wait_start = 0;
+    bool guide_was_down = false;
+    qint64 chord_since = -1;
+    bool chord_fired = false;
+    QPointer<Channel::PauseOverlay> pause_overlay;
+    QImage paused_frame;
+    // The renderer writes the frame for paused_frame here (see OpenPauseOverlay()).
+    QImage pause_frame_buffer;
+    quint64 pause_frame_request = 0;
+    QTimer pause_frame_wait;
+    // A pause frame's callback runs on a thread of the renderer's and can come after this window
+    // is gone: it reaches the window only through this (see OpenPauseOverlay()).
+    struct PauseFrameTarget;
+    std::shared_ptr<PauseFrameTarget> pause_frame_target;
+    bool audio_muted_before_suspend = false;
+    // Settings is open over a suspended game and shows the player's own Mute in the setting itself
+    // (see OnConfigure()).
+    bool mute_exposed = false;
+    // Reset to Defaults ran while a game was suspended: the game keeps its window, and the window
+    // size, Single Window Mode and fullscreen read then are applied once it closes (see
+    // RestoreUIState()).
+    bool window_mode_pending = false;
+    Settings::LauncherStyle active_launcher_style{Settings::LauncherStyle::Spotlight};
+    // A home screen chosen while the window is open that needs the other window (Basic's old
+    // window, or the Lichii window for the rest): it is shown after a restart, since the
+    // library and its filter bar are built for the window when Lichii starts.
+    std::optional<Settings::LauncherStyle> restart_style;
+    bool home_library_available = false;
+    // Set once the configured NAND's users are loaded at startup.
+    bool profiles_ready = false;
+    // The main window made fullscreen on a home screen (F11 with no game), and whether to make it
+    // fullscreen again when the game that ended it stops.
+    bool home_fullscreen = false;
+    bool home_fullscreen_after_game = false;
+    QByteArray home_geometry;
+    Spotlight::RunningTitleBar* running_title_bar = nullptr;
     LoadingScreen* loading_screen = nullptr;
     QTimer shutdown_timer;
     QTimer emu_terminate_timer;
@@ -597,7 +734,7 @@ private:
     Common::UUID nextendo_profile_user;
     // A forced pull that has to wait for the game to stop or for the running pull.
     bool nextendo_profile_force{};
-    OverlayDialog* shutdown_dialog{};
+    Spotlight::StoppingOverlay* shutdown_dialog{};
     BugReportDialog* bug_report_dialog{};
     PerformanceOverlay* perf_overlay = nullptr;
 #ifdef HAS_RESHADE
@@ -608,24 +745,31 @@ private:
 
     std::vector<VkDeviceInfo::Record> vk_device_records;
 
-    // Status bar elements
-    QLabel* message_label = nullptr;
-    QLabel* shader_building_label = nullptr;
-    QLabel* res_scale_label = nullptr;
-    QLabel* emu_speed_label = nullptr;
-    QLabel* game_fps_label = nullptr;
-    QLabel* dlss_status_label = nullptr;
-    QLabel* emu_frametime_label = nullptr;
-    QLabel* tas_label = nullptr;
-    QLabel* firmware_label = nullptr;
-    QPushButton* gpu_accuracy_button = nullptr;
-    QPushButton* renderer_status_button = nullptr;
-    QPushButton* refresh_button = nullptr;
-    QPushButton* dock_status_button = nullptr;
-    QPushButton* filter_status_button = nullptr;
-    QPushButton* aa_status_button = nullptr;
-    QPushButton* post_shader_status_button = nullptr;
-    QPushButton* frame_gen_status_button = nullptr;
+    Spotlight::InGameBar* ingame_bar = nullptr;
+    Spotlight::InGameMenu* ingame_menu = nullptr;
+    Spotlight::FullscreenHint* fullscreen_hint = nullptr;
+    Spotlight::FullscreenHint* fullscreen_shader_toast = nullptr;
+    QMenu* quick_controls = nullptr;
+    QAction* ingame_menu_action = nullptr;
+    QAction* tas_action = nullptr;
+    QAction* firmware_action = nullptr;
+    QAction* gpu_accuracy_action = nullptr;
+    QAction* renderer_status_action = nullptr;
+    QAction* refresh_action = nullptr;
+    QAction* dock_status_action = nullptr;
+    QAction* filter_status_action = nullptr;
+    QAction* aa_status_action = nullptr;
+    QAction* post_shader_status_action = nullptr;
+    QAction* frame_gen_status_action = nullptr;
+    QAction* mute_action = nullptr;
+    QAction* speed_limit_action = nullptr;
+    QAction* turbo_action = nullptr;
+    QAction* slow_action = nullptr;
+    QString frame_gen_status_text;
+    QString session_status_text;
+    bool ingame_fullscreen = false;
+    bool fullscreen_hint_shown = false;
+    bool fullscreen_shader_active = false;
 
     VideoCore::FrameGenState frame_gen_state{};
     u64 frame_gen_frames = 0;
@@ -634,9 +778,17 @@ private:
     bool frame_gen_generating = false;
     double frame_gen_fps = 0.0;
     QElapsedTimer frame_gen_fps_timer;
-    VolumeButton* volume_button = nullptr;
-    QWidget* volume_popup = nullptr;
-    QSlider* volume_slider = nullptr;
+    QAbstractSlider* volume_slider = nullptr;
+    struct ClassicStatus {
+        QPushButton* renderer;
+        QPushButton* gpu;
+        QPushButton* dock;
+        QPushButton* filter;
+        QPushButton* aa;
+        QPushButton* volume;
+        QLabel* message;
+    };
+    std::unique_ptr<ClassicStatus> classic_status;
     QTimer status_bar_update_timer;
 
     // Stores what suffix to add to the FPS counter, e.g. Unlocked.
@@ -644,6 +796,7 @@ private:
 
     UserDataMigrator user_data_migrator;
     std::unique_ptr<QtConfig> config;
+    bool per_game_auto_preset = false;
 
     // Whether emulation is currently running in Lichii.
     bool emulation_running = false;
@@ -651,9 +804,13 @@ private:
     bool boot_in_progress = false;
     bool mod_store_open = false;
     QMetaObject::Connection startup_qlaunch_connection;
+    QMetaObject::Connection library_launch_connection;
     bool close_pending = false;
+    // The "Close Lichii?" card while it is shown (ConfirmClose)
+    QPointer<QDialog> close_confirmation;
     // The path to the game currently running
     QString current_game_path;
+    QString current_game_title;
     // Whether a user was set on the command line (skips UserSelector if it's forced to show up)
     bool user_flag_cmd_line = false;
 
@@ -665,8 +822,6 @@ private:
     QTimer mouse_hide_timer;
     QTimer update_input_timer;
 
-    QString startup_icon_theme;
-
     QActionGroup* game_size_actions;
 
     // Debugger panes
@@ -674,7 +829,7 @@ private:
 
     QAction* actions_recent_files[max_recent_files_item];
 
-    // stores default icon theme search paths for the platform
+    // The platform's icon theme search paths, for the Basic window's classic light theme.
     QStringList default_theme_paths;
 
     HotkeyRegistry hotkey_registry;
@@ -692,6 +847,9 @@ private:
     bool startup_whats_new_pending{};
     NxTools* nx_tools = nullptr;
     bool nx_metadata_write_in_progress = false;
+    /// The game whose local artwork goes once its icon is written into its NX archive.
+    u64 nx_artwork_title_id{};
+    std::optional<QString> nx_artwork_moving_icon; // Its moving icon, set with it.
     std::string nup_source_path;
 
     // Last game booted, used for multi-process apps
@@ -726,7 +884,16 @@ private:
                         std::string arguments, const bool needs_title);
 
 protected:
+#ifdef Q_OS_WIN
+    bool event(QEvent* event) override;
+    bool nativeEvent(const QByteArray& event_type, void* message, qintptr* result) override;
+#endif
     void dropEvent(QDropEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
+
+#ifdef Q_OS_WIN
+private:
+    Spotlight::WindowsWindowFrame window_frame;
+#endif
 };

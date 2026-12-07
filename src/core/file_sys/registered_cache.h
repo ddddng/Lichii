@@ -262,6 +262,13 @@ private:
 
 class ManualContentProvider : public ContentProvider {
 public:
+    struct ScanObserver {
+        std::function<void(const VirtualFile&)> ticket;
+        std::function<void(TitleType, ContentRecordType, u64, u32, const std::string&,
+                           const VirtualFile&)>
+            entry;
+    };
+
     explicit ManualContentProvider(
         std::function<std::vector<u8>(u64)> read_application_icon = {});
     ~ManualContentProvider() override;
@@ -271,11 +278,14 @@ public:
     void AddEntryWithVersion(TitleType title_type, ContentRecordType content_type, u64 title_id,
                              u32 version, const std::string& version_string, VirtualFile file);
     bool AddEntriesFromContainer(VirtualFile file, bool only_content = false,
-                                 std::optional<u64> base_program_id = std::nullopt);
+                                 std::optional<u64> base_program_id = std::nullopt,
+                                 const ScanObserver* observer = nullptr);
     void ClearAllEntries();
 
     /// Publish the paths from the last completed game-list scan, independently of NCA entries.
     void ReplaceApplicationPaths(GameListApplicationPaths paths);
+    /// Adds the paths of programs that have none yet.
+    void AddApplicationPaths(const GameListApplicationPaths& paths);
     std::optional<std::string> GetApplicationPath(u64 program_id) const;
     std::vector<u8> ReadApplicationIcon(u64 program_id) const;
     std::vector<u64> ListApplicationFiles() const;

@@ -582,11 +582,19 @@ void BufferCache<P>::DownloadRangesMemory(std::span<const std::pair<DAddr, u64>>
             land(nullptr);
         } else {
             auto staging = runtime.DownloadStagingBuffer(total_size_bytes);
-            for (Download& download : staged) {
-                download.copy.dst_offset += staging.offset;
-                Buffer& buffer = slot_buffers[download.buffer_id];
-                buffer.MarkUsage(download.copy.src_offset, download.copy.size);
-                runtime.CopyBuffer(staging.buffer, buffer, std::span{&download.copy, 1}, true);
+            std::ranges::stable_sort(staged, {}, &Download::buffer_id);
+            boost::container::small_vector<BufferCopy, 16> buffer_copies;
+            for (size_t i = 0; i < staged.size();) {
+                const BufferId buffer_id = staged[i].buffer_id;
+                Buffer& buffer = slot_buffers[buffer_id];
+                buffer_copies.clear();
+                while (i < staged.size() && staged[i].buffer_id == buffer_id) {
+                    Download& download = staged[i++];
+                    download.copy.dst_offset += staging.offset;
+                    buffer.MarkUsage(download.copy.src_offset, download.copy.size);
+                    buffer_copies.push_back(download.copy);
+                }
+                runtime.CopyBuffer(staging.buffer, buffer, buffer_copies, true);
             }
             if constexpr (has_mapped) {
                 runtime.FinishForHostRead();
@@ -867,14 +875,24 @@ void BufferCache<P>::RecordReadDownload(std::span<const std::pair<DAddr, u64>> r
                 Buffer& buffer = slot_buffers[entry.buffer_id];
                 entry.copy.dst_offset += staging.offset;
                 buffer.MarkUsage(entry.copy.src_offset, entry.copy.size);
-                // Mapped buffers too: the GPU thread's later work may write them before the copy
-                // is read.
-                runtime.CopyBuffer(staging.buffer, buffer, std::span{&entry.copy, 1}, true);
                 download.copies.push_back(BufferCopy{
                     .src_offset = buffer.CpuAddr() + entry.copy.src_offset,
                     .dst_offset = entry.copy.dst_offset,
                     .size = entry.copy.size,
                 });
+            }
+            std::ranges::stable_sort(copies, {}, &Copy::buffer_id);
+            boost::container::small_vector<BufferCopy, 16> buffer_copies;
+            for (size_t i = 0; i < copies.size();) {
+                const BufferId buffer_id = copies[i].buffer_id;
+                Buffer& buffer = slot_buffers[buffer_id];
+                buffer_copies.clear();
+                while (i < copies.size() && copies[i].buffer_id == buffer_id) {
+                    buffer_copies.push_back(copies[i++].copy);
+                }
+                // Mapped buffers too: the GPU thread's later work may write them before the copy
+                // is read.
+                runtime.CopyBuffer(staging.buffer, buffer, buffer_copies, true);
             }
             download.staging = staging;
         }
@@ -923,10 +941,14 @@ std::optional<u64> BufferCache<P>::FinishReadDownloads(DAddr device_addr, u64 si
         std::unique_lock lock{mutex};
         // The newest one over the range: those before it are written first.
         std::optional<u64> tick;
+        const bool finished_only = VideoCore::AsyncReadback::t_finished_reads_only;
         for (const ReadDownload& download : read_downloads) {
             // EDEN_NX2_READ_CHECK: a check alone is waited for too, as its read's download.
             if (download.write_ranges.Intersects(device_addr, size) ||
                 (download.check && download.check->own.Intersects(device_addr, size))) {
+                if (finished_only && !runtime.IsFree(download.tick)) {
+                    continue;
+                }
                 tick = download.tick;
             }
         }
@@ -1658,9 +1680,12 @@ bool BufferCache<P>::DMACopy(
         }
     }
 
-    Tegra::Memory::DeviceGuestMemoryScoped<u8, Tegra::Memory::GuestMemoryFlags::UnsafeReadWrite>
-        tmp(device_memory, *cpu_src_address, amount, &tmp_buffer);
-    tmp.SetAddressAndSize(*cpu_dest_address, amount);
+    {
+        Tegra::Memory::DeviceGuestMemoryScoped<u8, Tegra::Memory::GuestMemoryFlags::UnsafeReadWrite>
+            tmp(device_memory, *cpu_src_address, amount, &tmp_buffer);
+        tmp.SetAddressAndSize(*cpu_dest_address, amount);
+    }
+    gpu_memory->InvalidateRegion(dest_address, amount, CacheType::ShaderCache);
     return true;
 }
 
@@ -2862,7 +2887,8 @@ void BufferCache<P>::BindHostGraphicsUniformBuffer(size_t stage, u32 index, u32 
             // EDEN_NX2_UBOREUSE=0 turns it off.
             if (VideoCommon::UniformStreamReuseEnabled() && !Nx2Owes(device_addr, size)) {
                 streamed = VideoCommon::BindSmallUniformReusing(
-                    runtime, device_memory, stage, index, binding_index, device_addr, size);
+                    runtime, device_memory, stage, index, binding_index, device_addr, size,
+                    ubo_keep_verify);
                 if (streamed) {
                     uniform_keep.clean[stage] |= 1u << index;
                     uniform_keep.ranges[stage][index] = {device_addr, size};
@@ -3596,7 +3622,7 @@ void BufferCache<P>::Nx2NoteListWrite(BufferId buffer_id, DAddr device_addr, u64
 }
 
 template <class P>
-bool BufferCache<P>::Nx2CopyListPages(u64 tick) {
+bool BufferCache<P>::Nx2CopyListPages(u64 tick, bool batch_compute) {
     if constexpr (IS_OPENGL) {
         return false;
     } else {
@@ -3605,6 +3631,16 @@ bool BufferCache<P>::Nx2CopyListPages(u64 tick) {
         }
         std::ranges::sort(nx2_list_copy_requests, {}, &std::pair<BufferId, DAddr>::second);
         constexpr DAddr page_size = DAddr{1} << Tegra::Nx2WrittenPageBits;
+        using ListCopy = Nx2ListPageCopy<decltype(std::declval<Nx2Staging>().buffer)>;
+        constexpr bool has_batch = requires { runtime.CanBatchListPageCopies(); };
+        bool batch = false;
+        std::vector<ListCopy> copies;
+        if constexpr (has_batch) {
+            batch = batch_compute && runtime.CanBatchListPageCopies();
+            if (batch) {
+                copies.reserve(nx2_list_copy_requests.size());
+            }
+        }
         bool recorded = false;
         for (size_t i = 0; i < nx2_list_copy_requests.size(); ++i) {
             const auto [buffer_id, page] = nx2_list_copy_requests[i];
@@ -3622,12 +3658,18 @@ bool BufferCache<P>::Nx2CopyListPages(u64 tick) {
             // A copy recorded earlier in the open tick is read only once the tick is done, after
             // this one: copy into its buffer again.
             std::optional<Nx2Staging> open_copy;
+            Nx2ListPage* page_state = nullptr;
+            bool replaces = false;
             {
                 std::scoped_lock lock{nx2_list_mutex};
                 const auto it = nx2_list_pages.find(page);
-                if (it != nx2_list_pages.end() && it->second.copy &&
-                    it->second.copy_tick == runtime.CurrentTick()) {
-                    open_copy = it->second.copy;
+                if (it != nx2_list_pages.end()) {
+                    page_state = &it->second;
+                    if (page_state->copy && page_state->copy_tick == runtime.CurrentTick()) {
+                        open_copy = page_state->copy;
+                        replaces = begin - page <= page_state->copy_begin &&
+                                   end - page >= page_state->copy_end;
+                    }
                 }
             }
             Nx2Profile::Add(Nx2Profile::Counter::ListCopies, 1);
@@ -3640,10 +3682,25 @@ bool BufferCache<P>::Nx2CopyListPages(u64 tick) {
                 .size = end - begin,
             };
             buffer.MarkUsage(copy.src_offset, copy.size);
-            runtime.CopyBuffer(staging.buffer, buffer, std::span{&copy, 1}, true);
+            // One barrier pair for the batch: its pages and their staging copies don't overlap.
+            if (!recorded) {
+                runtime.PreCopyBarrier();
+            }
+            if constexpr (has_batch) {
+                if (batch) {
+                    if (const auto src = buffer.Handle(); src && staging.buffer) {
+                        copies.push_back({src, staging.buffer, copy,
+                                          page_state ? &page_state->record : nullptr,
+                                          replaces});
+                    }
+                }
+            }
+            if (!batch) {
+                runtime.CopyBuffer(staging.buffer, buffer, std::span{&copy, 1}, false);
+            }
             recorded = true;
             std::scoped_lock lock{nx2_list_mutex};
-            Nx2ListPage& entry = nx2_list_pages[page];
+            Nx2ListPage& entry = page_state ? *page_state : nx2_list_pages[page];
             if (entry.copy && !open_copy) {
                 nx2_retired_list_copies.emplace_back(entry.copy_tick, std::move(*entry.copy));
             }
@@ -3652,6 +3709,19 @@ bool BufferCache<P>::Nx2CopyListPages(u64 tick) {
             entry.copy_tick = tick;
             entry.copy_begin = static_cast<u32>(begin - page);
             entry.copy_end = static_cast<u32>(end - page);
+            if constexpr (has_batch) {
+                if (!batch) {
+                    entry.record = {};
+                }
+            }
+        }
+        if (recorded) {
+            if constexpr (has_batch) {
+                if (batch) {
+                    runtime.CopyListPageBatch(std::move(copies));
+                }
+            }
+            runtime.PostCopyBarrier();
         }
         nx2_list_copy_requests.clear();
         std::erase_if(nx2_retired_list_copies, [this](auto& retired) {
@@ -4614,7 +4684,7 @@ Binding BufferCache<P>::StorageBufferBinding(GPUVAddr ssbo_addr, u32 cbuf_index,
     }
 
     const bool reads_size_word =
-        !(table_pointer && !is_written) && (!native_pointer || sized || (compute && !is_written));
+        !(table_pointer && !is_written) && (!native_pointer || sized || compute);
     const u64 next_qword = reads_size_word ? gpu_memory->Read<u64>(ssbo_addr + 8) : 0;
     const u32 alignment = runtime.GetStorageBufferAlignment();
     struct CachedBinding {
@@ -4675,10 +4745,11 @@ Binding BufferCache<P>::StorageBufferBinding(GPUVAddr ssbo_addr, u32 cbuf_index,
                 }
                 // Mario Kart World's lighting passes read past 8 MiB from theirs, inside the size
                 // word after the pointer (Eglantine #609 reads it): capped at 8 MiB those reads
-                // came back zero and lit land and characters too dark. A read-only compute binding
-                // takes a larger size word. Binding to the end of the mapping instead spanned
-                // Ocarina of Time's ~1 GiB heap and backed it with a 1 GiB buffer.
-                if (compute && !is_written && next_qword_is_size && packed_size > bare) {
+                // came back zero and lit land and characters too dark. Kirby Air Riders writes a
+                // 64 MiB page pool through one (#1693). A compute binding takes a larger size word.
+                // Binding to the end of the mapping instead spanned Ocarina of Time's ~1 GiB heap
+                // and backed it with a 1 GiB buffer.
+                if (compute && next_qword_is_size && packed_size > bare) {
                     return (std::min)(packed_size, limit);
                 }
                 return bare;
