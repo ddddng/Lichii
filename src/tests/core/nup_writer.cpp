@@ -18,6 +18,7 @@
 #include <openssl/evp.h>
 
 #include "common/cpu_features.h"
+#include "common/fs/file.h"
 #include "common/scope_exit.h"
 #include "core/core.h"
 #include "core/file_sys/common_funcs.h"
@@ -752,7 +753,12 @@ TEST_CASE("NUP reads zstd members above the memory cache through a temporary fil
         }
         REQUIRE(file->Read(reinterpret_cast<u8*>(chunk.data()), 10, large.size()) == 0);
 
+#ifdef _WIN32
         REQUIRE(std::distance(fs::directory_iterator(spill_dir), fs::directory_iterator{}) > 0);
+#else
+        // Unlinked while open: nothing is left behind even if the process dies.
+        REQUIRE(std::distance(fs::directory_iterator(spill_dir), fs::directory_iterator{}) == 0);
+#endif
         REQUIRE(PackedTree(nup.GetRomFSDir(0)) == SourceTree(root / "Base/RomFS"));
         REQUIRE(nup.VerifyIntegrity({}) == Loader::ResultStatus::Success);
     }
@@ -1064,6 +1070,66 @@ TEST_CASE("NUP extract refuses to overwrite", "[nup]") {
             FileSys::Nup::ExtractResult::IoError);
     REQUIRE(!error.empty());
 }
+
+TEST_CASE("NUP saves metadata with a library DLC entry still open", "[nup][nup-save]") {
+    TempDir t;
+    const auto root = t.path / "Game";
+    MakeDump(root);
+    const auto archive = t.path / "Game.nup";
+    FileSys::Nup::PackOptions options;
+    options.raw_threshold = 0;
+    options.metadata.title_name = "Before";
+    REQUIRE(FileSys::Nup::PackDump(root, archive, options) == FileSys::Nup::PackResult::Success);
+
+    const auto path = Common::FS::PathToUTF8String(archive);
+    FileSys::RealVfsFilesystem vfs;
+    FileSys::ManualContentProvider provider;
+    REQUIRE(provider.AddEntriesFromContainer(vfs.OpenFile(path), true, TitleId));
+    const auto addon = provider.GetEntry(TitleId + 0x1001, FileSys::ContentRecordType::Data);
+    REQUIRE(addon != nullptr);
+    const auto romfs = FileSys::ExtractRomFS(addon->GetRomFS());
+    REQUIRE(romfs != nullptr);
+    const auto member = romfs->GetFile("addon.bin");
+    REQUIRE(member != nullptr);
+    CHECK(Read(member) == "addon data");
+
+    FileSys::Nup::MetadataEdit edit;
+    edit.title_name = "After, with more metadata than before";
+    std::string error;
+    const auto result = FileSys::Nup::EditNupMetadata(archive, edit, &error, nullptr, {}, &vfs);
+    INFO(error);
+    REQUIRE(result == FileSys::Nup::EditResult::Success);
+
+    const NupContainer edited{vfs.OpenFile(path)};
+    REQUIRE(edited.GetStatus() == Loader::ResultStatus::Success);
+    CHECK(edited.GetPackages().front().title_name == *edit.title_name);
+    CHECK(Read(member) == "addon data");
+    CHECK(std::distance(fs::directory_iterator(t.path), fs::directory_iterator{}) == 2);
+}
+
+#ifdef _WIN32
+TEST_CASE("NUP leaves the original intact when an external reader denies replacement",
+          "[nup][nup-save]") {
+    TempDir t;
+    const auto root = t.path / "Game";
+    MakeDump(root);
+    const auto archive = t.path / "Game.nup";
+    REQUIRE(FileSys::Nup::PackDump(root, archive, {}) == FileSys::Nup::PackResult::Success);
+    const auto before = ReadAll(archive);
+    const Common::FS::IOFile lock{archive, Common::FS::FileAccessMode::Read,
+                                  Common::FS::FileType::BinaryFile,
+                                  Common::FS::FileShareFlag::ShareReadOnly};
+    REQUIRE(lock.IsOpen());
+
+    FileSys::Nup::MetadataEdit edit;
+    edit.title_name = "After";
+    std::string error;
+    CHECK(FileSys::Nup::EditNupMetadata(archive, edit, &error) == FileSys::Nup::EditResult::IoError);
+    CHECK(error.starts_with("cannot replace archive: "));
+    CHECK(ReadAll(archive) == before);
+    CHECK(std::distance(fs::directory_iterator(t.path), fs::directory_iterator{}) == 2);
+}
+#endif
 
 TEST_CASE("NUP edits default-language metadata in place", "[nup]") {
     TempDir t;
@@ -2078,4 +2144,27 @@ TEST_CASE("A fresh System resolves its boot file before kernel allocation", "[bo
     CHECK(system.Load(window, Common::FS::PathToUTF8String(t.path / "main"), params) ==
           Core::SystemResultStatus::ErrorMemoryAllocation);
     CHECK(Settings::CurrentProgramIsSwitch2());
+}
+
+TEST_CASE("NUP removes temporary files that earlier runs left behind", "[nup]") {
+    TempDir t;
+    const auto dir = t.path / "spill";
+    // A process ID above any system's limit is never running.
+    Put(dir / "4294967294-0123456789abcdef-8.tmp", "dead owner");
+    const auto own = fmt::format("{}-0123456789abcdef-9.tmp",
+                                 FileSys::NupContainer::CurrentProcessIdForSpills());
+    Put(dir / own, "this process");
+    Put(dir / "0123456789abcdef-8.tmp", "old build, old");
+    Put(dir / "fedcba9876543210-8.tmp", "old build, recent");
+    Put(dir / "notes.txt", "not ours");
+    fs::last_write_time(dir / "0123456789abcdef-8.tmp",
+                        fs::file_time_type::clock::now() - std::chrono::hours{2});
+
+    FileSys::NupContainer::RemoveLeftoverSpills(dir);
+
+    REQUIRE_FALSE(fs::exists(dir / "4294967294-0123456789abcdef-8.tmp"));
+    REQUIRE(fs::exists(dir / own));
+    REQUIRE_FALSE(fs::exists(dir / "0123456789abcdef-8.tmp"));
+    REQUIRE(fs::exists(dir / "fedcba9876543210-8.tmp"));
+    REQUIRE(fs::exists(dir / "notes.txt"));
 }
