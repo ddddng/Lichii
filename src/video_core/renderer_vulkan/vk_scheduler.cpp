@@ -45,9 +45,10 @@ std::atomic<u64> g_profile_skipped_flushes{};
 std::atomic<u64> g_profile_finish_ns{};
 std::atomic<u64> g_profile_window_start{};
 std::mutex g_profile_end_mutex;
-std::map<std::string, u64> g_profile_ends;
+/// By kind (render pass ends, submits, in-frame copies), then by recording site.
+std::map<std::string_view, std::map<std::string, u64>> g_profile_ends;
 
-void CountRenderPassEnd(const char* file, u32 line) {
+void CountProfileSite(std::string_view kind, const char* file, u32 line, u64 amount = 1) {
     if (!VideoCommon::Nx2Profile::Enabled()) {
         return;
     }
@@ -56,7 +57,11 @@ void CountRenderPassEnd(const char* file, u32 line) {
         name.remove_prefix(slash + 1);
     }
     std::scoped_lock lock{g_profile_end_mutex};
-    ++g_profile_ends[fmt::format("{}:{}", name, line)];
+    g_profile_ends[kind][fmt::format("{}:{}", name, line)] += amount;
+}
+
+void CountRenderPassEnd(const char* file, u32 line) {
+    CountProfileSite("Render pass ends", file, line);
 }
 
 void ReportSubmitCounts() {
@@ -79,18 +84,22 @@ void ReportSubmitCounts() {
              static_cast<double>(g_profile_renderpasses.exchange(0)) / seconds,
              static_cast<double>(g_profile_finishes.exchange(0)) / seconds,
              static_cast<double>(g_profile_finish_ns.exchange(0)) / 1e6 / seconds);
-    std::vector<std::pair<u64, std::string>> ends;
+    MasterSemaphore::ReportWaitSamples(seconds);
+    std::map<std::string_view, std::map<std::string, u64>> kinds;
     {
         std::scoped_lock lock{g_profile_end_mutex};
-        for (const auto& [site, count] : g_profile_ends) {
+        kinds.swap(g_profile_ends);
+    }
+    for (const auto& [kind, sites] : kinds) {
+        std::vector<std::pair<u64, std::string_view>> ends;
+        for (const auto& [site, count] : sites) {
             ends.emplace_back(count, site);
         }
-        g_profile_ends.clear();
-    }
-    std::sort(ends.rbegin(), ends.rend());
-    for (size_t i = 0; i < ends.size() && i < 16; ++i) {
-        LOG_INFO(Render_Vulkan, "Render pass ends {:.0f}/s at {}",
-                 static_cast<double>(ends[i].first) / seconds, ends[i].second);
+        std::sort(ends.rbegin(), ends.rend());
+        for (size_t i = 0; i < ends.size() && i < 16; ++i) {
+            LOG_INFO(Render_Vulkan, "{} {:.0f}/s at {}", kind,
+                     static_cast<double>(ends[i].first) / seconds, ends[i].second);
+        }
     }
 }
 }
@@ -112,6 +121,8 @@ void Scheduler::CommandChunk::ExecuteAll(vk::CommandBuffer cmdbuf,
 
 Scheduler::Scheduler(const Device& device_, StateTracker& state_tracker_)
     : device{device_}, state_tracker{state_tracker_},
+      render_recorders{VideoCommon::GpuSplit::RenderThreadOn()},
+      buffer_arena{render_recorders && VideoCommon::GpuSplit::RenderSwitch("EDEN_NX2_BUFFER_ARENA")},
       master_semaphore{std::make_unique<MasterSemaphore>(device)},
       command_pool{std::make_unique<CommandPool>(*master_semaphore, device)},
       upload_batch{std::make_unique<UploadBatch>()} {
@@ -178,6 +189,11 @@ Scheduler::Scheduler(const Device& device_, StateTracker& state_tracker_)
     worker_thread = std::jthread([this](std::stop_token token) { WorkerThread(token); });
 }
 
+void Scheduler::JoinActiveRecorders(std::source_location site) {
+    VideoCommon::GpuSplit::JoinRender(site);
+    BufferArena::PlayPending();
+}
+
 Scheduler::~Scheduler() {
     if (trace_query_pool) {
         WaitWorker();
@@ -191,12 +207,14 @@ Scheduler::~Scheduler() {
 
 u64 Scheduler::Flush(VkSemaphore signal_semaphore, VkSemaphore wait_semaphore,
                      std::source_location location) {
+    JoinRecorders();
     if (state.renderpass) {
         CountRenderPassEnd(location.file_name(), location.line());
     }
     if (VideoCommon::GpuSplit::check_owner) [[unlikely]] {
         VideoCommon::GpuSplit::CheckOwner("Scheduler::Flush");
     }
+    CountProfileSite("Submits", location.file_name(), location.line());
     // When flushing, we only send data to the worker thread; no waiting is necessary.
     const u64 signal_value = SubmitExecution(signal_semaphore, wait_semaphore);
     AllocateNewContext();
@@ -206,6 +224,14 @@ u64 Scheduler::Flush(VkSemaphore signal_semaphore, VkSemaphore wait_semaphore,
     return signal_value;
 }
 
+void Scheduler::CountCopy(u64 copies, std::source_location location) {
+    CountProfileSite("In-frame copies", location.file_name(), location.line(), copies);
+}
+
+void Scheduler::CountBatchedUpload(std::source_location location) {
+    CountProfileSite("Batched uploads", location.file_name(), location.line());
+}
+
 void Scheduler::CountSkippedFlush() {
     if (VideoCommon::Nx2Profile::Enabled()) {
         g_profile_skipped_flushes.fetch_add(1, std::memory_order_relaxed);
@@ -213,6 +239,7 @@ void Scheduler::CountSkippedFlush() {
 }
 
 bool Scheduler::DeferFlush() {
+    JoinRecorders();
     // Fences come one per compute release: ~11,500 a second in Hyrule Warriors: Age of
     // Imprisonment fights, each a queue submission (~22,000 a second with the others), which
     // kept the Vulkan worker busy submitting. Batched within 500 us: ~10-15% more fps there.
@@ -234,9 +261,34 @@ bool Scheduler::DeferFlush() {
 }
 
 void Scheduler::FlushDeferred() {
+    JoinRecorders();
     if (flush_pending) {
         Flush();
     }
+}
+
+bool Scheduler::IdleGpuAwaitsWork() {
+    // Mario Kart World: the back records ~1 ms of draws per 128-draw submission while the GPU
+    // sits idle, then what waits on that work (a command list copy, a fence-delayed semaphore
+    // release) waits for the GPU to run all of it. 100 us left the least of that wait among 50,
+    // 100 and 200 us.
+    static constexpr auto age = std::chrono::microseconds{100};
+    // Don't wait for a follower packet just to probe. A deferred clear belongs to the next pass.
+    if ((render_recorders && VideoCommon::GpuSplit::BackHasPendingRender()) || state.renderpass ||
+        deferred_clear.framebuffer || !RecordedSinceSubmit()) {
+        return false;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_flush < age || now < next_idle_gpu_check) {
+        return false;
+    }
+    // Rate-limit refresh attempts while the GPU stays busy.
+    next_idle_gpu_check = now + age;
+    const u64 last_submitted = CurrentTick() - 1;
+    if (!IsFree(last_submitted)) {
+        master_semaphore->Refresh();
+    }
+    return IsFree(last_submitted);
 }
 
 bool Scheduler::WaitSubmitted(u64 tick) {
@@ -271,12 +323,14 @@ bool Scheduler::WaitSubmitted(u64 tick) {
 
 void Scheduler::Finish(VkSemaphore signal_semaphore, VkSemaphore wait_semaphore,
                        std::source_location location) {
+    JoinRecorders();
     if (state.renderpass) {
         CountRenderPassEnd(location.file_name(), location.line());
     }
     if (VideoCommon::GpuSplit::check_owner) [[unlikely]] {
         VideoCommon::GpuSplit::CheckOwner("Scheduler::Finish");
     }
+    CountProfileSite("Submits", location.file_name(), location.line());
     // When finishing, we need to wait for the submission to have executed on the device.
     const VideoCommon::StutterTrace::SiteScope site{VideoCommon::StutterTrace::Site::SchedulerFinish};
     const u64 presubmit_tick = CurrentTick();
@@ -296,6 +350,7 @@ void Scheduler::Finish(VkSemaphore signal_semaphore, VkSemaphore wait_semaphore,
 }
 
 void Scheduler::WaitWorker() {
+    JoinRecorders();
     DispatchWork();
 
     // Ensure the queue is drained.
@@ -309,6 +364,7 @@ void Scheduler::WaitWorker() {
 }
 
 Scheduler::FrameMark Scheduler::NextFrameMark() {
+    JoinRecorders();
     if (Common::DkbFrameTrace::Enabled()) {
         return FrameMark::Both;
     }
@@ -321,6 +377,7 @@ Scheduler::FrameMark Scheduler::NextFrameMark() {
 }
 
 void Scheduler::MarkFrameEnd(u64 frame, FrameMark mark) {
+    JoinRecorders();
     Record([this, frame, mark](vk::CommandBuffer) {
         trace_frame_end = frame;
         trace_frame_mark = mark;
@@ -335,7 +392,57 @@ std::optional<double> Scheduler::GpuBusyMs() const {
     return gpu_busy->ms;
 }
 
+void Scheduler::OpenHoistSlot() {
+    JoinRecorders();
+    hoist_slot.reset();
+    hoist_awaits_pass = false;
+    if (state.renderpass) {
+        return;
+    }
+    auto slot = std::make_shared<std::vector<HoistedCommand>>();
+    Record([slot](vk::CommandBuffer cmdbuf) {
+        for (const HoistedCommand& command : *slot) {
+            command(cmdbuf);
+        }
+    });
+    // Assigned after Record: a full chunk makes Record dispatch, which drops the previous slot.
+    hoist_slot = std::move(slot);
+    hoist_record_serial = record_serial;
+    hoist_awaits_pass = true;
+}
+
+bool Scheduler::ContinuesActivePass(const Framebuffer* framebuffer) const {
+    // A draw continues the active pass whenever the same framebuffer and area are bound. The
+    // render-pass *variant* (a deferred clear's loadOp=CLEAR form) is only meaningful at begin -
+    // loadOps are applied once, and the base/variant passes are render-pass-compatible (only
+    // loadOp/storeOp differ). Comparing the exact handle here made every draw after a deferred
+    // clear restart the pass and re-LOAD what was just CLEARed (~118 MB of attachment traffic per
+    // world-target turn). The framebuffer handle already fixes the attachment structure and key,
+    // so it is the correct identity to compare.
+    const VkExtent2D render_area = framebuffer->RenderArea();
+    return state.renderpass && framebuffer->Handle() == state.framebuffer &&
+           render_area.width == state.render_area.width &&
+           render_area.height == state.render_area.height;
+}
+
+bool Scheduler::CanHoist(const Framebuffer* framebuffer) const {
+    JoinRecorders();
+    return hoist_slot && !hoist_awaits_pass && render_pass_serial == hoist_pass_serial &&
+           deferred_clear.framebuffer != framebuffer && ContinuesActivePass(framebuffer);
+}
+
+void Scheduler::Hoist(HoistedCommand&& command) {
+    if (VideoCommon::GpuSplit::check_owner) [[unlikely]] {
+        VideoCommon::GpuSplit::CheckOwner("Scheduler::Hoist");
+    }
+    ASSERT(hoist_slot != nullptr);
+    hoist_slot->push_back(std::move(command));
+}
+
 void Scheduler::DispatchWork() {
+    JoinRecorders();
+    // The worker runs the slot's commands from here on.
+    hoist_slot.reset();
     if (VideoCommon::GpuSplit::check_owner) [[unlikely]] {
         VideoCommon::GpuSplit::CheckOwner("Scheduler::DispatchWork");
     }
@@ -360,8 +467,10 @@ void Scheduler::DispatchWork() {
 }
 
 void Scheduler::RecordUpload(VkBuffer src, VkBuffer dst, std::span<const VkBufferCopy> copies) {
+    JoinRecorders();
     if (VideoCommon::GpuSplit::check_owner) {
         VideoCommon::GpuSplit::CheckOwner("Scheduler::RecordUpload");
+        BufferArena::CheckRecord("Scheduler::RecordUpload", std::source_location::current());
     }
     // Check each region so even a single upload larger than the capacity stays bounded, and
     // overlapping regions within that upload cannot enter the same batch.
@@ -375,7 +484,9 @@ void Scheduler::RecordUpload(VkBuffer src, VkBuffer dst, std::span<const VkBuffe
     }
 }
 
-void Scheduler::FlushUploads() {
+void Scheduler::FlushUploads(std::source_location location) {
+    // A batch is recorded at the first command after its uploads: on MoltenVK one blit encoder.
+    CountProfileSite("Upload batches recorded before", location.file_name(), location.line());
     // Copy the vectors so the recording thread retains their capacity while the worker uses them.
     auto command = [copies = upload_batch->copies, groups = upload_batch->groups](
                        vk::CommandBuffer cmdbuf) { UploadBatch::Record(cmdbuf, copies, groups); };
@@ -393,6 +504,15 @@ void Scheduler::BeginRenderPassImpl(const Framebuffer* framebuffer, VkRenderPass
     const VkFramebuffer framebuffer_handle = framebuffer->Handle();
     const VkExtent2D render_area = framebuffer->RenderArea();
     ++render_pass_serial;
+    if (hoist_awaits_pass) {
+        hoist_awaits_pass = false;
+        if (record_serial == hoist_record_serial && !uploads_pending) {
+            hoist_pass_serial = render_pass_serial;
+        } else {
+            // Something else was recorded, or an upload batched, between the slot and this pass.
+            hoist_slot.reset();
+        }
+    }
     state.renderpass = renderpass;
     state.framebuffer = framebuffer_handle;
     state.render_area = render_area;
@@ -475,6 +595,7 @@ void Scheduler::RealizeDeferredClear() {
 
 bool Scheduler::DeferColorClear(const Framebuffer* framebuffer, u32 rt_slot,
                                 const VkClearValue& value) {
+    JoinRecorders();
     if (IsRenderPassActive()) {
         return false;
     }
@@ -489,6 +610,7 @@ bool Scheduler::DeferColorClear(const Framebuffer* framebuffer, u32 rt_slot,
 }
 
 bool Scheduler::DeferDepthStencilClear(const Framebuffer* framebuffer, const VkClearValue& value) {
+    JoinRecorders();
     if (IsRenderPassActive()) {
         return false;
     }
@@ -503,6 +625,7 @@ bool Scheduler::DeferDepthStencilClear(const Framebuffer* framebuffer, const VkC
 }
 
 void Scheduler::FlushDeferredClear() {
+    JoinRecorders();
     if (deferred_clear.framebuffer == nullptr) {
         return;
     }
@@ -511,23 +634,13 @@ void Scheduler::FlushDeferredClear() {
 }
 
 void Scheduler::RequestRenderpass(const Framebuffer* framebuffer, std::source_location location) {
+    JoinRecorders();
     if (deferred_clear.framebuffer == framebuffer) {
         RealizeDeferredClear();
         return;
     }
     const VkRenderPass renderpass = framebuffer->RenderPass();
-    const VkFramebuffer framebuffer_handle = framebuffer->Handle();
-    const VkExtent2D render_area = framebuffer->RenderArea();
-    // A draw continues the active pass whenever the same framebuffer and area are bound. The
-    // render-pass *variant* (a deferred clear's loadOp=CLEAR form) is only meaningful at begin -
-    // loadOps are applied once, and the base/variant passes are render-pass-compatible (only
-    // loadOp/storeOp differ). Comparing the exact handle here made every draw after a deferred
-    // clear restart the pass and re-LOAD what was just CLEARed (~118 MB of attachment traffic per
-    // world-target turn). The framebuffer handle already fixes the attachment structure and key,
-    // so it is the correct identity to compare.
-    if (state.renderpass && framebuffer_handle == state.framebuffer &&
-        render_area.width == state.render_area.width &&
-        render_area.height == state.render_area.height) {
+    if (ContinuesActivePass(framebuffer)) {
         return;
     }
     if (state.renderpass) {
@@ -539,6 +652,7 @@ void Scheduler::RequestRenderpass(const Framebuffer* framebuffer, std::source_lo
 }
 
 void Scheduler::RequestOutsideRenderPassOperationContext(std::source_location location) {
+    JoinRecorders();
     if (state.renderpass) {
         CountRenderPassEnd(location.file_name(), location.line());
     }
@@ -546,6 +660,7 @@ void Scheduler::RequestOutsideRenderPassOperationContext(std::source_location lo
 }
 
 bool Scheduler::UpdateGraphicsPipeline(GraphicsPipeline* pipeline) {
+    JoinRecorders();
     if (state.graphics_pipeline == pipeline) {
         if (pipeline && pipeline->UsesExtendedDynamicState() &&
             state.needs_state_enable_refresh) {
@@ -572,6 +687,7 @@ bool Scheduler::UpdateGraphicsPipeline(GraphicsPipeline* pipeline) {
 }
 
 bool Scheduler::UpdateRescaling(bool is_rescaling, bool mesh_layout) {
+    JoinRecorders();
     if (state.rescaling_defined && is_rescaling == state.is_rescaling &&
         mesh_layout == state.mesh_layout) {
         return false;
@@ -583,6 +699,7 @@ bool Scheduler::UpdateRescaling(bool is_rescaling, bool mesh_layout) {
 }
 
 bool Scheduler::UpdateDescriptorBufferChunk(u32 descriptor_chunk) {
+    JoinRecorders();
     if (state.descriptor_buffer_bound && descriptor_chunk == state.descriptor_buffer_chunk) {
         return false;
     }
@@ -694,6 +811,7 @@ void Scheduler::TraceShader(u64 hash, u32 stage) {
 }
 
 void Scheduler::TraceGraphicsPipeline(const std::array<u64, 6>& hashes) {
+    JoinRecorders();
     if (!trace_work_pool) {
         return;
     }
@@ -715,6 +833,7 @@ void Scheduler::TraceGraphicsPipeline(const std::array<u64, 6>& hashes) {
 }
 
 void Scheduler::TraceComputePipeline(u64 hash) {
+    JoinRecorders();
     if (!trace_work_pool) {
         return;
     }
@@ -1242,6 +1361,7 @@ void Scheduler::AllocateNewContext() {
 }
 
 void Scheduler::InvalidateState() {
+    JoinRecorders();
     ++recording_epoch;
     state.graphics_pipeline = nullptr;
     state.rescaling_defined = false;
@@ -1252,7 +1372,10 @@ void Scheduler::InvalidateState() {
 void Scheduler::EndPendingOperations() {
     // Pause, don't reset: a submission can land between a guest's counter reset and its report,
     // and resetting here would drop the samples counted so far (the report then reads too low).
-    query_cache->CounterClose(VideoCommon::QueryType::ZPassPixelCount64);
+    // Tests submit compute passes with no query cache.
+    if (query_cache) {
+        query_cache->CounterClose(VideoCommon::QueryType::ZPassPixelCount64);
+    }
     EndRenderPass();
 }
 
@@ -1262,6 +1385,7 @@ void Scheduler::EndRenderPass()
         if (!state.renderpass) {
             return;
         }
+        hoist_slot.reset();
         ++recording_epoch;
         fragment_barrier.Reset();
         render_pass_has_stores = false;
@@ -1343,6 +1467,7 @@ void Scheduler::EndRenderPass()
 
 void Scheduler::AcquireNewChunk() {
     std::scoped_lock rl{reserve_mutex};
+    ++recording_chunk;
 
     if (chunk_reserve.empty()) {
         // If we don't have anything reserved, we need to make a new chunk.

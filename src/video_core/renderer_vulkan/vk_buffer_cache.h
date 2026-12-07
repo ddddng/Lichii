@@ -5,15 +5,20 @@
 
 #pragma once
 
+#include <deque>
 #include <limits>
+#include <source_location>
 
 #include <boost/container/small_vector.hpp>
 
 #include "video_core/buffer_cache/buffer_cache_base.h"
 #include "video_core/buffer_cache/memory_tracker_base.h"
+#include "video_core/buffer_cache/texel_view_cache.h"
 #include "video_core/buffer_cache/usage_tracker.h"
 #include "video_core/engines/maxwell_3d.h"
+#include "video_core/gpu_split.h"
 #include "video_core/renderer_vulkan/nx2_list_slots.h"
+#include "video_core/renderer_vulkan/vk_buffer_arena.h"
 #include "video_core/renderer_vulkan/vk_compute_pass.h"
 #include "video_core/renderer_vulkan/vk_master_semaphore.h"
 #include "video_core/renderer_vulkan/vk_multi_range_buffer.h"
@@ -38,7 +43,11 @@ public:
     explicit Buffer(BufferCacheRuntime& runtime, VAddr cpu_addr_, u64 size_bytes_,
                     bool sparse_compatible_);
 
-    [[nodiscard]] VkBufferView View(VkDeviceSize offset, VkDeviceSize size, VkFormat format);
+    /// A texel buffer view a binding will use, with the stamp it refreshes where its binding is
+    /// recorded, since a tick can complete in between.
+    using TexelView = VideoCommon::TexelViewCache<vk::BufferView>::BoundView;
+
+    [[nodiscard]] TexelView View(VkDeviceSize offset, VkDeviceSize size, VkFormat format);
 
     [[nodiscard]] VkBuffer Handle() const noexcept {
         return *buffer;
@@ -84,17 +93,11 @@ public:
     }
 
 private:
-    struct BufferView {
-        VkDeviceSize offset;
-        VkDeviceSize size;
-        VkFormat format;
-        vk::BufferView handle;
-    };
-
     const Device* device{};
-    Scheduler* scheduler{};
+    BufferCacheRuntime* runtime{};
+    const BufferArena* arena{};
     vk::Buffer buffer;
-    std::vector<BufferView> views;
+    VideoCommon::TexelViewCache<vk::BufferView> views;
     VideoCommon::UsageTracker tracker;
     VkDeviceAddress device_address{};
     u64 last_usage_tick{};
@@ -129,6 +132,26 @@ public:
 
     bool AnyVertexRepacked() const {
         return vertex_repack_mask != 0;
+    }
+
+    /// EDEN_NX2_RENDER_UNLEND: where buffer bindings go, the back's capture queue while it runs an
+    /// unlent draw's buffer half.
+    GuestDescriptorQueue* SwapDescriptorQueue(GuestDescriptorQueue* queue) noexcept {
+        return std::exchange(guest_descriptor_queue, queue);
+    }
+
+    [[nodiscard]] BufferArena& Arena() noexcept {
+        return arena;
+    }
+
+    /// Retires a swept texel buffer view for delayed destruction.
+    void RetireTexelView(vk::BufferView&& view) {
+        retired_texel_views.Push(std::move(view));
+    }
+
+    /// The back collects buffer commands for GPURender to play (EDEN_NX2_RENDER_UNLEND).
+    [[nodiscard]] static bool CollectsCommands() noexcept {
+        return BufferArena::Collecting();
     }
 
     /// Scheduler::CurrentTick, inline: the stream uniform reuse asks for it on every small
@@ -182,7 +205,7 @@ public:
 
     [[nodiscard]] StagingBufferRef DownloadStagingBuffer(size_t size, bool deferred = false);
 
-    bool CanReorderUpload(const Buffer& buffer, std::span<const VideoCommon::BufferCopy> copies);
+    bool CanReorderUpload(Buffer& buffer, std::span<const VideoCommon::BufferCopy> copies);
 
     void FreeDeferredStagingBuffer(StagingBufferRef& ref);
 
@@ -190,7 +213,14 @@ public:
 
     void CopyBuffer(VkBuffer dst_buffer, VkBuffer src_buffer,
                     std::span<const VideoCommon::BufferCopy> copies, bool barrier,
-                    bool can_reorder_upload = false);
+                    bool can_reorder_upload = false,
+                    std::source_location location = std::source_location::current());
+
+    [[nodiscard]] bool CanBatchListPageCopies() const noexcept;
+    /// Keeps the batch at its original position. A fully covered staging copy from the same tick
+    /// can be superseded while both records still belong to the recording thread's chunk.
+    void CopyListPageBatch(std::vector<VideoCommon::Nx2ListPageCopy<VkBuffer>> copies,
+                           std::source_location location = std::source_location::current());
 
     void PostCopyBarrier();
 
@@ -226,7 +256,7 @@ public:
     std::span<u8> BindMappedUniformBuffer([[maybe_unused]] size_t stage,
                                           [[maybe_unused]] u32 binding_index,
                                           u32 size) {
-        const StagingBufferRef ref = staging_pool.Request(size, MemoryUsage::Upload);
+        const StagingBufferRef ref = UploadPool().Request(size, MemoryUsage::Upload);
         last_stream_uniform = StreamUniformRef{
             .buffer = ref.buffer,
             .device_address = ref.device_address,
@@ -247,8 +277,30 @@ public:
     template <typename Read>
     bool Nx2PatchOwed(DAddr device_addr, u32 size, VkBuffer buffer, u64 offset, Read&& read,
                       Tegra::Nx2ListIndirect::OwedReader reader) {
-        return nx2_list_slots.HasOwed() &&
-               nx2_list_slots.Patch(device_addr, size, buffer, offset, read, reader);
+        if (!nx2_list_slots.HasOwed()) {
+            return false;
+        }
+        if (BufferArena::Collecting()) {
+            // An unlent draw's buffer half: the copies go in its packet, after its uploads. The
+            // slot stays pinned until a landing, which runs with the back parked, after GPURender
+            // played the packet.
+            const bool patched = nx2_list_slots.Patch(
+                device_addr, size, buffer, offset, read, reader,
+                [this](VkBuffer src, VkBuffer dst, std::span<const VkBufferCopy> copies) {
+                    arena.OutsideRenderPass();
+                    arena.Copy(src, dst, copies, BufferArena::CopyMode::Plain, true);
+                });
+            if (patched) {
+                VideoCommon::GpuSplit::Get().NoteUnlentPatch();
+            }
+            return patched;
+        }
+        const BufferArena::ImmediateScope immediate{arena};
+        return nx2_list_slots.Patch(
+            device_addr, size, buffer, offset, read, reader,
+            [this](VkBuffer src, VkBuffer dst, std::span<const VkBufferCopy> copies) {
+                nx2_list_slots.RecordCopies(src, dst, copies);
+            });
     }
 
     /// Whether [device_addr, +size) holds owed list words (Nx2ListIndirect).
@@ -269,6 +321,7 @@ public:
     void Nx2LandOwed(DAddr device_addr, u64 size, Tegra::Nx2ListIndirect::OwedReader reader,
                      Land&& land) {
         if (nx2_list_slots.HasOwed()) {
+            const BufferArena::ImmediateScope immediate{arena};
             nx2_list_slots.LandRange(device_addr, size, reader, land);
         }
     }
@@ -289,7 +342,7 @@ public:
     /// live: made on the scheduler tick that is current now, so the staging pool has not recycled
     /// it and the GPU has not even started on it.
     void RebindStreamUniform(const StreamUniformRef& ref, u32 size) {
-        guest_descriptor_queue.AddBuffer(ref.buffer, ref.device_address, ref.offset, size);
+        guest_descriptor_queue->AddBuffer(ref.buffer, ref.device_address, ref.offset, size);
     }
 
     [[nodiscard]] VkDeviceSize SparseAlignmentFor(bool sparse_compatible) const noexcept {
@@ -328,8 +381,11 @@ public:
         multi_range_buffers.Invalidate(key);
     }
 
-    void OnBufferDeleted(const Buffer& buffer) {
-        multi_range_buffers.DropOwner(scheduler, buffer.Handle());
+    [[nodiscard]] bool RetireBufferIfSparseSource(Buffer& buffer);
+
+    /// Call after GPU work finishes, before the live buffer cache destroys its sources.
+    void ClearMultiRangeBuffers() {
+        multi_range_buffers.Clear();
     }
 
     void BindUniformBuffer(const Buffer& buffer, u32 offset, u32 size) {
@@ -356,12 +412,17 @@ private:
     void BindBuffer(const Buffer& buffer, u32 offset, u32 size) {
         const VkBuffer handle = buffer.Handle();
         if (handle == VK_NULL_HANDLE) {
-            guest_descriptor_queue.AddBuffer(handle, 0, 0, VK_WHOLE_SIZE);
+            guest_descriptor_queue->AddBuffer(handle, 0, 0, VK_WHOLE_SIZE);
         } else {
             // A descriptor range of 0 is invalid; an unmapped binding covers the null buffer.
             const VkDeviceSize range = buffer.IsNull() && size == 0 ? NullBufferSize() : size;
-            guest_descriptor_queue.AddBuffer(handle, buffer.DeviceAddress(), offset, range);
+            guest_descriptor_queue->AddBuffer(handle, buffer.DeviceAddress(), offset, range);
         }
+    }
+
+    /// Buffer uploads and the uniform stream: the buffer side's own pool with the arena on.
+    [[nodiscard]] StagingBufferPool& UploadPool() noexcept {
+        return upload_pool ? *upload_pool : staging_pool;
     }
 
     void ReserveNullBuffer();
@@ -373,7 +434,9 @@ private:
     Scheduler& scheduler;
     const MasterSemaphore& master_semaphore; ///< The scheduler's, for CurrentTick
     StagingBufferPool& staging_pool;
-    GuestDescriptorQueue& guest_descriptor_queue;
+    GuestDescriptorQueue* guest_descriptor_queue;
+    BufferArena arena;
+    std::unique_ptr<StagingBufferPool> upload_pool;
 
     std::shared_ptr<QuadArrayIndexBuffer> quad_array_index_buffer;
     std::shared_ptr<QuadStripIndexBuffer> quad_strip_index_buffer;
@@ -386,6 +449,20 @@ private:
     bool static_vertex_repack{};
     QuadIndexedPass quad_index_pass;
 
+    struct RetiredSparseSource {
+        // Optional so a retirement slot can be allocated before the buffer moves
+        // into it; Buffer has no default constructor.
+        std::optional<Buffer> buffer;
+        std::optional<u64> tick{};
+    };
+    std::deque<RetiredSparseSource> retired_sparse_sources;
+
+    /// Swept texel buffer views keep their driver objects this many frame ticks before they are
+    /// destroyed, so a view a draw still reads cannot be freed by a sweep that ran a tick early.
+    static constexpr size_t TEXEL_VIEW_TICKS_TO_DESTROY = 8;
+    VideoCommon::DelayedDestructionRing<vk::BufferView, TEXEL_VIEW_TICKS_TO_DESTROY>
+        retired_texel_views;
+
     MultiRangeBufferCache multi_range_buffers;
     boost::container::small_vector<MultiRangeSource, 16> multi_range_sources;
     VkDeviceSize multi_range_total{};
@@ -395,14 +472,7 @@ private:
     bool limit_dynamic_storage_buffers = false;
     u32 max_dynamic_storage_buffers = (std::numeric_limits<u32>::max)();
 
-    /// The index buffer BindIndexBuffer recorded last, at scheduler recording epoch bound_index_epoch.
-    VkBuffer bound_index_buffer = VK_NULL_HANDLE;
-    VkDeviceSize bound_index_offset = 0;
-    VkIndexType bound_index_type = VK_INDEX_TYPE_UINT32;
-    u64 bound_index_epoch = 0;
-    bool bound_index_valid = false;
-
-    Nx2ListSlots nx2_list_slots{memory_allocator, scheduler};
+    Nx2ListSlots nx2_list_slots{memory_allocator, scheduler, arena};
 };
 
 struct BufferCacheParams {

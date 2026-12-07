@@ -33,6 +33,7 @@
 #include "core/memory.h"
 #include "hid_core/hid_core.h"
 #include "video_core/gpu.h"
+#include "video_core/gpu_split.h"
 #include "video_core/gpu_trace/recorder.h"
 #include "video_core/nx2_debug_control.h"
 #include "video_core/renderer_base.h"
@@ -559,12 +560,11 @@ json SampleThreads(ToolState& state, const json& params) {
 
 // Lifts or restores the speed limit (test scripts boot through the logos and menus unlimited).
 json SpeedLimit(ToolState&, const json& params) {
-    auto& setting = Settings::values.use_speed_limit;
-    const bool previous = setting.GetValue();
+    const bool previous = Settings::SpeedLimitEnabled();
     if (params.contains("on")) {
-        setting.SetValue(params.at("on").get<bool>());
+        Settings::SetSpeedLimitEnabled(params.at("on").get<bool>());
     }
-    return {{"previous", previous}, {"on", setting.GetValue()}};
+    return {{"previous", previous}, {"on", Settings::SpeedLimitEnabled()}};
 }
 
 json HostTiming(ToolState& state, const json& params) {
@@ -574,6 +574,16 @@ json HostTiming(ToolState& state, const json& params) {
         stats = params.at("stats").get<bool>();
     }
     return {{"previous", previous}, {"stats", stats.load()}};
+}
+
+json RenderFollower(ToolState&, const json& params) {
+    auto& split = VideoCommon::GpuSplit::Get();
+    if (!split.RenderFollowerRunning()) {
+        throw std::runtime_error{"the GPU render follower is not running (EDEN_NX2_RENDER_FOLLOWER=1)"};
+    }
+    const bool previous = params.contains("on") ? split.SetRenderPosting(params.at("on").get<bool>())
+                                                : split.RenderPosting();
+    return {{"previous", previous}, {"on", split.RenderPosting()}};
 }
 
 json ReadMemory(ToolState& state, const json& params) {
@@ -776,6 +786,7 @@ Handlers MakeHandlers(const std::shared_ptr<ToolState>& state) {
         {"trace_status", handler(TraceStatus)},
         {"speed_limit", handler(SpeedLimit)},
         {"host_timing", handler(HostTiming)},
+        {"render_follower", handler(RenderFollower)},
         {"read_memory", handler(ReadMemory)},
         {"search_memory", handler(SearchMemory)},
         {"read_gpu_memory", handler(ReadGpuMemory)},

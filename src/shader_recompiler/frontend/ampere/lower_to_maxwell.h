@@ -65,6 +65,8 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
     std::vector<u32> call_targets;
     std::vector<u32> call_links;
     bool main_exited = false;
+    bool exit_seen = false;
+    s64 last_reconvergence_target = 0;
     bool computed_branch = false; // a jump table: the program ends at its self-branch, not an EXIT
     bool uses_uniform_bank = false;
     const bool uses_async_copy = std::any_of(code.begin(), code.end(), [](const auto& instruction) {
@@ -77,7 +79,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
         uses_uniform_bank |= op == 0x987 ||
             ((op == 0x387 || op == 0x983) && instruction.Bits(91, 1));
         uses_uniform_bank |= op == 0x3c4 || op == 0x2bd || op == 0x896 || op == 0xf60 || op == 0xc11 || op == 0xd08 || op == 0xc0c || op == 0x986 || op == 0x9a8 || op == 0xc12 || op == 0xc17 || op == 0xe24 || op == 0xc24 || op == 0xd00 || op == 0xd09 || op == 0x9c3 || op == 0xc45 || op == 0x2a4 || op == 0x891 || op == 0x890 || op == 0x290 || op == 0x28c || op == 0x88c || op == 0x287 || op == 0x887 || op == 0x958 || op == 0xab9 || op == 0xabb || op == 0x899 || op == 0xc20 || op == 0xe21 || op == 0xe23 || op == 0xc02 ||
-                             op == 0x886 || op == 0x3c2 || op == 0xc82 || op == 0x882 || op == 0x292 || op == 0x892 || op == 0x291 || op == 0x981 || op == 0xc13 || op == 0xc10 || op == 0xc23 || op == 0x526 || op == 0x2be || op == 0x8a4 || op == 0xd05 || (op == 0x984 && instruction.Bits(91, 1)) || (op == 0x988 && instruction.Bits(91, 1)) || op == 0x89c || op == 0x883 || op == 0x2a5 || op == 0xd06 || op == 0xf63 || op == 0xf66 || op == 0xf69 || op == 0xc0b || op == 0x8a5 || op == 0x299 || op == 0xc09 || op == 0xc07 || (op == 0x81c && instruction.Bits(67, 1)) || op == 0xc0a ||
+                             op == 0x886 || op == 0x3c2 || op == 0xc82 || op == 0x882 || op == 0x292 || op == 0x892 || op == 0x291 || op == 0x981 || op == 0xc13 || op == 0xc10 || op == 0xc23 || op == 0x526 || op == 0x2be || op == 0x8a4 || op == 0xd05 || (op == 0x984 && instruction.Bits(91, 1)) || (op == 0x988 && instruction.Bits(91, 1)) || op == 0x89c || op == 0x883 || op == 0x2a5 || op == 0xd06 || op == 0xf63 || op == 0xf66 || op == 0xf69 || op == 0xc0b || op == 0x8a5 || op == 0x299 || op == 0x89a || op == 0xc09 || op == 0xc07 || (op == 0x81c && instruction.Bits(67, 1)) || op == 0xc0a ||
                              (op == 0x83b && instruction.Bits(91, 1));
     }
     const auto address_of = [](u32 index) { return 0x50U + index * 8 + ((index + 1) / 3) * 8; };
@@ -140,7 +142,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             return width == 6 ? 4U : width == 5 ? 2U : 1U;
         }
         case 0x20c: case 0x80c: case 0x81c: case 0x387: case 0x388: case 0xb1d: case 0x348: case 0x918:
-        case 0x886: case 0x95b:
+        case 0x886: case 0x95b: case 0xf55: case 0xf56:
             return 0;
         default:
             return std::nullopt;
@@ -157,6 +159,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
     for (u32 index = 0; index < code.size(); ++index) {
         const auto& instruction = code[index];
         const u32 opcode = instruction.Bits(0, 12);
+        if (opcode == 0x947 && instruction.Bits(32, 2) == 2) continue;
         if (opcode == 0x944 || opcode == 0x945 || opcode == 0x947) {
             if (opcode == 0x944 && index == 0) bounded_control = false;
             const u32 mode = instruction.words[2] & ~0x3ffffU;
@@ -179,7 +182,8 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             }
         } else if ((opcode & 0x1ff) >= 0x140 && (opcode & 0x1ff) <= 0x15f &&
                    opcode != 0x941 && opcode != 0x942 && opcode != 0x948 &&
-                   opcode != 0x348 && opcode != 0x94d && opcode != 0x950 && opcode != 0x95b) {
+                   opcode != 0x348 && opcode != 0x94d && opcode != 0x950 && opcode != 0x95b &&
+                   opcode != 0xf55 && opcode != 0xf56) {
             bounded_control = false;
         }
     }
@@ -312,7 +316,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             // Bits 32-39 name a register in register forms and in these opcodes: TEX/TLD, TXD's
             // gradients, and the data operand of the stores, ISBEWR (0x927), the global atomic
             // (0x9a8), RED (0x98e) and SURED (0x59f), all listed with operand 32 in RegisterPressure.
-            if (bit == 32 && insn.Bits(9, 3) != 1 && opcode != 0xb60 && opcode != 0xb66 && opcode != 0xb6c && opcode != 0xf6c && opcode != 0x986 && opcode != 0x987 && opcode != 0xf66 && opcode != 0x988 && opcode != 0x927 && opcode != 0x9a8 && opcode != 0x98e && opcode != 0x59f) continue;
+            if (bit == 32 && insn.Bits(9, 3) != 1 && opcode != 0xb60 && opcode != 0xb66 && opcode != 0xb6c && opcode != 0xf6c && opcode != 0x986 && opcode != 0x987 && opcode != 0xf66 && opcode != 0x988 && opcode != 0x927 && opcode != 0x9a8 && opcode != 0x98e && opcode != 0x59f && opcode != 0x38d) continue;
             const u32 reg = insn.Bits(bit, 8);
             if (reg >= (uses_uniform_bank ? high_uniform_base : 246U) && reg < 255)
                 requires_shadow = true;
@@ -357,7 +361,14 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                     !insn.Bits(74, 1) && !insn.Bits(80, 1) && insn.Bits(81, 3) == 7;
                 const bool guarded_multiply = opcode == 0x2a4 &&
                     (insn.words[2] & ~0x080002ffU) == 0x078e0000U;
-                if (!guarded_add && !guarded_lea && !guarded_multiply)
+                // A register ULEA with a carry out in another UPn than its guard (Drag x Drive:
+                // @!UP6 ULEA UR16, UP1, UR34, UR16, 0x4) saves the carry's guest P(6-n) in R252.
+                const bool guarded_lea_carry = opcode == 0x291 && !insn.Bits(74, 1) && !insn.Bits(80, 1) &&
+                    insn.Bits(81, 3) != 7 && insn.Bits(12, 3) != insn.Bits(81, 3);
+                // So does the UIADD3.X that adds that carry into the high word (Drag x Drive:
+                // @!UP6 UIADD3.X UR17, URZ, UR17, URZ, UP1, !UPT).
+                const bool guarded_extended_add = opcode == 0x290 && insn.Bits(74, 1) && insn.Bits(81, 6) == 0x3f;
+                if (!guarded_add && !guarded_lea && !guarded_lea_carry && !guarded_extended_add && !guarded_multiply)
                     return fail(index, "native uniform arithmetic predication");
             }
             uniform_guard = insn.Bits(12, 4) != 7;
@@ -1258,7 +1269,8 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
         }
         case 0x822: { // FSWZADD: per lane 0 = a+b, 1 = a-b, 2 = b-a, 3 = b (nvdisasm PP/PN/NP/ZP).
             const u32 swizzle = insn.words[1];
-            if (swizzle > 0xff || insn.words[2] > 255)
+            // Bit 77 is .NDV, which Eden's Maxwell FSWZADD ignores: dropped.
+            if (swizzle > 0xff || (insn.words[2] & ~0x2000U) > 255)
                 return fail(index, "native swizzled add mode");
             // Maxwell's lane codes 1 and 2 are the other way round (1 = b-a, 2 = a-b).
             const u32 maxwell = ((swizzle & 0x55) << 1) | ((swizzle & 0xaa) >> 1);
@@ -1508,6 +1520,34 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                 (u64{insn.Bits(73, 1)} << 28) | (u64{offset >> 2} << 30) | (u64{operation} << 52));
             break;
         }
+        case 0x38d: { // ATOMS.CAS (op 0) or ATOMS.CAST.SPIN (op 3), 32-bit: Rb compare, Rc new value.
+            // Maxwell ATOMS.CAS takes the new value from Rb+1, so both go to R250/R251. CAS returns
+            // the old word; CAST.SPIN returns 1 when it stored and 0 when it did not (a retry loop
+            // reloads the word itself), so the old word in R252 is compared with R250.
+            const u32 stride = insn.Bits(78, 2), offset = insn.Bits(40, 24), operation = insn.Bits(87, 4);
+            if ((insn.words[2] & ~0x0180c0ffU) || (operation != 0 && operation != 3) || (offset & 3))
+                return fail(index, "native shared compare-and-swap mode");
+            u32 address = insn.Bits(24, 8);
+            if (stride && address != 255) {
+                emit(0x3848000000000000ULL | predicate | 252 | (u64{address} << 8) |
+                    (u64{stride + 1} << 20));
+                address = 252;
+            }
+            emit(0x5c98000000000000ULL | predicate | 250 | (u64{insn.Bits(32, 8)} << 20) | (u64{15} << 39));
+            emit(0x5c98000000000000ULL | predicate | 251 | (u64{insn.Bits(64, 8)} << 20) | (u64{15} << 39));
+            const bool spin = operation == 3;
+            emit(0xee40000000000000ULL | predicate | (spin ? 252 : dest) | (u64{address} << 8) |
+                (u64{250} << 20) | (u64{offset >> 2} << 30));
+            if (spin && dest != 255) {
+                emit(0x5c40000000000000ULL | predicate | 252 | (u64{252} << 8) | (u64{250} << 20) |
+                    (u64{2} << 41) | (u64{7} << 48));
+                emit(0x3820000000000000ULL | predicate | 252 | (u64{252} << 8) | (u64{1} << 20) |
+                    (u64{7} << 39));
+                emit(0x0400000000000000ULL | predicate | dest | (u64{252} << 8) | (u64{1} << 20) |
+                    (u64{2} << 53));
+            }
+            break;
+        }
         case 0x3a8: { // ATOMG.E.STRONG.GPU U32 at a 64-bit register address plus an offset.
             const u32 address = insn.Bits(24, 8), operation = insn.Bits(87, 4);
             const s32 offset = static_cast<s32>(insn.Bits(40, 24) << 8) >> 8;
@@ -1558,17 +1598,25 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             const u32 dimension = insn.Bits(61, 3); // Maxwell's dimension codes.
             const u32 reserved = uses_uniform_bank ? high_uniform_base : 246U;
             const u32 count = static_cast<u32>(std::popcount(channels));
-            if ((insn.words[2] & ~0xf00U) != 0x001e0000 || channels == 0 || dimension == 2 || dimension > 5 ||
+            // Bits 77-80 are the memory order (Mesa NAK, SM80+): 0 constant, 4 weak, 5/7/10
+            // strong CTA/GPU/system. Xenoblade DE's pixel shaders use .STRONG.SYS loads.
+            const u32 order = insn.Bits(77, 4);
+            const bool strong = order == 5 || order == 7 || order == 10;
+            const bool known_order = order == 0 || order == 4 || strong;
+            if ((insn.words[2] & ~0x1ef00U) != 0x001e0000 || !known_order || channels == 0 ||
+                dimension == 2 || dimension > 5 ||
                 binding >= 18 || offset > 0x1fff || insn.Bits(59, 2) || dest == 255 ||
+                dest + count > reserved ||
                 coordinate > (dimension >= 4 ? 252U : dimension == 3 ? 253U : 254U) ||
-                (dimension < 2 && (coordinate >= reserved || dest + count > reserved ||
-                                   dest % (count == 3 ? 4U : count))))
+                (dimension < 2 && (coordinate >= reserved || dest % (count == 3 ? 4U : count))))
                 return fail(index, "native formatted surface load mode");
             if (result.required_texture_buffer != ~0U && result.required_texture_buffer != binding)
                 return fail(index, "native surface descriptor buffer conflict");
             result.required_texture_buffer = binding;
+            if (strong) emit(0xef98000000000000ULL | predicate | (u64{1} << 8)); // MEMBAR.GL
             emit(base(0xeb00000000000000ULL) | (u64{coordinate} << 8) |
                 (u64{channels} << 20) | (u64{dimension} << 33) | (u64{offset} << 36) | (u64{1} << 51));
+            if (strong) emit(0xef98000000000000ULL | predicate | (u64{1} << 8));
             break;
         }
         case 0xb9d: {
@@ -1592,7 +1640,11 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             const u32 mask = insn.Bits(72, 4);
             const u32 mode = insn.words[2] & ~0xf00U;
             const u32 reserved = uses_uniform_bank ? high_uniform_base : 246U;
-            const bool strong = mode == 0x0010a000; // Strong stores are fenced on both sides.
+            // Bits 77-80 are the memory order, as for SULD.P: 5/7/10 strong CTA/GPU/system.
+            // Strong stores are fenced on both sides.
+            const u32 order = insn.Bits(77, 4);
+            const bool strong = mode == 0x0010a000 ||
+                                ((mode & ~0x1e000U) == 0x00100000 && (order == 7 || order == 10));
             if (!mask || (mode != 0x00100000 && !strong) || dimension == 2 || dimension > 5 ||
                 binding >= 18 || offset > 0x1fff || insn.Bits(59, 2) || data > 252 ||
                 coordinate > (dimension >= 4 ? 252U : dimension == 3 ? 253U : 254U) ||
@@ -2510,17 +2562,23 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
         case 0xf66: { // TLD.SCR.LZ with the handle in a uniform register (bit 91).
             // Maxwell TLD.B with the coordinates in R250.. (as 0xb66's second-buffer form: x | y,
             // layer, x | y or x, y | z over Ra and Rb) and the handle in Rb.
+            // Bit 78 is the multisample flag (Mesa NAK encodes TLD's is_ms there below SM120): the
+            // 2D coordinates are then x, y in Ra, Ra+1 and the sample index alone is Rb (the handle
+            // is the uniform register), as Maxwell TLD.B.MS takes the sample after the handle.
             const u32 handle = uniform_register(insn.Bits(40, 6));
             const u32 mask = insn.Bits(72, 4), second_dest = insn.Bits(64, 8);
             const u32 source_a = insn.Bits(24, 8), source_b = insn.Bits(32, 8);
             const u32 dimension = insn.Bits(61, 3);
             const bool array = dimension == 5, volume = dimension == 2;
+            const bool multisample = insn.Bits(78, 1) != 0;
             const bool split = second_dest != 255;
             const u32 components = static_cast<u32>(std::popcount(mask));
             if (handle == ~0U || handle >= 246 || insn.Bits(46, 13) || !insn.Bits(91, 1) ||
-                !insn.Bits(60, 1) || insn.Bits(59, 1) || insn.Bits(76, 5) || insn.Bits(81, 3) != 7 ||
+                !insn.Bits(60, 1) || insn.Bits(59, 1) || (insn.Bits(76, 5) & ~4U) ||
+                (multisample && (dimension != 1 || source_b >= high_uniform_base)) ||
+                insn.Bits(81, 3) != 7 ||
                 insn.Bits(87, 3) != 1 || (dimension != 0 && dimension != 1 && !array && !volume) ||
-                mask == 0 || ((array || volume) && source_a + 1 >= high_uniform_base) ||
+                mask == 0 || ((array || volume || multisample) && source_a + 1 >= high_uniform_base) ||
                 (dest != 255 && dest + (split ? (std::min)(components, 2U) : components) > high_uniform_base) ||
                 (split && components > 2 && second_dest + components - 2 > high_uniform_base))
                 return fail(index, "native bindless texel fetch mode");
@@ -2528,12 +2586,13 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                 emit(0x5c98000000000000ULL | predicate | target | (u64{15} << 39) | (u64{source} << 20));
             };
             copy(250, source_a);
-            if (array || volume) copy(251, source_a + 1);
-            if (dimension != 0) copy(array || volume ? 252 : 251, source_b);
+            if (array || volume || multisample) copy(251, source_a + 1);
+            if (multisample) copy(247, source_b);
+            else if (dimension != 0) copy(array || volume ? 252 : 251, source_b);
             copy(246, handle);
             emit(0xdd00000000000000ULL | predicate | 250 | (u64{250} << 8) | (u64{246} << 20) |
                  (u64{array ? 3U : volume ? 4U : dimension == 0 ? 0U : 2U} << 28) | (u64{mask} << 31) |
-                 (u64{insn.Bits(90, 1)} << 49) | (u64{7} << 51));
+                 (u64{insn.Bits(90, 1)} << 49) | (u64{multisample} << 50) | (u64{7} << 51));
             for (u32 i = 0; i < components; ++i) {
                 const u32 target = !split || i < 2 ? (dest == 255 ? 255U : static_cast<u32>(dest) + i)
                                                    : second_dest + (i - 2);
@@ -2705,6 +2764,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                     const auto& definition = code[--cursor];
                     if (definition.Bits(12, 4) == 15) continue;
                     const u32 op = definition.Bits(0, 12), target = definition.Bits(16, 8);
+                    if (op == 0xf55 || op == 0xf56) continue;
                     u32 written_predicates = ~0U;
                     switch (op) {
                     case 0x802: case 0x805: case 0x819: case 0x823: case 0x91a:
@@ -2775,7 +2835,8 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                         }
                         if (op != 0x326 && op != 0x802 && op != 0x307 && op != 0x421 &&
                             op != 0xa20 && op != 0xb63 && op != 0x221 && op != 0x823 &&
-                            op != 0x423 && op != 0x223 && op != 0x308 && op != 0x220 && op != 0x820)
+                            op != 0x423 && op != 0x223 && op != 0x308 && op != 0x220 && op != 0x820 &&
+                            op != 0xf55 && op != 0xf56)
                             return fail(index, "native per-tap gather control-flow proof");
                     }
                     if (!terminal) return fail(index, "native per-tap gather terminal proof");
@@ -2873,6 +2934,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             const u32 dimension = insn.Bits(61, 3), lod = insn.Bits(87, 3);
             const u32 source_a = insn.Bits(24, 8), source_b = insn.Bits(32, 8);
             if (!bindless && dimension == 5 && depth_compare && lod == 0 && !split && mask == 1 &&
+                !insn.Bits(77, 1) &&
                 (result.required_texture_buffer == ~0U ||
                  result.required_texture_buffer == insn.Bits(54, 5))) {
                 if (!insn.Bits(60, 1) || insn.Bits(76, 2) || insn.Bits(81, 3) != 7 ||
@@ -2900,8 +2962,11 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                 constexpr std::array<u32, 8> coordinate_count{1, 2, 3, 3, 2, 3, 0, 4};
                 constexpr std::array<u32, 8> maxwell_type{0, 2, 4, 6, 1, 3, 0, 7};
                 const bool offsets = insn.Bits(76, 1) != 0;
+                // Bit 77 is .NDV, Maxwell TEX's bit 35 (FoldImageSampleImplicitLod turns a 3D
+                // TEX.NDV on FSWZADD-built coordinates into a gradient sample).
+                const u32 ndv = insn.Bits(77, 1);
                 // Bit 59 is .B, set in 0x361's encoding.
-                if (dimension == 6 || insn.Bits(77, 1) || insn.Bits(81, 3) != 7 ||
+                if (dimension == 6 || insn.Bits(81, 3) != 7 ||
                     insn.Bits(59, 1) != (opcode == 0x361 ? 1U : 0U) ||
                     (!bindless && (insn.Bits(40, 14) > 0x1fff || insn.Bits(54, 5) >= 18)) ||
                     (lod > 3 && lod != 6 && lod != 7) || (depth_compare && mask != 1) || mask == 0)
@@ -2948,13 +3013,13 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                 if (tex_b) {
                     // Maxwell TEX.B: AOFFI at 36 and the LOD mode at 37 instead of 54 and 55.
                     emit(0xde80000000000000ULL | predicate | 250 | (u64{250} << 8) | (u64{246} << 20) |
-                         (u64{maxwell_type[dimension]} << 28) | (u64{mask} << 31) | (u64{offsets} << 36) |
-                         (u64{lod} << 37) | (u64{insn.Bits(90, 1)} << 49) | (u64{depth_compare} << 50) |
-                         (u64{7} << 51));
+                         (u64{maxwell_type[dimension]} << 28) | (u64{mask} << 31) | (u64{ndv} << 35) |
+                         (u64{offsets} << 36) | (u64{lod} << 37) | (u64{insn.Bits(90, 1)} << 49) |
+                         (u64{depth_compare} << 50) | (u64{7} << 51));
                 } else {
                 emit(0xc000000000000000ULL | predicate | 250 | (u64{250} << 8) |
                      (u64{meta == 246 ? 255U : 246U} << 20) | (u64{maxwell_type[dimension]} << 28) |
-                     (u64{mask} << 31) | (u64{insn.Bits(40, 14)} << 36) |
+                     (u64{mask} << 31) | (u64{ndv} << 35) | (u64{insn.Bits(40, 14)} << 36) |
                      (u64{insn.Bits(90, 1)} << 49) | (u64{depth_compare} << 50) | (u64{7} << 51) |
                      (u64{offsets} << 54) | (u64{lod} << 55));
                 }
@@ -3184,7 +3249,27 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
         case 0x202: // MOV register
         case 0x802: // MOV immediate
         case 0xa02: { // MOV constant buffer
-            if (insn.Bits(72, 4) != 15 || (insn.Bits(76, 16) & ~(opcode == 0xc02 ? 0x8000U : 0U))) return fail(index, "native MOV modifiers");
+            // Bits 72-75 are the quad-lane write mask. Hyrule Warriors: AoI's gloom decal shader
+            // samples once per quad lane and keeps each result in its lane with masks 1, 2, 4, 8:
+            // P6 = (laneid & 3) == k AND the guest predicate, then @P6 MOV.
+            const u32 lane_mask = insn.Bits(72, 4);
+            if (opcode == 0x202 && std::popcount(lane_mask) == 1 && !insn.Bits(76, 16) &&
+                !insn.Bits(40, 24)) {
+                const u64 guest = (predicate >> 16) & 15;
+                save_predicate();
+                emit(0xf0c8000000070000ULL | 250);                                              // S2R R250, SR_LANEID
+                emit(0x0400000000070000ULL | 250 | (u64{250} << 8) | (u64{3} << 20));         // LOP32I.AND R250, R250, 3
+                emit(0x0100000000070000ULL | 251 | (u64{15} << 12) |
+                     (u64{static_cast<u32>(std::countr_zero(lane_mask))} << 20));              // MOV32I R251, k
+                emit(0x5b60000000070000ULL | 7 | (u64{6} << 3) | (u64{250} << 8) | (u64{251} << 20) |
+                     ((guest & 7) << 39) | ((guest >> 3) << 42) | (u64{2} << 49));             // ISETP.EQ.U32.AND P6
+                emit(0x5c98000000000000ULL | (u64{6} << 16) | dest | (u64{15} << 39) |
+                     (u64{insn.Bits(32, 8)} << 20));                                           // @P6 MOV Rd, Rb
+                restore_predicate();
+                break;
+            }
+            if (lane_mask != 15 || (insn.Bits(76, 16) & ~(opcode == 0xc02 ? 0x8000U : 0U)))
+                return fail(index, "native MOV modifiers");
             if (opcode == 0x802) {
                 result.instructions.push_back(base(0x0100000000000000ULL) | (u64{15} << 12) |
                     (u64{insn.words[1]} << 20));
@@ -3316,10 +3401,27 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                  (u64{insn.words[1] << 8} << 20) | (u64{insn.Bits(73, 1)} << 48));
             break;
         }
+        case 0x89a: { // USGXT[.U32] URd, URa, n, as 0x81a (Drag x Drive: USGXT.U32 UR4, UR4, 0x1)
+            const u32 target = uniform_register(static_cast<u32>(dest));
+            const u32 source = uniform_register(insn.Bits(24, 8));
+            if ((insn.words[2] & ~0x200U) != 0x08000000U || insn.words[1] > 32 ||
+                target == ~0U || target == 255 || source == ~0U || native_predicate != 7)
+                return fail(index, "native uniform sign extend mode");
+            emit(0x3800000000000000ULL | predicate | target | (u64{source} << 8) |
+                 (u64{insn.words[1] << 8} << 20) | (u64{insn.Bits(73, 1)} << 48));
+            break;
+        }
         case 0x299: { // USHF by a uniform amount, one register shifted (SHL/SHR, bit 75 wraps).
             const u32 dst = uniform_register(insn.Bits(16, 8)), low = uniform_register(insn.Bits(24, 8));
             const u32 shift = uniform_register(insn.Bits(32, 8)), high = uniform_register(insn.Bits(64, 8));
             const bool right = insn.Bits(76, 1) != 0, high_result = insn.Bits(80, 1) != 0;
+            if ((insn.words[2] & ~0xffU) == 0x08001200U && !(insn.words[1] & ~0xffU) && dst != ~0U &&
+                dst != 255 && low != ~0U && shift != ~0U && high != ~0U) {
+                // USHF.R.U64 URd, URlow, URs, URhigh: the low word of URhigh:URlow >> URs, as 0x219
+                // (Drag x Drive: @UP3 USHF.R.U64 UR33, UR32, UR34, UR33).
+                right_shift_u64_low(dst, low, high, shift);
+                break;
+            }
             if (dst == ~0U || dst == 255 || low == ~0U || shift == ~0U || high == ~0U ||
                 insn.Bits(73, 2) != 3 ||
                 (insn.words[2] & ~0x000118ffU) != 0x08000600U)
@@ -3684,16 +3786,21 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             }
             if (carry_out != 7) {
                 // The sum in R250, carry = sum < Rb (unsigned), as IADD3's carry out; a uniform
-                // predicate goes through P(6-n) into R239.
+                // predicate goes through P(6-n) into R239. Under a uniform guard, whose guest
+                // predicate is in R253, P(6-n) is saved in R252 and starts from the current UPn,
+                // so a false guard merges it back unchanged.
                 const u32 target = rewritten_uniform ? 6 - carry_out : carry_out, mask = 1U << target;
+                const u32 saved = guarded_uniform ? 252U : 253U;
                 emit(0x5c18000000000000ULL | predicate | 250 | (u64{insn.Bits(24, 8)} << 8) |
                      (u64{b} << 20) | (u64{insn.Bits(75, 5)} << 39));
-                if (rewritten_uniform) emit(0x38e8000000070000ULL | 253 | (u64{255} << 8) | (u64{mask} << 20));
+                if (rewritten_uniform) emit(0x38e8000000070000ULL | saved | (u64{255} << 8) | (u64{mask} << 20));
+                if (rewritten_uniform && guarded_uniform)
+                    emit(0x38f0000000070000ULL | (u64{239} << 8) | (u64{mask} << 20));
                 emit(0x5b60000000000000ULL | predicate | 7 | (u64{target} << 3) | (u64{250} << 8) |
                      (u64{b} << 20) | (u64{7} << 39) | (u64{1} << 49));
                 if (rewritten_uniform) {
                     emit(0x38e8000000070000ULL | 239 | (u64{239} << 8) | (u64{mask} << 20));
-                    emit(0x38f0000000070000ULL | (u64{253} << 8) | (u64{mask} << 20));
+                    emit(0x38f0000000070000ULL | (u64{saved} << 8) | (u64{mask} << 20));
                 }
                 emit(base(0x5c98000000000000ULL) | (u64{15} << 39) | (u64{250} << 20));
                 break;
@@ -3706,8 +3813,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
         case 0x210: case 0x810: case 0xa10: case 0xc10: { // IADD3 with zero third source and no carry outputs
             if (rewritten_uniform && opcode == 0x210 && insn.Bits(74, 1) &&
                 insn.Bits(81, 6) == 0x3f) {
-                if (guarded_uniform || (insn.words[2] & ~0x0781e0ffU) != 0x007e0400U ||
-                    (insn.words[1] & ~0xffU))
+                if ((insn.words[2] & ~0x0781e0ffU) != 0x007e0400U || (insn.words[1] & ~0xffU))
                     return fail(index, "native uniform extended add mode");
                 emit(0x5c10000000000000ULL | predicate | 250 | (u64{insn.Bits(24, 8)} << 8) |
                      (u64{insn.Bits(32, 8)} << 20));
@@ -3718,7 +3824,11 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                     const u32 source = insn.Bits(bit, 3);
                     if (source != 7) mask |= 1U << (6 - source);
                 }
-                save_predicate(mask);
+                // A uniform guard keeps its guest predicate in R253, so the carries' go to R254. Its
+                // own slot already holds R239's bit and is restored with the guard.
+                const u32 saved = guarded_uniform ? 254U : 253U;
+                const u32 saved_mask = guarded_uniform ? mask & ~guard_mask : mask;
+                emit(0x38e8000000070000ULL | saved | (u64{255} << 8) | (u64{saved_mask} << 20));
                 emit(0x38f0000000070000ULL | (u64{239} << 8) | (u64{mask} << 20));
                 mov_imm(252, 1);
                 for (u32 bit : {77U, 87U}) {
@@ -3729,7 +3839,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                     emit(0x5c10000000000000ULL | predicate | 250 | (u64{250} << 8) |
                          (u64{251} << 20));
                 }
-                restore_predicate(mask);
+                emit(0x38f0000000070000ULL | (u64{saved} << 8) | (u64{saved_mask} << 20));
                 emit(base(0x5c98000000000000ULL) | (u64{15} << 39) | (u64{250} << 20));
                 break;
             }
@@ -3987,11 +4097,20 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             if (complete) return finish(index);
             break;
         }
-        case 0x945: case 0x941: case 0x942: case 0x948: // (+ WARPSYNC)
+        case 0x945:
+            last_reconvergence_target =
+                std::max(last_reconvergence_target,
+                         s64{index} * 16 + 16 + static_cast<s32>(insn.words[1]));
+            [[fallthrough]];
+        case 0x941: case 0x942: case 0x948: // (+ WARPSYNC)
             // BSSY / BSYNC / BREAK only manage warp reconvergence: BSYNC waits for the other
             // threads and falls through, BREAK drops the thread from that wait. Eden runs threads
             // independently, so all three are no-ops (a SYNC would wrongly jump, and a branch
             // out of a lowered SSY region would leave its token on Eden's flow stack).
+            break;
+        case 0xf55: case 0xf56:
+            // Convergence-state save/set/restore around quad-shuffle blocks (Hyrule Warriors: AoI's
+            // gloom decal shader). Like BSSY/BSYNC they only manage reconvergence: no-ops.
             break;
         case 0x947: { // BRA
             // The offset's two low bits: .DIV (2) branches when the warp has diverged, .CONV (3)
@@ -4020,8 +4139,15 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             if (target < 0 || target % 16) return fail(index, "native branch destination alignment");
             relocations.push_back({static_cast<u32>(result.instructions.size()), target / 16});
             emit(0xe24000000000000fULL | branch_predicate);
-            if (computed_branch && target == s64{index} * 16 && branch_predicate == (u64{7} << 16))
-                return finish(index); // the closing self-branch
+            if (target == s64{index} * 16 && native_predicate == 7 &&
+                branch_predicate == (u64{7} << 16) &&
+                (computed_branch ||
+                 (exit_seen && last_reconvergence_target <= target &&
+                  std::ranges::none_of(relocations, [index](const Relocation& relocation) {
+                      return relocation.target > index;
+                  })))) {
+                return finish(index);
+            }
             break;
         }
         case 0x34e: {
@@ -4106,6 +4232,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             }
             result.instructions.push_back(0xe30000000000000fULL | predicate);
             if (insn.Bits(12, 4) != 7) break;
+            exit_seen = true;
             if (!barrier_tokens.empty()) return fail(index, "native unclosed reconvergence scope");
             if (call_targets.empty()) {
                 const bool pending_branch = std::any_of(relocations.begin(), relocations.end(),

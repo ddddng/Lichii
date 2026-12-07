@@ -32,6 +32,11 @@ namespace {
 constexpr u64 OcarinaTitleId = 0x0400486024DEC000;
 constexpr u64 OtherTitleId = 0x0100000000010000;
 constexpr std::string_view MaxResolution = "Max Resolution (built-in)";
+#ifdef __APPLE__
+constexpr bool MaxResolutionDefaultOn = false;
+#else
+constexpr bool MaxResolutionDefaultOn = true;
+#endif
 constexpr std::string_view DynamicFps = "Dynamic FPS by Dark (built-in)";
 constexpr std::string_view FpsUnlock = "FPS Unlock (built-in)";
 constexpr std::string_view OcarinaBuildIdHex = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348";
@@ -226,12 +231,16 @@ public:
             WriteIps(exefs / fmt::format("{}.ips", OcarinaBuildIdHex), *user_mod_word,
                      user_mod_offset);
         }
-        system.SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());
-        system.SetContentProvider(std::make_unique<FileSys::ContentProviderUnion>());
-        system.GetFileSystemController().CreateFactories(*system.GetFilesystem());
+        // Made only now: its constructor writes the profiles into the NAND folder and the FS
+        // access log into the SD card folder, which were still the user's ones before this.
+        system.emplace();
+        system->SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());
+        system->SetContentProvider(std::make_unique<FileSys::ContentProviderUnion>());
+        system->GetFileSystemController().CreateFactories(*system->GetFilesystem());
     }
 
     ~PatchManagerTestContext() {
+        system.reset();
         for (size_t i = 0; i < TestDirectories.size(); ++i) {
             Tests::RestoreEdenPath(TestDirectories[i].first, previous[i]);
         }
@@ -244,8 +253,8 @@ public:
     PatchManagerTestContext& operator=(const PatchManagerTestContext&) = delete;
 
     FileSys::PatchManager Manager(u64 title_id = OcarinaTitleId) {
-        return FileSys::PatchManager{title_id, system.GetFileSystemController(),
-                                     system.GetContentProvider()};
+        return FileSys::PatchManager{title_id, system->GetFileSystemController(),
+                                     system->GetContentProvider()};
     }
 
     void WriteCheat(std::string_view cheat) const {
@@ -259,7 +268,7 @@ private:
         std::filesystem::temp_directory_path() /
         ("builtin-patch-test-" +
          std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    Core::System system;
+    std::optional<Core::System> system;
 };
 
 std::vector<u8> MakeMain(const FileSys::PatchManager::BuildID& build_id, u32 word) {
@@ -289,6 +298,7 @@ u32 PatchMain(PatchManagerTestContext& context, const FileSys::PatchManager::Bui
 TEST_CASE("Built-in Max Resolution patch is gated on build id and original word",
           "[patch_manager]") {
     PatchManagerTestContext context;
+    Settings::values.disabled_addons[OcarinaTitleId] = {FileSys::EnabledAddonKey(MaxResolution)};
 
     SECTION("Matching build id and original word applies") {
         REQUIRE(PatchMain(context, OcarinaBuildId, TbzInstruction) == BranchInstruction);
@@ -377,6 +387,64 @@ TEST_CASE("Yoshi 2.0.0 Full Scene Resolution with FXAA is an exact opt-in patch"
     }
 }
 
+TEST_CASE("Wonder Switch 2 Edition 60 FPS pins its rate and interval together", "[patch_manager]") {
+    constexpr u64 TitleId = 0x040015100B514001;
+    constexpr std::string_view Name = "60 FPS (built-in)";
+    struct Site {
+        size_t offset;
+        u32 original;
+        u32 replacement;
+    };
+    constexpr std::array Sites{
+        Site{0x1BBFB0, 0x1ACA0D01, 0x52800781}, // sdiv w1, w8, w10 -> mov w1, #60
+        Site{0x1BBFCC, 0xB9404281, 0x52800021}, // ldr w1, [x20, #0x40] -> mov w1, #1
+        Site{0x1BC04C, 0xB9405281, 0x52800781}, // ldr w1, [x20, #0x50] -> mov w1, #60
+    };
+    PatchManagerTestContext context;
+    const auto manager = context.Manager(TitleId);
+    Settings::values.disabled_addons.erase(TitleId);
+    SCOPE_EXIT {
+        Settings::values.disabled_addons.erase(TitleId);
+    };
+
+    Loader::NSOHeader header{};
+    header.magic = Common::MakeMagic('N', 'S', 'O', '0');
+    header.build_id = {0xEC, 0x47, 0xE6, 0xF8, 0x84, 0x6D, 0x2A, 0x7B, 0x68, 0x92,
+                       0xE2, 0x68, 0x28, 0x45, 0xC7, 0x25, 0x5F, 0x71, 0x17, 0xAE};
+    std::vector<u8> nso(sizeof(header) + Sites.back().offset + sizeof(u32));
+    std::memcpy(nso.data(), &header, sizeof(header));
+    const auto write = [](std::vector<u8>& data, size_t offset, u32 value) {
+        std::memcpy(data.data() + sizeof(Loader::NSOHeader) + offset, &value, sizeof(value));
+    };
+    for (const auto& site : Sites) {
+        write(nso, site.offset, site.original);
+    }
+
+    SECTION("Listed checked and applied by default") {
+        const auto patches = manager.GetPatches();
+        const auto patch = std::ranges::find(patches, Name, &FileSys::Patch::name);
+        REQUIRE(patch != patches.end());
+        CHECK_FALSE(patch->off_by_default);
+        CHECK(patch->enabled);
+        CHECK(manager.HasNSOPatch(header.build_id, "main"));
+        auto expected = nso;
+        for (const auto& site : Sites) {
+            write(expected, site.offset, site.replacement);
+        }
+        REQUIRE(manager.PatchNSO(nso, "main") == expected);
+    }
+
+    SECTION("An unexpected original word leaves every site unchanged") {
+        write(nso, Sites[1].offset, 0xB9404681);
+        REQUIRE(manager.PatchNSO(nso, "main") == nso);
+    }
+
+    SECTION("Disabled in Add-Ons skips") {
+        Settings::values.disabled_addons[TitleId] = {std::string{Name}};
+        REQUIRE(manager.PatchNSO(nso, "main") == nso);
+    }
+}
+
 TEST_CASE("Built-in Max Resolution patch defers to a user mod at the same offset",
           "[patch_manager]") {
     SECTION("A different word from the mod is kept") {
@@ -412,10 +480,58 @@ TEST_CASE("Built-in Max Resolution patch is listed and loaded for Ocarina's main
         REQUIRE(it->type == FileSys::PatchType::Mod);
         return it->enabled;
     };
+    Settings::values.disabled_addons[OcarinaTitleId] = {FileSys::EnabledAddonKey(MaxResolution)};
     REQUIRE(builtin_enabled());
 
     Settings::values.disabled_addons[OcarinaTitleId] = {std::string{MaxResolution}};
     REQUIRE_FALSE(builtin_enabled());
+}
+
+TEST_CASE("Built-in Max Resolution defaults off on macOS only and keeps an explicit choice",
+          "[patch_manager]") {
+    PatchManagerTestContext context;
+    const auto manager = context.Manager();
+    const auto listed = [&] {
+        const auto patches = manager.GetPatches();
+        const auto it = std::ranges::find(patches, MaxResolution, &FileSys::Patch::name);
+        REQUIRE(it != patches.end());
+        return *it;
+    };
+    const auto applied = [&] {
+        return PatchMain(context, OcarinaBuildId, TbzInstruction) == BranchInstruction;
+    };
+
+    SECTION("Unset follows the platform default") {
+        Settings::values.disabled_addons.erase(OcarinaTitleId);
+        REQUIRE(listed().enabled == MaxResolutionDefaultOn);
+        REQUIRE(listed().off_by_default == !MaxResolutionDefaultOn);
+        REQUIRE(applied() == MaxResolutionDefaultOn);
+    }
+
+    SECTION("Turned on stays on") {
+        Settings::values.disabled_addons[OcarinaTitleId] = {
+            FileSys::EnabledAddonKey(MaxResolution)};
+        REQUIRE(listed().enabled);
+        REQUIRE(applied());
+    }
+
+    SECTION("Turned off stays off") {
+        Settings::values.disabled_addons[OcarinaTitleId] = {std::string{MaxResolution}};
+        REQUIRE_FALSE(listed().enabled);
+        REQUIRE_FALSE(applied());
+    }
+
+    SECTION("Add-Ons stores checked and unchecked") {
+        Settings::values.disabled_addons[OcarinaTitleId] =
+            FileSys::StoredDisabledAddons(OcarinaTitleId, {});
+        REQUIRE(listed().enabled);
+        REQUIRE(applied());
+
+        Settings::values.disabled_addons[OcarinaTitleId] =
+            FileSys::StoredDisabledAddons(OcarinaTitleId, {std::string{MaxResolution}});
+        REQUIRE_FALSE(listed().enabled);
+        REQUIRE_FALSE(applied());
+    }
 }
 
 namespace {
@@ -572,7 +688,7 @@ TEST_CASE("Built-in FPS Unlock defaults on and replaces Dynamic FPS", "[patch_ma
     REQUIRE(Common::HexToString(std::span{patched}.subspan(ClothDtRoutineS2Offset,
                                                            ClothDtRoutineSize)) ==
             std::string{ClothDtRoutineHead} + "2202271EC0035FD6");
-    REQUIRE(WordAt(patched) == BranchInstruction);
+    REQUIRE((WordAt(patched) == BranchInstruction) == MaxResolutionDefaultOn);
     REQUIRE(water_patched(patched));
     REQUIRE(sound_gate_patched(patched));
     for (const auto& [offset, bytes] : SoundBgmCaves) {
@@ -1548,7 +1664,7 @@ TEST_CASE("OoT compaction interval is opt-in and skips changed code or state",
     }
     const auto patched = manager.PatchNSO(nso, module);
     REQUIRE(WordAt(patched, Site) == (installs ? 0x14401ED3 : WordAt(nso, Site)));
-    REQUIRE(WordAt(patched, Entry) == (installs ? 0x360FDD88 : 0));
+    REQUIRE(WordAt(patched, Entry) == (installs ? 0x360FDD88U : 0U));
     if (mod) {
         REQUIRE(WordAt(patched, mod_offset) == *mod);
     }
@@ -1568,8 +1684,10 @@ TEST_CASE("Unchecked add-on lists store off-by-default built-ins when checked", 
         auto stored = FileSys::StoredDisabledAddons(OcarinaTitleId,
                                                     {MaxResolutionName, Double, Instant, Compaction});
         std::ranges::sort(stored);
-        std::vector<std::string> expected{MaxResolutionName,
-                                          FileSys::EnabledAddonKey(Quadruple)};
+        std::vector<std::string> expected{FileSys::EnabledAddonKey(Quadruple)};
+        if (MaxResolutionDefaultOn) {
+            expected.push_back(MaxResolutionName);
+        }
         std::ranges::sort(expected);
         REQUIRE(stored == expected);
     }

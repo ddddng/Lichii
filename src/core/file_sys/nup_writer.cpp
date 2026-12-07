@@ -7,6 +7,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <chrono>
 #include <cstring>
 #include <functional>
 #include <limits>
@@ -15,9 +16,14 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include <nlohmann/json.hpp>
 #include <openssl/evp.h>
@@ -26,6 +32,7 @@
 
 #include "common/fs/file.h"
 #include "common/fs/path_util.h"
+#include "common/scope_exit.h"
 #include "core/file_sys/control_metadata.h"
 #include "core/file_sys/nup_container.h"
 #include "core/file_sys/vfs/vfs_real.h"
@@ -62,6 +69,7 @@ constexpr u16 TlvIcon = 0x0003;
 constexpr u16 TlvDisplayVersion = 0x0004;
 constexpr u16 TlvTitleName = 0x0005;
 constexpr u16 TlvPublisher = 0x0006;
+constexpr u16 TlvBuildId = 0x0007;
 constexpr u16 TlvSourceDump = 0x0008;
 constexpr u16 TlvLocalizedTitles = 0x0009;
 
@@ -2242,7 +2250,8 @@ Metadata ProbeNupMetadata(const fs::path& archive) {
 
 EditResult EditNupMetadata(const fs::path& archive, const MetadataEdit& edit,
                            std::string* error_out, const std::atomic_bool* cancel,
-                           const std::function<void(const PackProgress&)>& progress_cb) {
+                           const std::function<void(const PackProgress&)>& progress_cb,
+                           RealVfsFilesystem* readers) {
     const auto fail = [&](EditResult result, const std::string& message) {
         if (error_out) {
             *error_out = message;
@@ -2270,6 +2279,7 @@ EditResult EditNupMetadata(const fs::path& archive, const MetadataEdit& edit,
     std::string cur_publisher;
     std::vector<u8> cur_icon;
     std::vector<std::pair<std::string, std::string>> cur_localized;
+    bool publisher_matches_module_id = false;
     {
         RealVfsFilesystem vfs;
         const auto file =
@@ -2292,6 +2302,19 @@ EditResult EditNupMetadata(const fs::path& archive, const MetadataEdit& edit,
         cur_title = current.title_name;
         cur_version = current.display_version;
         cur_publisher = current.publisher;
+        constexpr size_t ModuleIdOffset = 0x40;
+        constexpr size_t ModuleIdSize = 0x20;
+        if (edit.publisher && *edit.publisher != cur_publisher &&
+            cur_publisher.size() == ModuleIdSize) {
+            const auto exefs = nup.GetExeFSDir(target);
+            const auto main = exefs ? exefs->GetFile("main") : nullptr;
+            std::array<u8, ModuleIdOffset + ModuleIdSize> header{};
+            publisher_matches_module_id =
+                main && main->ReadObject(&header) == header.size() &&
+                (std::memcmp(header.data(), "NSO0", 4) == 0 ||
+                 std::memcmp(header.data() + 0x10, "NRO0", 4) == 0) &&
+                std::memcmp(header.data() + ModuleIdOffset, cur_publisher.data(), ModuleIdSize) == 0;
+        }
         cur_icon = current.icon;
         cur_localized = current.localized_titles;
         cur_update_version =
@@ -2397,6 +2420,17 @@ EditResult EditNupMetadata(const fs::path& archive, const MetadataEdit& edit,
                     SetOrRemoveTlv(tlvs, TlvTitleName, StringBytes(*edit.title_name));
                 }
                 if (edit.publisher) {
+                    if (publisher_matches_module_id &&
+                        std::ranges::none_of(tlvs, [&](const auto& tlv) {
+                            return tlv.first == TlvBuildId &&
+                                   tlv.second.size() == cur_publisher.size() &&
+                                   std::memcmp(tlv.second.data(), cur_publisher.data(),
+                                               tlv.second.size()) == 0;
+                        })) {
+                        return fail(EditResult::InvalidSource,
+                                    "cannot edit Publisher: this NUP stores its Build ID in the "
+                                    "Publisher record");
+                    }
                     SetOrRemoveTlv(tlvs, TlvPublisher, StringBytes(*edit.publisher));
                 }
                 if (edit.icon) {
@@ -2464,11 +2498,22 @@ EditResult EditNupMetadata(const fs::path& archive, const MetadataEdit& edit,
         new_super[0x40 + b] = static_cast<u8>(new_file_size >> (8 * b));
     }
 
-    const fs::path part = WithSuffix(archive, ".part");
-    if (fs::exists(part, ec)) {
-        return fail(EditResult::IoError,
-                    "temporary file already exists: " + ToUtf8(part));
+    std::array<u64, 2> random{};
+    if (RAND_bytes(reinterpret_cast<unsigned char*>(random.data()), sizeof(random)) != 1) {
+        return fail(EditResult::IoError, "cannot create a unique metadata transaction");
     }
+    const fs::path staging =
+        archive.parent_path() / fmt::format(".nup-edit-{:016x}{:016x}", random[0], random[1]);
+    if (!fs::create_directory(staging, ec)) {
+        return fail(EditResult::IoError, "cannot create " + ToUtf8(staging));
+    }
+    const fs::path part = staging / "archive.part";
+    SCOPE_EXIT {
+        std::error_code cleanup_ec;
+        fs::remove(part, cleanup_ec);
+        fs::remove(staging, cleanup_ec);
+    };
+
     Common::FS::IOFile out{part, Common::FS::FileAccessMode::Write};
     if (!out.IsOpen()) {
         return fail(EditResult::IoError, "cannot create " + ToUtf8(part));
@@ -2506,9 +2551,6 @@ EditResult EditNupMetadata(const fs::path& archive, const MetadataEdit& edit,
         }
         while (remaining > 0) {
             if (cancel && cancel->load()) {
-                out.Close();
-                std::error_code rm_ec;
-                fs::remove(part, rm_ec);
                 return EditResult::Cancelled;
             }
             const size_t chunk = static_cast<size_t>(std::min<u64>(buffer.size(), remaining));
@@ -2532,12 +2574,11 @@ EditResult EditNupMetadata(const fs::path& archive, const MetadataEdit& edit,
             throw std::runtime_error("cannot finish " + ToUtf8(part));
         }
     } catch (const std::exception& e) {
-        out.Close();
-        std::error_code rm_ec;
-        fs::remove(part, rm_ec);
         return fail(EditResult::IoError, e.what());
     }
-    out.Close();
+    if (!out.Close()) {
+        return fail(EditResult::IoError, "cannot close " + ToUtf8(part));
+    }
     in.Close();
 
     {
@@ -2546,20 +2587,33 @@ EditResult EditNupMetadata(const fs::path& archive, const MetadataEdit& edit,
             check_vfs.OpenFile(Common::FS::PathToUTF8String(part), FileSys::OpenMode::Read);
         FileSys::NupContainer check{check_file};
         if (check.GetStatus() != Loader::ResultStatus::Success) {
-            std::error_code rm_ec;
-            fs::remove(part, rm_ec);
             return fail(EditResult::IoError, "edited file failed validation");
         }
     }
 
+    RealVfsFilesystem local_vfs;
+    auto& vfs = readers ? *readers : local_vfs;
+    constexpr int RetryCount = 3;
     std::error_code rename_ec;
-    fs::rename(part, archive, rename_ec);
-    if (rename_ec) {
-        std::error_code rm_ec;
-        fs::remove(part, rm_ec);
-        return fail(EditResult::IoError, "cannot replace archive: " + rename_ec.message());
+    for (int attempt = 0; attempt <= RetryCount; ++attempt) {
+        if (cancel && cancel->load()) {
+            return EditResult::Cancelled;
+        }
+        rename_ec = vfs.ReplaceFileContents(part, archive);
+        if (!rename_ec) {
+            return EditResult::Success;
+        }
+#ifdef _WIN32
+        if (attempt < RetryCount &&
+            (rename_ec.value() == ERROR_SHARING_VIOLATION ||
+             rename_ec.value() == ERROR_LOCK_VIOLATION || rename_ec.value() == ERROR_ACCESS_DENIED)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{25 << attempt});
+            continue;
+        }
+#endif
+        break;
     }
-    return EditResult::Success;
+    return fail(EditResult::IoError, "cannot replace archive: " + rename_ec.message());
 }
 
 
