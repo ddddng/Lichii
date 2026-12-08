@@ -992,6 +992,21 @@ void SDLDriver::PumpEvents() {
 #endif
     SDL_PumpEvents();
     const auto now = std::chrono::steady_clock::now();
+    // A pad that appears after start-up can be missed when the event watch is not pumped for a
+    // while, such as a Sunshine virtual gamepad created seconds after the app launches while the
+    // core is still loading. Reconcile with SDL's current joystick list so it is opened anyway.
+    if (now - last_joystick_reconcile >= std::chrono::seconds{1}) {
+        last_joystick_reconcile = now;
+        int joystick_count = 0;
+        if (SDL_JoystickID* joysticks = SDL_GetJoysticks(&joystick_count)) {
+            for (int i = 0; i < joystick_count; ++i) {
+                if (GetSDLJoystickBySDLID(joysticks[i]) == nullptr) {
+                    InitJoystick(joysticks[i]);
+                }
+            }
+            SDL_free(joysticks);
+        }
+    }
     if (now - last_motion_stall_check < std::chrono::milliseconds{250}) {
         return;
     }
