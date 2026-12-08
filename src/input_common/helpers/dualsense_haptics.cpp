@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <optional>
 #include <string>
 
 #include "common/logging.h"
@@ -298,12 +299,12 @@ void DualSenseHaptics::BluetoothLoop() {
     Common::SetCurrentThreadName("DualSenseBTHaptics");
     constexpr u64 KeepSendingNs = 2'000'000'000ULL;
     constexpr u64 ResyncNs = 100'000'000ULL;
-    constexpr int MaxFailsInRow = 50;
+    constexpr u64 FailureBudgetNs = 500'000'000ULL;
 
     std::array<u8, BtReportSize> report{};
     u64 next = SDL_GetTicksNS();
     u64 last_signal = 0;
-    int fails_in_row = 0;
+    std::optional<u64> first_fail_ns;
 
     while (bt_running.load()) {
         next += BtPeriodNs;
@@ -314,21 +315,26 @@ void DualSenseHaptics::BluetoothLoop() {
         }
         if (last_signal != 0 && now - last_signal < KeepSendingNs) {
             if (SDL_hid_write(bt_hid, report.data(), report.size()) < 0) {
-                ++fails_in_row;
-            } else {
-                fails_in_row = 0;
-            }
-        }
-        if (fails_in_row >= MaxFailsInRow) {
-            LOG_WARNING(Input,
+                const u64 fail_end = SDL_GetTicksNS();
+                if (!first_fail_ns) {
+                    first_fail_ns = now;
+                }
+                if (fail_end - *first_fail_ns >= FailureBudgetNs) {
+                    LOG_WARNING(
+                        Input,
                         "DualSense Bluetooth haptics writes failing ({}), using standard rumble",
                         SDL_GetError());
-            break;
+                    break;
+                }
+            } else {
+                first_fail_ns.reset();
+            }
         }
-        if (next > now) {
-            SDL_DelayPrecise(next - now);
-        } else if (now - next > ResyncNs) {
-            next = now;
+        const u64 after_write = SDL_GetTicksNS();
+        if (next > after_write) {
+            SDL_DelayPrecise(next - after_write);
+        } else if (after_write - next > ResyncNs) {
+            next = after_write;
         }
     }
     bt_running.store(false);
@@ -386,7 +392,7 @@ void DualSenseHaptics::Advance(Band& band, const Band& target) {
 void DualSenseHaptics::UpdateTargets(u64 now_ms) {
     // Both sides fade out together once neither has been updated for a while
     const u64 last = last_update_ms.load();
-    const bool timed_out = last == 0 || (now_ms >= last && now_ms - last > VibrationTimeoutMs);
+    const bool timed_out = now_ms >= last && now_ms - last > VibrationTimeoutMs;
     for (std::size_t i = 0; i < actuators.size(); ++i) {
         const Target& target = targets[i];
         Actuator& actuator = actuators[i];

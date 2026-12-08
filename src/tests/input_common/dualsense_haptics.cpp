@@ -38,9 +38,12 @@ TEST_CASE("DualSense Bluetooth report 0x32 header, sequence, and CRC-32", "[inpu
         REQUIRE(report[i] == 0);
     }
 
-    const u32 expected_crc =
+    // Independently verified with Python zlib.crc32(bytes([0xA2]) + report[:138])
+    constexpr u32 ExpectedSilentReport0Crc = 0x26E20C96U;
+    const u32 computed_crc =
         DualSenseHaptics::ComputeBluetoothCrc32(report.data(), DualSenseHaptics::BtReportSize - 4);
-    REQUIRE(ReadLe32(report, DualSenseHaptics::BtReportSize - 4) == expected_crc);
+    REQUIRE(computed_crc == ExpectedSilentReport0Crc);
+    REQUIRE(ReadLe32(report, DualSenseHaptics::BtReportSize - 4) == computed_crc);
 
     // Sequence nibble wraps after 16 reports while the packet counter keeps incrementing.
     for (u8 i = 1; i <= 16; ++i) {
