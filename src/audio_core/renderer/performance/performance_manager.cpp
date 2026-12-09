@@ -268,7 +268,7 @@ bool PerformanceManagerImpl<
     PerformanceDetailVersion1>::GetNextEntry(PerformanceEntryAddresses& addresses,
                                              const PerformanceEntryType entry_type,
                                              const s32 node_id) {
-    if (!is_initialized) {
+    if (!is_initialized || entry_count >= entry_buffer.size()) {
         return false;
     }
 
@@ -551,7 +551,7 @@ bool PerformanceManagerImpl<
     PerformanceDetailVersion2>::GetNextEntry(PerformanceEntryAddresses& addresses,
                                              const PerformanceEntryType entry_type,
                                              const s32 node_id) {
-    if (!is_initialized) {
+    if (!is_initialized || entry_count >= entry_buffer.size()) {
         return false;
     }
 
