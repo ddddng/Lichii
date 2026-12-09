@@ -54,6 +54,11 @@ template <typename T>
     if (value == T(0)) {
         return T(1);
     }
+    // A value above the highest representable power of two has no representable result;
+    // its shift exponent below would be the full width of the type, which is UB. Wrap to 0.
+    if (value > T(1ULL) << (sizeof(T) * CHAR_BIT - 1)) {
+        return T(0);
+    }
     return T(1ULL << (sizeof(T) * CHAR_BIT - std::countl_zero(value - 1U)));
 }
 
