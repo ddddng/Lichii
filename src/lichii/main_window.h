@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -562,6 +563,8 @@ private:
     void UpdateMenuIcons();
     void UpdateUISettings();
     void UpdateInputDrivers();
+    /// Binds Player 1 to the only connected controller when no input device is configured.
+    void AutoAssignSingleController();
     void HideMouseCursor();
     void ShowMouseCursor();
     void OpenURL(const QUrl& url);
@@ -598,6 +601,8 @@ private:
     std::unique_ptr<DiscordRPC::DiscordInterface> discord_rpc;
     std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
     std::shared_ptr<InputCommon::InputSubsystem> input_subsystem;
+    std::chrono::steady_clock::time_point last_controller_autodetect{};
+    std::string controller_autodetect_key;
 
 #ifdef ENABLE_UPDATE_CHECKER
     QFuture<UpdateChecker::CheckResult> update_future;
