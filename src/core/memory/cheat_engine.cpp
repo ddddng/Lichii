@@ -115,6 +115,10 @@ void StandardVmCallbacks::MemoryWriteUnsafe(VAddr address, const void* data, u64
                               ? address + size
                               : (std::numeric_limits<VAddr>::max)();
         pending_icache_invalidations.emplace_back(address, end);
+        constexpr std::size_t max_pending_icache_invalidations = 4096;
+        if (pending_icache_invalidations.size() >= max_pending_icache_invalidations) {
+            FlushInvalidations();
+        }
     }
 }
 
