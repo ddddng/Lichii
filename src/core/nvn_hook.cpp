@@ -960,7 +960,12 @@ void PresentDirect(Core::System& system, State& state) {
     // The game's present waits for the previous frame's composite (as many images as the window
     // has are in flight between the replay and Lichii's presenter). The wait fails once the GPU
     // stopped (a sync request failed), and nothing is composited then, as in HardwareComposer.
-    if (acquired && !system.GPU().WaitForComposite()) {
+    const auto yield_guest = [&kernel = system.Kernel(), slice = s64{50'000}]() mutable {
+        const s64 deadline = kernel.HardwareTimer().GetTick() + slice;
+        slice = (std::min)(slice * 2, s64{1'000'000});
+        return R_SUCCEEDED(Kernel::GetCurrentThread(kernel).Sleep(kernel, deadline));
+    };
+    if (acquired && !system.GPU().WaitForComposite(yield_guest)) {
         nvn_direct_present_cancel(frame.id);
     } else if (acquired) {
         u32 crop_width = frame.crop[2] > 0 ? static_cast<u32>(frame.crop[2]) : frame.width;
