@@ -298,6 +298,7 @@ json ReadFrameTimes(u64 before, u64 after, u64 begin_ns, u64 end_ns, double refr
             {"fps", mean > 0.0 ? 1000.0 / mean : 0.0},
             {"p50_ms", median},
             {"p90_ms", percentile(0.9)},
+            {"p95_ms", percentile(0.95)},
             {"p99_ms", percentile(0.99)},
             {"max_ms", frames == 0 ? 0.0 : intervals.back()},
             {"min_ms", frames == 0 ? 0.0 : intervals.front()},
