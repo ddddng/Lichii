@@ -516,7 +516,9 @@ static void disk_open(void) {
                 // (Lichii: by the slot of its depth mode: records written before the mode was part of the slot have the key's own in r.slot)
                 const int stage = (int)rc_rec_control((const rc_rec*)m)->stage;
                 if (stage == 0) rc_put(&g_vertex_inputs, rc_key(r.key), (void*)(uintptr_t)r.input_mask);
-                rc_put(&g_disk, rc_translation_slot(r.key, r.prim_inputs, stage, r.gl_depth, r.vin_types), m);
+                const uint64_t slot = stage == 1 && r.prim_inputs && r.slot ? r.slot :
+                    rc_translation_slot(r.key, r.prim_inputs, stage, r.gl_depth, r.vin_types);
+                rc_put(&g_disk, slot, m);
                 n++; good = ftello(f);
             }
             if (ns) VLOG("recompiler: %u shaders translated speculatively in earlier runs (not done again)", ns);
@@ -649,7 +651,7 @@ static void rc_make(rc_shader* r, uint64_t key, const nvn_direct_shader* o, cons
         memset(r->sh->loop_guard.ptr, 0, 16); guard_add(key, &r->sh->loop_guard); }
 }
 // A shader met for the first time in this run: kept from an earlier run, or translated now with the draw's state (caller holds g_make_mu)
-static rc_shader* rc_new(const prog_t* p, unsigned i, uint64_t key, uint64_t slot, const rc_control* control, uint32_t prim_inputs, int gl_depth) {
+static rc_shader* rc_new(const prog_t* p, unsigned i, uint64_t key, uint64_t slot, const rc_control* control, uint32_t prim_inputs, int gl_depth, int flat) {
     rc_shader* r = calloc(1, sizeof *r); r->st = (int)control->stage;
     nvn_direct_shader o; uint64_t vin_types = 0; char why[300] = "";
     uint64_t t0 = now_ns();
@@ -660,7 +662,7 @@ static rc_shader* rc_new(const prog_t* p, unsigned i, uint64_t key, uint64_t slo
         uint32_t ncode, a, c1e; rc_c1_range(control, &a, &c1e);
         const uint64_t data = p->sd[i].data;
         code = rc_copy_code(data, control, &ncode);
-        if ((ok = rc_translate(data, code, ncode, control, t_draw, prim_inputs, gl_depth, 0, &o, &vin_types, why, sizeof why))) {
+        if ((ok = rc_translate(data, code, ncode, control, t_draw, prim_inputs, gl_depth, flat, &o, &vin_types, why, sizeof why))) {
             if (r->st == 0) {
                 pthread_mutex_lock(&g_mu);
                 rc_put(&g_vertex_inputs, rc_key(key), (void*)(uintptr_t)o.input_mask);
@@ -675,7 +677,7 @@ static rc_shader* rc_new(const prog_t* p, unsigned i, uint64_t key, uint64_t slo
     }
     if (ok) {
         if (kept) g_cached++;
-        rc_make(r, key, &o, control, c1, c1_len, vin_types, prim_inputs, why, sizeof why);
+        rc_make(r, key, &o, control, c1, c1_len, vin_types, flat ? 0 : prim_inputs, why, sizeof why);
         if (!kept) vka_shader_translated_free(&o);
         if (*why || !r->sh) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 64) VRED("recompiled shader %016llx (NVN stage %d): %s", (unsigned long long)key, r->st, *why ? why : "refused"); }
     } else {
@@ -727,7 +729,8 @@ static int make_mesh(vka_mesh_pair* pair, uint64_t slot, const rc_control* contr
     rc_make(&vs, slot ^ 0x76736d65736866ull, &vertex, control, NULL, 0, 0, 0, why, whyn);
     if (*why || !vs.sh) return 0;
     const VkPrimitiveTopology topologies[] = {VK_PRIMITIVE_TOPOLOGY_POINT_LIST, VK_PRIMITIVE_TOPOLOGY_LINE_LIST, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
-    *pair = (vka_mesh_pair){cs.sh, vs.sh, o->mesh_block_words, o->mesh_group_vertices, o->mesh_generics, topologies[o->mesh_topology]};
+    *pair = (vka_mesh_pair){cs.sh, vs.sh, o->mesh_block_words, o->mesh_group_vertices,
+                            o->mesh_generics | o->per_primitive_outputs, o->per_primitive_outputs, topologies[o->mesh_topology]};
     return 1;
 }
 
@@ -777,10 +780,12 @@ vka_shader* vka_rc_shader(const prog_t* p, unsigned i, uint64_t key, uint32_t pr
         pthread_mutex_unlock(&g_mu);
     }
     uint64_t slot = rc_translation_slot(key, prim_inputs, (int)control->stage, gl_depth, vin_types);
+    const int flat = control->stage == 1 && prim_inputs && !V.mesh;
+    if (flat) slot = rc_key(slot ^ 0x666c61746d657368ull);
     rc_shader* r = rc_lookup(slot);
     if (!r) {
         pthread_mutex_lock(&g_make_mu);
-        if (!(r = rc_lookup(slot))) r = rc_new(p, i, key, slot, control, prim_inputs, gl_depth);
+        if (!(r = rc_lookup(slot))) r = rc_new(p, i, key, slot, control, prim_inputs, gl_depth, flat);
         pthread_mutex_unlock(&g_make_mu);
     }
     *st = r->st;

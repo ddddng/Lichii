@@ -38,4 +38,5 @@ the submission. For a single indirect draw, the GPU copies `{count, first}` into
 reserved words. The [argument shader](../../host_shaders/vulkan_nvn_direct_mesh_args.comp)
 converts them into dispatch arguments, the first group ID, and draw arguments. A group count
 that exceeds the device or buffer limit, or would wrap the group IDs, produces no work.
-Task shaders, per-primitive outputs, multi-draw and 3D launches are not handled by this path.
+Generic per-primitive outputs use flat fragment inputs, as in Lichii#1940 and Eglantine#944.
+Task shaders, per-primitive built-ins, multi-draw and 3D launches are not handled by this path.

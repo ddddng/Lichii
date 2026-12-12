@@ -9,7 +9,8 @@
 extern "C" {
 #endif
 
-void emit_triangle(nvn_direct_shader* shader, int indirect);
+void emit_triangle(nvn_direct_shader* shader, int indirect, int primitive);
+void emit_primitive_pixel(nvn_direct_shader* shader, const nvn_direct_shader_source* source);
 void prepare_reset_program(uint8_t* code);
 int emit_reset(const nvn_direct_shader_source* source, nvn_direct_shader* shader);
 

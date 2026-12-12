@@ -544,8 +544,14 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
             mesh.vertex_lines.empty() || !mesh.max_vertices || !mesh.max_primitives) {
             throw Shader::RuntimeError("Unsupported Direct mesh output shape");
         }
-        if (info.uses_render_area || !mesh.primitive_lines.empty()) {
-            throw Shader::RuntimeError("Unsupported Direct mesh render area or per-primitive outputs");
+        if (info.uses_render_area) {
+            throw Shader::RuntimeError("Unsupported Direct mesh render area");
+        }
+        for (const u32 line : mesh.primitive_lines) {
+            const auto attribute = static_cast<Shader::IR::Attribute>(line);
+            if (!Shader::IR::IsGeneric(attribute)) {
+                throw Shader::RuntimeError("Unsupported Direct mesh per-primitive built-in");
+            }
         }
         runtime_info.mesh_as_compute = true;
         runtime_info.mesh_base_from_output = source.mesh_emulation == NVN_DIRECT_MESH_INDIRECT;
@@ -562,6 +568,7 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
     }
     if (stage == Shader::Stage::Fragment) {
         runtime_info.per_primitive_generics = source.per_primitive_inputs;
+        runtime_info.per_primitive_flat = source.mesh_emulation != 0;
     }
     if (stage == Shader::Stage::Geometry) {
         runtime_info.input_topology = static_cast<Shader::InputTopology>(source.input_topology);
@@ -773,8 +780,9 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
     shader.shared = program.shared_memory_size;
     if (mesh_compute) {
         const auto& mesh = program.mesh;
-        const u32 attributes = ((mesh.max_vertices + 31) & ~31U) *
-                               static_cast<u32>(mesh.vertex_lines.size());
+        const u32 attributes =
+            ((mesh.max_vertices + 31) & ~31U) * static_cast<u32>(mesh.vertex_lines.size()) +
+            ((mesh.max_primitives + 31) & ~31U) * static_cast<u32>(mesh.primitive_lines.size());
         const u32 map = 4 + mesh.max_primitives * mesh.PrimitiveVertices();
         shader.shared += ((std::max)(1U, mesh.payload_words) + attributes + map + 1) * sizeof(u32);
     }
@@ -793,6 +801,9 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
         if (stage == Shader::Stage::Mesh && Shader::IR::IsGeneric(attribute)) {
             shader.per_primitive_outputs |= 1U << Shader::IR::GenericAttributeIndex(attribute);
         }
+    }
+    if (mesh_compute && (shader.mesh_generics & shader.per_primitive_outputs)) {
+        throw Shader::RuntimeError("Direct mesh generic written per vertex and per primitive");
     }
     shader.ssbo_align = static_cast<u32>(host_info.min_ssbo_alignment);
     shader.uses_render_area = info.uses_render_area ? 1 : 0;

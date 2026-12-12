@@ -82,10 +82,16 @@ static int translate(void* context, const nvn_direct_shader_source* source,
     shader->ssbo_align = 16;
     if (source->nvn_stage == 7) {
         CHECK(source->mesh_emulation && !source->first_binding);
-        emit_triangle(shader, source->mesh_emulation == NVN_DIRECT_MESH_INDIRECT);
+        emit_triangle(shader, source->mesh_emulation == NVN_DIRECT_MESH_INDIRECT,
+                      source->code[1] != 0);
         return 1;
     }
     if (source->nvn_stage == 1) {
+        if (source->per_primitive_inputs) {
+            CHECK(source->per_primitive_inputs == 0xb && source->mesh_emulation);
+            emit_primitive_pixel(shader, source);
+            return 1;
+        }
         shader->spirv = (uint32_t*)mesh_frag;
         shader->spirv_words = sizeof(mesh_frag) / sizeof(uint32_t);
         shader->input_mask = 1;
@@ -168,7 +174,7 @@ static void reset_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t 
 }
 
 static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t queue,
-                      uint64_t commands, uint64_t storage) {
+                      uint64_t commands, uint64_t storage, int primitive) {
     enum {
         Program = 0x9000, Data = 0xa000, Control = 0xb000, Builder = 0xc000, Target = 0xd000,
         Targets = 0xe000, Region = 0xe100, Color = 0xe200, Pixels = 0x40000, Handle = 0x8000,
@@ -194,6 +200,7 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         input[0] = storage + 0x50000 + i * 256;
         input[1] = base;
         arena[input[0]] = arena[base + 0x56];
+        arena[input[0] + 1] = i ? 0 : primitive;
     }
     CHECK(NVN(ProgramSetShaders, Program, 2, Data));
     memcpy(arena + Color, (float[4]){1, 0, 0, 1}, 4 * sizeof(float));
@@ -235,7 +242,9 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         NVN(QueueFinish, queue);
         memset(arena + Pixels, 0, 16 * 16 * 4);
         NVN(TextureReadTexels, Target, 0, Region, Pixels);
-        CHECK(((uint32_t*)(arena + Pixels))[8 * 16 + 8] == draws[i].pixel);
+        const uint32_t expected =
+            primitive && draws[i].pixel == 0xff00ff00 ? 0xffff0000 : draws[i].pixel;
+        CHECK(((uint32_t*)(arena + Pixels))[8 * 16 + 8] == expected);
     }
     NVN(ProgramFinalize, Program);
     NVN(TextureFinalize, Target);
@@ -382,7 +391,8 @@ static void clear_buffer(uint8_t* arena, uint32_t value) {
     linear_write(arena, Device, Pool, Storage, NVN_TEXTURE_FLAGS_LINEAR, 0);
     linear_write(arena, Device, Pool, Storage, NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET, 128);
     overflow_record(arena, Commands, Pool, Queue, Storage, Output);
-    mesh_draw(arena, Device, Pool, Queue, Commands, Storage);
+    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 0);
+    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 1);
     reset_draw(arena, Device, Pool, Queue, Commands, Storage);
     acquire_wait(arena, Queue);
     NVN(CommandBufferFinalize, Commands);

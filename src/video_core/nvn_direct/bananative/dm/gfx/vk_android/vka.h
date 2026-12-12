@@ -426,7 +426,7 @@ int vka_progsh_current(const vka_progsh *ps);   // 1 = ps's shaders fit the dept
 int vka_prog_shaders(const prog_t *p, vka_progsh *out);      // 1 = resolved (stages the program lacks are NULL); 0 = no program
 typedef struct {
     vka_shader *cs, *vs;
-    uint32_t block_words, group_vertices, generics;
+    uint32_t block_words, group_vertices, generics, primitive_generics;
     VkPrimitiveTopology topology;
 } vka_mesh_pair;
 const vka_mesh_pair *vka_rc_mesh(const prog_t *p, unsigned i, uint64_t key, int mode);

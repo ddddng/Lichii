@@ -320,7 +320,7 @@ const vka_mesh_pair *vka_prog_mesh(const prog_t *mesh, const prog_t *fragment, i
     i = program_stage(fragment, 1, &key);
     if (i >= 0) {
         int stage;
-        *fs = vka_rc_shader(fragment, (unsigned)i, key, 0, !vka_depth_zero(), &stage);
+        *fs = vka_rc_shader(fragment, (unsigned)i, key, pair->primitive_generics, !vka_depth_zero(), &stage);
         if (!*fs || ((*fs)->e->vin_mask & ~pair->generics)) return NULL;
     }
     return pair;
