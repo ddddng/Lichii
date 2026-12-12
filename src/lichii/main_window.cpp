@@ -2882,6 +2882,15 @@ void MainWindow::ParkBoot(const QString& filename, Service::AM::FrontendAppletPa
             if (shutdown_game_in_progress || request != boot_request) {
                 return;
             }
+            // A refresh can start a scan while this stop finishes. Booting would stop that scan on
+            // this thread, inside whatever filesystem call it is in, so wait for it the same way.
+            if (game_list->IsVerifyingVisibleRows()) {
+                LOG_INFO(Frontend,
+                         "BootGame: the game list started scanning again; waiting before booting {}",
+                         filename.toStdString());
+                ParkBoot(filename, params, type);
+                return;
+            }
             LOG_INFO(Frontend, "BootGame: the game list scan stopped; booting {}",
                      filename.toStdString());
             BootGameNow(filename, params, type);
