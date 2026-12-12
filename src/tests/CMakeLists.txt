@@ -669,6 +669,10 @@ target_link_libraries(shader_translation_tests PRIVATE common shader_recompiler
 target_compile_definitions(shader_translation_tests PRIVATE
     SHADER_SWEEP_FIXTURES="${PROJECT_SOURCE_DIR}/tools/shader-sweep/fixtures")
 add_test(NAME shader_translation_tests COMMAND shader_translation_tests)
+if (ENABLE_OPENGL)
+    # The GLSL backend is built into shader_recompiler only with OpenGL.
+    target_sources(shader_translation_tests PRIVATE video_core/glsl_texture_gradient.cpp)
+endif()
 
 if (NOT ANDROID)
     target_sources(tests PRIVATE audio_core/sdl_sink_audio_ref.cpp
