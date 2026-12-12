@@ -152,6 +152,10 @@ void vka_drv_fill(const vka_bstate *s, int st, int bank, int pool, uint8_t *d) {
         }
         if (st != 5) { const float max_point = 2047.0f; memcpy(d + DMSH_C0_POINT_SIZE, &max_point, 4); memcpy(d + DMSH_C0_BASE_INSTANCE, &s->base_instance, 4); }
         if (st == 1) c0_sample_rows(d, s->samples);
+        if (st == 6 || st == 7) {
+            memcpy(d + DMSH_C0_MESH_DIMS, s->mesh_dims, sizeof s->mesh_dims);
+            memcpy(d + DMSH_C0_DRAW_ID, &s->mesh_draw_id, sizeof s->mesh_draw_id);
+        }
         if (st == 5) {
             memcpy(d + DMSH_C0_DISPATCH, s->dispatch, 12);
             // NVN2's compute driver segment keeps the counts at c0 + 4 too (x, y, z), below the per-shader layout the translator remaps from 0x10 (InstEmitAmpere.AMapC0):

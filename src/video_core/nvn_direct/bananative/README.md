@@ -46,5 +46,8 @@ The device's workgroup limit and the 64 MiB output budget bound the generated me
 For an indirect task launch, the converted count is bounded by the device and a 4 MiB payload
 budget. The task shader reads `first` from the converted record; distribution reads its count.
 For multi-draw the replay visits one record per stride, in order. A GPU count gates the
-converted workgroup count before either dispatch. Per-primitive built-ins and 3D launches
-are not handled by this path.
+converted workgroup count before either dispatch. A 3D draw launches `x*y*z` groups in one
+dimension. The task and mesh stages read the original dimensions at `c[0][0x8e0]` and the
+record index at `c[0][0x648]`, as in Eglantine `9099c3c686` and `253d52be5e`. Indirect draws
+copy the dimensions from the GPU record into fresh driver buffers before dispatch.
+Per-primitive built-ins remain unsupported by this path.

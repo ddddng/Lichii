@@ -54,7 +54,8 @@ extern "C" void emit_primitive_pixel(nvn_direct_shader* shader,
     shader->output_mask = 1;
 }
 
-extern "C" void emit_task(nvn_direct_shader* shader, uint32_t first_binding, int indirect) {
+extern "C" void emit_task(nvn_direct_shader* shader, uint32_t first_binding, int indirect,
+                          int volume) {
     using namespace Shader;
     ObjectPool<IR::Inst> pool;
     IR::Block block{pool};
@@ -72,12 +73,19 @@ extern "C" void emit_task(nvn_direct_shader* shader, uint32_t first_binding, int
     IR::IREmitter ir{block};
     ir.Prologue();
     const auto group = ir.WorkgroupIdX();
-    ir.IsbeWriteAttribute(ir.Imm32(4), IR::U32{ir.Select(ir.IEqual(group, ir.Imm32(9)),
-                                                       ir.Imm32(2), ir.Imm32(0))});
+    auto active = ir.IEqual(group, ir.Imm32(9));
+    if (volume) {
+        program.info.constant_buffer_descriptors = {{0, 1}};
+        program.info.used_constant_buffer_types = IR::Type::U32;
+        const auto x = ir.GetCbuf(ir.Imm32(0), ir.Imm32(0x8e0));
+        active = ir.LogicalAnd(active, ir.IEqual(x, ir.Imm32(2)));
+    }
+    ir.IsbeWriteAttribute(ir.Imm32(4), IR::U32{ir.Select(active, ir.Imm32(2), ir.Imm32(0))});
     ir.IsbeWriteAttribute(ir.Imm32(8), group);
     ir.Epilogue();
     Profile profile;
     profile.supported_spirv = 0x00010500;
+    profile.unified_descriptor_binding = true;
     RuntimeInfo runtime;
     runtime.mesh_as_compute = true;
     runtime.mesh_base_from_output = indirect != 0;
@@ -85,29 +93,33 @@ extern "C" void emit_task(nvn_direct_shader* shader, uint32_t first_binding, int
     runtime.mesh_task_payload_binding = first_binding + NVN_DIRECT_TASK_PAYLOAD_SLOT;
     runtime.mesh_task_payload_stride = program.mesh.payload_words;
     Backend::Bindings bindings;
-    static std::vector<u32> variants[2];
-    auto& code = variants[indirect];
+    bindings.unified = first_binding;
+    static std::vector<u32> variants[2][2];
+    auto& code = variants[indirect][volume];
     if (code.empty()) {
         code = Backend::SPIRV::EmitSPIRV(profile, runtime, program, bindings);
     }
     static auto dist = Backend::SPIRV::EmitMeshEmulationDistribution(
         profile, Backend::SPIRV::MeshDistribution::DedicatedOutputIndirect);
     static nvn_direct_shader_desc buffers[]{
+        {.kind = NVN_DIRECT_DESC_CBUF, .vk_type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+         .binding = static_cast<u16>(first_binding), .count = 1},
         {.kind = NVN_DIRECT_DESC_TASK_PAYLOAD, .vk_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
          .binding = static_cast<u16>(runtime.mesh_task_payload_binding), .count = 1, .is_written = 1},
         {.kind = NVN_DIRECT_DESC_TASK_INPUT, .vk_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
          .binding = static_cast<u16>(runtime.mesh_output_binding), .count = 1}};
     shader->spirv = code.data();
     shader->spirv_words = code.size();
-    shader->descs = buffers;
-    shader->desc_count = indirect ? 2 : 1;
+    shader->descs = buffers + !volume;
+    shader->desc_count = (indirect ? 2 : 1) + volume;
     shader->local[0] = shader->local[1] = shader->local[2] = 1;
     shader->task_distribution = dist.data();
     shader->task_distribution_words = dist.size();
     shader->task_payload_words = program.mesh.payload_words;
 }
 
-extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primitive, int task) {
+extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primitive, int task,
+                              int volume) {
     using namespace Shader;
     namespace SPIRV = Shader::Backend::SPIRV;
     ObjectPool<IR::Inst> pool;
@@ -157,7 +169,19 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
                                   ir.Imm32(std::bit_cast<u32>(line >= 2 ? 1.f : 0.f)));
         }
     }
-    auto visible = ir.IEqual(group, ir.Imm32(task ? 9 : 7));
+    auto visible = ir.IEqual(group, ir.Imm32(task ? 9 : volume ? 11 : 7));
+    if (volume) {
+        program.info.constant_buffer_descriptors = {{0, 1}};
+        program.info.used_constant_buffer_types = IR::Type::U32;
+        const auto draw = ir.GetCbuf(ir.Imm32(0), ir.Imm32(0x648));
+        for (u32 axis = 0; axis < 3; ++axis) {
+            const auto dim = ir.GetCbuf(ir.Imm32(0), ir.Imm32(0x8e0 + axis * 4));
+            const auto expected = ir.Select(ir.IEqual(draw, ir.Imm32(1)),
+                                            ir.Imm32(axis == 2 ? 3 : 2),
+                                            ir.Imm32(axis == 1 ? 3 : 2));
+            visible = ir.LogicalAnd(visible, ir.IEqual(dim, IR::U32{expected}));
+        }
+    }
     if (task) {
         visible = ir.LogicalAnd(visible, ir.IEqual(ir.WorkgroupIdX(), ir.Imm32(1)));
     }
@@ -165,6 +189,7 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
     ir.Epilogue();
     Profile profile;
     profile.supported_spirv = 0x00010500;
+    profile.unified_descriptor_binding = true;
     RuntimeInfo runtime;
     runtime.mesh_as_compute = true;
     runtime.mesh_base_from_output = indirect && !task;
@@ -176,8 +201,8 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
         runtime.mesh_task_payload_stride = program.mesh.payload_words;
     }
     Backend::Bindings bindings;
-    static std::vector<u32> variants[2][2][2], vertices[2][2];
-    auto& compute = variants[primitive][indirect][task];
+    static std::vector<u32> variants[2][2][2][2], vertices[2][2];
+    auto& compute = variants[primitive][indirect][task][volume];
     if (compute.empty()) {
         compute = SPIRV::EmitSPIRV(profile, runtime, program, bindings);
     }
@@ -188,6 +213,8 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
                                                 runtime.mesh_task_args_binding, false);
     }
     static nvn_direct_shader_desc output[]{
+        {.kind = NVN_DIRECT_DESC_CBUF, .vk_type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+         .binding = 0, .count = 1},
         {.kind = NVN_DIRECT_DESC_MESH_OUTPUT, .vk_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
          .binding = NVN_DIRECT_MESH_OUTPUT_SLOT, .count = 1, .is_written = 1},
         {.kind = NVN_DIRECT_DESC_TASK_PAYLOAD, .vk_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -206,6 +233,6 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
     shader->mesh_generics = primitive ? 0 : 1;
     shader->per_primitive_outputs = primitive ? 0xb : 0;
     shader->local[0] = shader->local[1] = shader->local[2] = 1;
-    shader->descs = output;
-    shader->desc_count = task ? 4 : 1;
+    shader->descs = output + !volume;
+    shader->desc_count = (task ? 4 : 1) + volume;
 }

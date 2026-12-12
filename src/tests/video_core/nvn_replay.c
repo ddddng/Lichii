@@ -82,13 +82,14 @@ static int translate(void* context, const nvn_direct_shader_source* source,
     shader->ssbo_align = 16;
     if (source->nvn_stage == 6) {
         CHECK(source->mesh_emulation && source->first_binding == 64);
-        emit_task(shader, source->first_binding, source->mesh_emulation == NVN_DIRECT_MESH_INDIRECT);
+        emit_task(shader, source->first_binding, source->mesh_emulation == NVN_DIRECT_MESH_INDIRECT,
+                  source->code[2] != 0);
         return 1;
     }
     if (source->nvn_stage == 7) {
         CHECK(source->mesh_emulation && !source->first_binding);
         emit_triangle(shader, source->mesh_emulation == NVN_DIRECT_MESH_INDIRECT,
-                      source->code[1] != 0, source->task_payload_words == 32);
+                      source->code[1] != 0, source->task_payload_words == 32, source->code[2] != 0);
         return 1;
     }
     if (source->nvn_stage == 1) {
@@ -196,7 +197,7 @@ static void reuse_command_memory(uint8_t* arena, uint64_t device, uint64_t pool,
 }
 
 static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t queue,
-                      uint64_t commands, uint64_t storage, int primitive, int task) {
+                      uint64_t commands, uint64_t storage, int primitive, int task, int volume) {
     enum {
         Program = 0x9000, Data = 0xa000, Control = 0xb000, Builder = 0xc000, Target = 0xd000,
         Targets = 0xe000, Region = 0xe100, Color = 0xe200, Pixels = 0x40000, Handle = 0x8000,
@@ -223,6 +224,7 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         input[1] = base;
         arena[input[0]] = arena[base + 0x56];
         arena[input[0] + 1] = i ? 0 : primitive;
+        arena[input[0] + 2] = i == 1 ? 0 : volume;
     }
     CHECK(NVN(ProgramSetShaders, Program, 2 + task, Data));
     memcpy(arena + Color, (float[4]){1, 0, 0, 1}, 4 * sizeof(float));
@@ -241,7 +243,17 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         {1, 0, 8, 0xff00ff00},
         {1, 7, 1, 0xff00ff00},
     };
-    for (size_t i = 0; i < sizeof(draws) / sizeof(draws[0]); ++i) {
+    const struct {
+        int indirect;
+        uint32_t x, y, z, pixel;
+    } volumes[] = {
+        {0, 2, 3, 2, 0xff00ff00}, {0, 3, 2, 2, 0xff0000ff}, {0, 2, 3, 0, 0xff0000ff},
+        {1, 2, 3, 2, 0xff00ff00}, {1, 3, 2, 2, 0xff0000ff}, {1, 0, 3, 2, 0xff0000ff},
+        {1, 65536, 65536, 2, 0xff0000ff},
+    };
+    const size_t n =
+        volume ? sizeof(volumes) / sizeof(volumes[0]) : sizeof(draws) / sizeof(draws[0]);
+    for (size_t i = 0; i < n; ++i) {
         NVN(CommandBufferAddCommandMemory, commands, pool, 0, 0x40000);
         NVN(CommandBufferBeginRecording, commands);
         NVN(CommandBufferSetRenderTargets, commands, 1, Targets, 0, 0, 0);
@@ -250,10 +262,19 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         NVN(CommandBufferClearColor, commands, 0, Color, 0xf);
         NVN(CommandBufferBindProgram, commands, Program, task ? 0xc2 : 0x82);
         NVN(CommandBufferDrawMeshTasks, commands, 7, 0);
-        if (draws[i].indirect) {
+        if (volume && volumes[i].indirect) {
+            const uint64_t args = storage + 0x90004;
+            NVN(CommandBufferClearBuffer, commands, args, 4, volumes[i].x);
+            NVN(CommandBufferClearBuffer, commands, args + 4, 4, volumes[i].y);
+            NVN(CommandBufferClearBuffer, commands, args + 8, 4, volumes[i].z);
+            NVN(CommandBufferDrawMeshTasks3DIndirect, commands, args);
+        } else if (volume) {
+            NVN(CommandBufferDrawMeshTasks3D, commands, volumes[i].x, volumes[i].y, volumes[i].z);
+        } else if (draws[i].indirect) {
             const uint64_t args = storage + 0x90004;
             NVN(CommandBufferClearBuffer, commands, args, 4, draws[i].count);
-            const uint32_t first = task && draws[i].first != UINT32_MAX ? draws[i].first + 2 : draws[i].first;
+            const uint32_t first =
+                task && draws[i].first != UINT32_MAX ? draws[i].first + 2 : draws[i].first;
             NVN(CommandBufferClearBuffer, commands, args + 4, 4, first);
             NVN(CommandBufferDrawMeshTasksIndirect, commands, args);
         } else if (task) {
@@ -268,8 +289,9 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         NVN(QueueFinish, queue);
         memset(arena + Pixels, 0, 16 * 16 * 4);
         NVN(TextureReadTexels, Target, 0, Region, Pixels);
-        const uint32_t expected =
-            primitive && draws[i].pixel == 0xff00ff00 ? 0xffff0000 : draws[i].pixel;
+        const uint32_t expected = volume ? volumes[i].pixel
+                                  : primitive && draws[i].pixel == 0xff00ff00 ? 0xffff0000
+                                                                             : draws[i].pixel;
         CHECK(((uint32_t*)(arena + Pixels))[8 * 16 + 8] == expected);
     }
     if (!primitive) {
@@ -287,11 +309,19 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
             NVN(CommandBufferAddCommandMemory, commands, pool, 0, 0x40000);
             NVN(CommandBufferBeginRecording, commands);
             NVN(CommandBufferClearBuffer, commands, args, 32, 0);
-            NVN(CommandBufferClearBuffer, commands, second, 4, 1);
-            NVN(CommandBufferClearBuffer, commands, second + 4, 4, task ? 9 : 7);
+            NVN(CommandBufferClearBuffer, commands, second, 4, volume ? 2 : 1);
+            NVN(CommandBufferClearBuffer, commands, second + 4, 4, volume ? 2 : task ? 9 : 7);
+            if (volume) {
+                NVN(CommandBufferClearBuffer, commands, second + 8, 4, 3);
+            }
             NVN(CommandBufferClearBuffer, commands, count, 4, cases[i].count);
             NVN(CommandBufferClearColor, commands, 0, Color, 0xf);
-            if (cases[i].counted) {
+            if (volume && cases[i].counted) {
+                NVN(CommandBufferMultiDrawMeshTasks3DIndirectCount, commands, args, count, 2,
+                    cases[i].stride);
+            } else if (volume) {
+                NVN(CommandBufferMultiDrawMeshTasks3DIndirect, commands, args, 2, cases[i].stride);
+            } else if (cases[i].counted) {
                 NVN(CommandBufferMultiDrawMeshTasksIndirectCount, commands, args, count, 2,
                     cases[i].stride);
             } else {
@@ -450,9 +480,11 @@ static void clear_buffer(uint8_t* arena, uint32_t value) {
     linear_write(arena, Device, Pool, Storage, NVN_TEXTURE_FLAGS_LINEAR, 0);
     linear_write(arena, Device, Pool, Storage, NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET, 128);
     overflow_record(arena, Commands, Pool, Queue, Storage, Output);
-    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 0, 0);
-    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 1, 0);
-    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 0, 1);
+    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 0, 0, 0);
+    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 1, 0, 0);
+    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 0, 1, 0);
+    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 0, 0, 1);
+    mesh_draw(arena, Device, Pool, Queue, Commands, Storage, 0, 1, 1);
     reset_draw(arena, Device, Pool, Queue, Commands, Storage);
     acquire_wait(arena, Queue);
     NVN(CommandBufferFinalize, Commands);
