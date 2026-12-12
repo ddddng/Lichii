@@ -178,6 +178,23 @@ static void reset_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t 
     NVN(ProgramFinalize, Program);
 }
 
+static void reuse_command_memory(uint8_t* arena, uint64_t device, uint64_t pool,
+                                 uint64_t commands, uint64_t storage) {
+    enum { Builder = 0x50000, OtherQueue = 0x51000, Handle = 0x8000 };
+    memset(arena + storage, 0, 0x40000);
+    NVN(QueueBuilderSetDefaults, Builder);
+    NVN(QueueBuilderSetDevice, Builder, device);
+    CHECK(NVN(QueueInitialize, OtherQueue, Builder));
+    NVN(CommandBufferAddCommandMemory, commands, pool, 0, 0x40000);
+    NVN(CommandBufferBeginRecording, commands);
+    NVN(CommandBufferSetRenderTargets, commands, 0, 0, 0, 0, 0);
+    const uint64_t handle = NVN(CommandBufferEndRecording, commands);
+    memcpy(arena + Handle, &handle, sizeof(handle));
+    NVN(QueueSubmitCommands, OtherQueue, 1, Handle);
+    NVN(QueueFinish, OtherQueue);
+    NVN(QueueFinalize, OtherQueue);
+}
+
 static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t queue,
                       uint64_t commands, uint64_t storage, int primitive, int task) {
     enum {
@@ -256,6 +273,7 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         CHECK(((uint32_t*)(arena + Pixels))[8 * 16 + 8] == expected);
     }
     if (!primitive) {
+        reuse_command_memory(arena, device, pool, commands, storage);
         const uint64_t args = storage + 0x90004, count = args + 64;
         const struct {
             int counted;

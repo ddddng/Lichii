@@ -13,7 +13,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { uint64_t serial; p_set_rt rt; int has_rt; p_scissor sc; int has_sc; int64_t copy_stride, copy_img_stride; int rc_skip, compute_skip, copy_skip; vka_dstate d; } qstate;   // what a queue keeps between submissions (d: the draw state, vka_draw.c)
+typedef struct {
+    uint64_t serial;
+    p_set_rt rt;
+    int has_rt;
+    p_scissor sc;
+    int has_sc;
+    int64_t copy_stride, copy_img_stride;
+    int rc_skip, compute_skip, copy_skip;
+    vka_dstate d;
+    tex_t colors[8], depth, shading_rate;
+} qstate;
 static qstate S;
 enum { NQS = 8 };
 static qstate g_qs[NQS]; static int g_nqs;
@@ -420,6 +430,12 @@ static inline void chunk_check(void) {
     if (cp > 0 && in >= (uint64_t)cp && vka_rp_open_for(&S.rt, S.has_rt)) { vka_rp_end(); chunk(); }
 }
 static uint64_t g_cur_fence;   // the fence of the submission being replayed, reserved before it (vka_worker.c); 0 = reserved at its commit
+static void keep_texture(const tex_t **binding, tex_t *saved) {
+    if (*binding && *binding != saved) {
+        *saved = **binding;
+        *binding = saved;
+    }
+}
 uint64_t vka_rp_sub_commit(uint64_t reserved) {
     uint64_t fence = reserved ? reserved : vka_fence_next(); g_cur_fence = 0;
     if (g_qn >= 0) g_qt[g_qn].last = fence;   // (queue_move)
@@ -428,8 +444,13 @@ uint64_t vka_rp_sub_commit(uint64_t reserved) {
     if (g_cb && g_stat_draws > g_sub_draws0) { int vka_floor_tail_add(void); tail = vka_floor_tail_add(); post((pop){3, 0, (uint32_t)tail, 0, g_job_frame_set ? g_job_frame : g_frame}); }   // the frame's span at the end of this submission with draws (post_run)
     pop *ops = g_npost ? malloc((size_t)g_npost * sizeof *ops) : NULL; if (ops) memcpy(ops, g_post, (size_t)g_npost * sizeof *ops);
     int n = g_npost; g_npost = 0;
+    if (g_cb) vka_rp_end();
+    if (S.has_rt) {
+        for (int i = 0; i < S.rt.n && i < 8; ++i) keep_texture(&S.rt.color[i], &S.colors[i]);
+        keep_texture(&S.rt.depth, &S.depth);
+    }
+    keep_texture(&S.d.vrs.tex, &S.shading_rate);
     if (!g_cb) { vka_fence_cpu(fence, ops, n, post_run); return fence; }
-    vka_rp_end();
     labels_close();
     vka_tex_writeback(g_cb);   // linear textures the GPU wrote, back into their storage for the CPU
     VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT};
