@@ -6,6 +6,7 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/frontend/ir/ir_emitter.h"
 #include "nvn_mesh.h"
+#include "video_core/renderer_vulkan/vk_nvn_direct_mesh.h"
 #include "video_core/renderer_vulkan/vk_nvn_direct_reset.h"
 
 extern "C" void prepare_reset_program(uint8_t* code) {
@@ -36,6 +37,13 @@ extern "C" void emit_primitive_pixel(nvn_direct_shader* shader,
     IR::IREmitter ir{block};
     ir.Prologue();
     for (u32 i = 0; i < 4; ++i) {
+        if (i == 0 && source->primitive_id_slot) {
+            program.info.loads.Set(IR::Attribute::PrimitiveId, true);
+            const auto id = ir.GetAttributeU32(IR::Attribute::PrimitiveId);
+            const auto red = ir.Select(ir.IEqual(id, ir.Imm32(17)), ir.Imm32(1.f), ir.Imm32(0.f));
+            ir.SetFragColor(0, i, IR::F32{red});
+            continue;
+        }
         program.info.loads.Set(PrimitiveLines[i], true);
         ir.SetFragColor(0, i, ir.GetAttribute(PrimitiveLines[i]));
     }
@@ -46,8 +54,15 @@ extern "C" void emit_primitive_pixel(nvn_direct_shader* shader,
     runtime.previous_stage_stores.mask.set();
     runtime.per_primitive_generics = source->per_primitive_inputs;
     runtime.per_primitive_flat = source->mesh_emulation != 0;
+    if (source->primitive_id_slot) {
+        runtime.primitive_id_location = source->primitive_id_slot - 1;
+    }
     Backend::Bindings bindings;
-    static auto code = Backend::SPIRV::EmitSPIRV(profile, runtime, program, bindings);
+    static std::vector<u32> variants[2];
+    auto& code = variants[source->primitive_id_slot != 0];
+    if (code.empty()) {
+        code = Backend::SPIRV::EmitSPIRV(profile, runtime, program, bindings);
+    }
     shader->spirv = code.data();
     shader->spirv_words = code.size();
     shader->input_mask = 0xb;
@@ -147,6 +162,10 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
         for (const auto attribute : PrimitiveLines) {
             program.mesh.primitive_lines.push_back(static_cast<u32>(attribute));
         }
+        if (primitive == 2) {
+            program.mesh.primitive_lines.push_back(static_cast<u32>(IR::Attribute::PrimitiveId));
+            program.mesh.primitive_lines.push_back(static_cast<u32>(IR::Attribute::Layer));
+        }
     }
     program.info.is_mesh = true;
     program.info.uses_workgroup_id = true;
@@ -167,6 +186,10 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
         for (u32 line = 0; line < 4; ++line) {
             ir.IsbeWriteAttribute(ir.Imm32((128 * 4 + 32 * line) * 4),
                                   ir.Imm32(std::bit_cast<u32>(line >= 2 ? 1.f : 0.f)));
+        }
+        if (primitive == 2) {
+            ir.IsbeWriteAttribute(ir.Imm32((128 * 4 + 32 * 4) * 4), ir.Imm32(17));
+            ir.IsbeWriteAttribute(ir.Imm32((128 * 4 + 32 * 5) * 4), ir.Imm32(1));
         }
     }
     auto visible = ir.IEqual(group, ir.Imm32(task ? 9 : volume ? 11 : 7));
@@ -201,7 +224,8 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
         runtime.mesh_task_payload_stride = program.mesh.payload_words;
     }
     Backend::Bindings bindings;
-    static std::vector<u32> variants[2][2][2][2], vertices[2][2];
+    const u32 id = Vulkan::DirectMeshOutputs(program.mesh, primitive == 2, *shader);
+    static std::vector<u32> variants[3][2][2][2], vertices[3][2];
     auto& compute = variants[primitive][indirect][task][volume];
     if (compute.empty()) {
         compute = SPIRV::EmitSPIRV(profile, runtime, program, bindings);
@@ -210,7 +234,7 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
     if (vertex.empty()) {
         vertex = SPIRV::EmitMeshEmulationVertex(profile, program.mesh,
                                                 runtime.mesh_output_binding,
-                                                runtime.mesh_task_args_binding, false);
+                                                runtime.mesh_task_args_binding, false, 1.0f, id);
     }
     static nvn_direct_shader_desc output[]{
         {.kind = NVN_DIRECT_DESC_CBUF, .vk_type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -230,8 +254,6 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
     shader->mesh_block_words = SPIRV::MeshEmulationBlockWords(program.mesh);
     shader->mesh_group_vertices = program.mesh.max_primitives * 3;
     shader->mesh_topology = 2;
-    shader->mesh_generics = primitive ? 0 : 1;
-    shader->per_primitive_outputs = primitive ? 0xb : 0;
     shader->local[0] = shader->local[1] = shader->local[2] = 1;
     shader->descs = output + !volume;
     shader->desc_count = (task ? 4 : 1) + volume;

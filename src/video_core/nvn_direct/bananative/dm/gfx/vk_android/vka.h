@@ -426,7 +426,7 @@ int vka_progsh_current(const vka_progsh *ps);   // 1 = ps's shaders fit the dept
 int vka_prog_shaders(const prog_t *p, vka_progsh *out);      // 1 = resolved (stages the program lacks are NULL); 0 = no program
 typedef struct {
     vka_shader *cs, *vs;
-    uint32_t block_words, group_vertices, generics, primitive_generics;
+    uint32_t block_words, group_vertices, generics, primitive_generics, primitive_id_slot;
     VkPrimitiveTopology topology;
     vka_shader *task;
     uint32_t payload_words;
@@ -453,7 +453,7 @@ typedef struct vka_dstate vka_dstate;
 void vka_rc_draw(const vka_dstate *d, int prim);   // (Lichii: prim, the draw's NVN primitive; -1 a dispatch)
 uint32_t vka_rc_gs_input(void);                     // Lichii: 1 + the Shader::InputTopology a geometry shader is translated for at this draw
 uint64_t vka_rc_vin_types(void);                    // the draw's vertex input types (vka_dstate.vin_types)
-vka_shader *vka_rc_shader(const prog_t *p, unsigned i, uint64_t key, uint32_t prim_inputs, int gl_depth, int *st);
+vka_shader *vka_rc_shader(const prog_t *p, unsigned i, uint64_t key, uint32_t prim_inputs, uint32_t primitive_id_slot, int gl_depth, int *st);
 int vka_rc_stage(uint64_t key);         // NVN stage of a kept control section, -1 none
 uint32_t vka_rc_prim(uint64_t key);     // a recompiled mesh shader's generic outputs per primitive
 vka_shader *vka_rc_by_key(uint64_t key, int gl_depth, uint32_t gs_in, uint64_t vin_types);

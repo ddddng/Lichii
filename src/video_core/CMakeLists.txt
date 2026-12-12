@@ -285,6 +285,7 @@ add_library(video_core STATIC
     renderer_vulkan/vk_nvn_direct_precache.cpp
     renderer_vulkan/vk_nvn_direct_shaders.cpp
     renderer_vulkan/vk_nvn_direct_shaders.h
+    renderer_vulkan/vk_nvn_direct_mesh.h
     renderer_vulkan/vk_pipeline_cache.cpp
     renderer_vulkan/vk_pipeline_cache.h
     renderer_vulkan/vk_pipeline_cache_data.h
@@ -650,6 +651,7 @@ target_link_libraries(video_core PUBLIC shader_recompiler stb bc_decoder gpu_log
 if (TARGET nvn_direct)
     target_link_libraries(video_core PUBLIC nvn_direct)
     set(nvn_emission_sources
+        video_core/renderer_vulkan/vk_nvn_direct_mesh.h
         video_core/renderer_vulkan/vk_nvn_direct_shaders.cpp
         video_core/nvn_direct/nvn_direct.h
         video_core/nvn_direct/nvn_recompile.c

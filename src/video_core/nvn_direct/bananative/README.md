@@ -50,4 +50,6 @@ converted workgroup count before either dispatch. A 3D draw launches `x*y*z` gro
 dimension. The task and mesh stages read the original dimensions at `c[0][0x8e0]` and the
 record index at `c[0][0x648]`, as in Eglantine `9099c3c686` and `253d52be5e`. Indirect draws
 copy the dimensions from the GPU record into fresh driver buffers before dispatch.
-Per-primitive built-ins remain unsupported by this path.
+The generated vertex shader can also write `Layer` with `VK_EXT_shader_viewport_index_layer`
+and pass a mesh-written `PrimitiveId` through a free flat location. `ViewportIndex` is still
+unsupported: the Direct replay binds one viewport and scissor.

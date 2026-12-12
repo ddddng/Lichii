@@ -32,6 +32,7 @@
 #include "shader_recompiler/program_header.h"
 #include "video_core/native_lowering.h"
 #include "video_core/renderer_vulkan/maxwell_to_vk.h"
+#include "video_core/renderer_vulkan/vk_nvn_direct_mesh.h"
 #include "video_core/renderer_vulkan/vk_nvn_direct_reset.h"
 #include "video_core/renderer_vulkan/vk_nvn_direct_shaders.h"
 #include "video_core/shader_stage_translation.h"
@@ -543,6 +544,7 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
     const bool mesh_compute = stage == Shader::Stage::Mesh && source.mesh_emulation;
     const bool task_compute = stage == Shader::Stage::Task && source.mesh_emulation;
     const bool with_task = task_compute || (mesh_compute && source.task_payload_words);
+    u32 primitive_id_location = ~0U;
     if (mesh_compute || task_compute) {
         if (info.uses_render_area) {
             throw Shader::RuntimeError("Unsupported Direct mesh render area");
@@ -567,12 +569,8 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
             mesh.vertex_lines.empty() || !mesh.max_vertices || !mesh.max_primitives) {
             throw Shader::RuntimeError("Unsupported Direct mesh output shape");
         }
-        for (const u32 line : mesh.primitive_lines) {
-            const auto attribute = static_cast<Shader::IR::Attribute>(line);
-            if (!Shader::IR::IsGeneric(attribute)) {
-                throw Shader::RuntimeError("Unsupported Direct mesh per-primitive built-in");
-            }
-        }
+        primitive_id_location =
+            DirectMeshOutputs(mesh, profile.support_viewport_index_layer_non_geometry, shader);
     }
     if (stage == Shader::Stage::VertexB) {
         for (size_t index = 0; index < runtime_info.generic_input_types.size(); ++index) {
@@ -586,6 +584,14 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
     if (stage == Shader::Stage::Fragment) {
         runtime_info.per_primitive_generics = source.per_primitive_inputs;
         runtime_info.per_primitive_flat = source.mesh_emulation != 0;
+        if (source.primitive_id_slot && info.loads[Shader::IR::Attribute::PrimitiveId]) {
+            const u32 location = source.primitive_id_slot - 1;
+            if (location >= Shader::IR::NUM_GENERICS || info.loads.Legacy() ||
+                info.loads.Generic(location)) {
+                throw Shader::RuntimeError("Direct mesh PrimitiveId conflicts with fragment inputs");
+            }
+            runtime_info.primitive_id_location = location;
+        }
     }
     if (stage == Shader::Stage::Geometry) {
         runtime_info.input_topology = static_cast<Shader::InputTopology>(source.input_topology);
@@ -794,7 +800,8 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
              .is_written = 1}, 1);
         const auto vertex = Shader::Backend::SPIRV::EmitMeshEmulationVertex(
             profile, program.mesh, NVN_DIRECT_MESH_OUTPUT_SLOT, runtime_info.mesh_task_args_binding,
-            runtime_info.convert_depth_mode && !profile.support_native_ndc);
+            runtime_info.convert_depth_mode && !profile.support_native_ndc, 1.0f,
+            primitive_id_location);
         shader.mesh_vertex = static_cast<u32*>(std::malloc(vertex.size() * sizeof(u32)));
         if (!shader.mesh_vertex) {
             throw Shader::RuntimeError("Out of memory");
@@ -804,12 +811,6 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
         shader.mesh_block_words = Shader::Backend::SPIRV::MeshEmulationBlockWords(program.mesh);
         shader.mesh_group_vertices = program.mesh.max_primitives * program.mesh.PrimitiveVertices();
         shader.mesh_topology = program.mesh.PrimitiveVertices() - 1;
-        for (const u32 line : program.mesh.vertex_lines) {
-            const auto attribute = static_cast<Shader::IR::Attribute>(line);
-            if (Shader::IR::IsGeneric(attribute)) {
-                shader.mesh_generics |= 1U << Shader::IR::GenericAttributeIndex(attribute);
-            }
-        }
     }
     if (const u32 end = BindingEnd(spirv); end > binding) {
         throw Shader::RuntimeError("The SPIR-V binds up to {}, its descriptors end at {}", end,
@@ -851,14 +852,13 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
             shader.output_mask |= 1U << index;
         }
     }
-    for (const u32 line : program.mesh.primitive_lines) {
-        const auto attribute{static_cast<Shader::IR::Attribute>(line)};
-        if (stage == Shader::Stage::Mesh && Shader::IR::IsGeneric(attribute)) {
-            shader.per_primitive_outputs |= 1U << Shader::IR::GenericAttributeIndex(attribute);
+    if (stage == Shader::Stage::Mesh && !mesh_compute) {
+        for (const u32 line : program.mesh.primitive_lines) {
+            const auto attribute{static_cast<Shader::IR::Attribute>(line)};
+            if (Shader::IR::IsGeneric(attribute)) {
+                shader.per_primitive_outputs |= 1U << Shader::IR::GenericAttributeIndex(attribute);
+            }
         }
-    }
-    if (mesh_compute && (shader.mesh_generics & shader.per_primitive_outputs)) {
-        throw Shader::RuntimeError("Direct mesh generic written per vertex and per primitive");
     }
     shader.ssbo_align = static_cast<u32>(host_info.min_ssbo_alignment);
     shader.uses_render_area = info.uses_render_area ? 1 : 0;

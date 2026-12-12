@@ -321,7 +321,8 @@ const vka_mesh_pair *vka_prog_mesh(const prog_t *mesh, const prog_t *fragment, i
     i = program_stage(fragment, 1, &key);
     if (i >= 0) {
         int stage;
-        *fs = vka_rc_shader(fragment, (unsigned)i, key, pair->primitive_generics, !vka_depth_zero(), &stage);
+        *fs = vka_rc_shader(fragment, (unsigned)i, key, pair->primitive_generics,
+                            pair->primitive_id_slot, !vka_depth_zero(), &stage);
         if (!*fs || ((*fs)->e->vin_mask & ~pair->generics)) return NULL;
     }
     return pair;
@@ -343,7 +344,7 @@ int vka_prog_shaders(const prog_t *p, vka_progsh *out) {
             if (!prog_key(p, i, md)) continue;
             uint64_t key = vka_shlib_key(md); int st = vka_rc_stage(key);
             if ((st == 1) != (pass == 1)) continue;
-            vka_shader *sh = vka_rc_shader(p, i, key, st == 1 ? prim : 0, gl_depth, &st);
+            vka_shader *sh = vka_rc_shader(p, i, key, st == 1 ? prim : 0, 0, gl_depth, &st);
             if (st < 0 || st >= VKA_NSTAGE) { out->bad |= VKA_BAD_MISSING; missing_key(key, i); continue; }
             if (st == 7) prim = vka_rc_prim(key);
             if (st == 2) out->gs_in = (uint8_t)vka_rc_gs_input();

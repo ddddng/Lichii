@@ -63,6 +63,7 @@ typedef struct nvn_direct_shader_source {
     int mesh_emulation;
     uint32_t task_payload_words;
     uint32_t per_primitive_inputs; ///< fragment after a mesh program: the generic inputs it writes per primitive
+    uint32_t primitive_id_slot;
     uint32_t input_topology;   ///< geometry: Shader::InputTopology of the draw's primitives
     void* context;
     uint32_t (*read_cbuf)(void* context, uint32_t bank, uint32_t offset);
@@ -146,6 +147,7 @@ typedef struct nvn_direct_shader {
     uint32_t input_mask;       ///< vertex or fragment: generic inputs read
     uint32_t output_mask;      ///< fragment: colour outputs written
     uint32_t per_primitive_outputs; ///< mesh: generic outputs written per primitive
+    uint32_t primitive_id_slot;
     uint32_t ssbo_align;       ///< storage buffers are bound at their address rounded down to this
     uint32_t uses_render_area; ///< graphics: reads the render area (NVN_DIRECT_RENDER_AREA_OFFSET)
     uint32_t* mesh_vertex;
