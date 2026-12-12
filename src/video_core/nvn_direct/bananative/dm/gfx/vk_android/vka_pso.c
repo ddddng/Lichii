@@ -1094,6 +1094,16 @@ static int gfx_make(gval *g, const gkey_full *fk, size_t len, vka_shader *const 
         if (!p && !linked) p = full_pipeline(P, sh, mode == MK_PREWARM ? " (prewarm)" : mode == MK_ASYNC ? " (asynchronous)" : NULL);
     }
     free(P);
+    if (VKA_ENV("DM_VK_PSO_TIMINGS", 0)) {
+        const uint64_t elapsed = now_ns() - t_make;
+        const vka_shader *pre = sh[7] ? sh[7] : sh[0];
+        VLOG("PSO graphics %s %s pre %016llx fs %016llx state %016llx %.3f ms %s",
+             mode == MK_FRAME ? "frame" : mode == MK_PREWARM ? "prewarm" : "async",
+             sh[7] ? "mesh" : "vertex", (unsigned long long)(pre ? pre->key : 0),
+             (unsigned long long)(sh[1] ? sh[1]->key : 0),
+             (unsigned long long)fnv(k, len - offsetof(gkey_full, k), 1469598103934665603ull),
+             elapsed / 1e6, !p ? "failed" : linked ? "linked" : "whole");
+    }
     // (mesh pipelines stay out of the prewarm list: its records name the five vertex pipeline stages only; open)
     if (mode != MK_PREWARM && !sh[7]) {
         pw_note(0, sh, k, (uint32_t)(len - offsetof(gkey_full, k)));
@@ -1208,9 +1218,25 @@ static VkResult cs_create(vka_shader *cs, const vka_layout *lay, const char *wha
     const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo warp = {
         VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO, .requiredSubgroupSize = 32};
     if (cs->mesh_warp) ci.stage.pNext = &warp;
+    const int trace = VKA_ENV("DM_VK_PSO_TIMINGS", 0);
+    VkPipelineCreationFeedback feedback = {0};
+    VkPipelineCreationFeedbackCreateInfo info = {VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
+                                                  .pPipelineCreationFeedback = &feedback};
+    if (trace && V.props.apiVersion >= VK_API_VERSION_1_3) ci.pNext = &info;
     int bs = build_begin(what, cs->key, 0);
+    const uint64_t start = trace ? now_ns() : 0;
     VkResult r = vk.vkCreateComputePipelines(V.dev, g_pc, 1, &ci, NULL, p);
     build_end(bs);
+    if (trace) {
+        const uint64_t elapsed = now_ns() - start;
+        const dmsh_vk_module *m = vka_shlib_module(cs->lib, cs->e, DMSH_VK_MOD_BASE);
+        const uint64_t module = m && m->codec == DMSH_VK_CODEC_RAW ?
+            fnv(cs->lib->blob + m->off, m->size, 1469598103934665603ull) : 0;
+        VLOG("PSO %s key %016llx module %016llx %.3f ms cache %s result %d", what,
+             (unsigned long long)cs->key, (unsigned long long)module, elapsed / 1e6,
+             !(feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT) ? "unknown" :
+             feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT ? "hit" : "miss", r);
+    }
     return r;
 }
 typedef struct { vka_shader *cs; VkPipelineLayout layout; } ckey;
@@ -1239,7 +1265,7 @@ static VkPipeline cs_obtain(vka_shader *cs, const vka_layout *lay, int prewarm, 
     if (smax && cs->e->shared > smax && !VKA_ENV("DM_VK_CS_SHARED_OVER", 0)) {
         r = VK_ERROR_FEATURE_NOT_PRESENT; over = 1;
         static _Atomic int n; if (atomic_fetch_add(&n, 1) < 16) VRED("compute program %016llx takes %u bytes of shared memory, the device at most %u: not made, its dispatches are skipped (the first 16 are logged; the count is in the pipeline line)", (unsigned long long)cs->key, cs->e->shared, smax);
-    } else r = cs_create(cs, lay, "compute pipeline", &p);
+    } else r = cs_create(cs, lay, prewarm ? "compute pipeline (prewarm)" : "compute pipeline", &p);
     pthread_mutex_lock(&g_mu);
     if (over) { p = VK_NULL_HANDLE; g_ncs_over++; } else if (r) { p = VK_NULL_HANDLE; g_nfail++; } else { g_ncs++; g_made++; if (!prewarm) g_frame_made++; }
     { uint64_t dns = now_ns() - t0; g_create_ms += dns / 1e6; if (!prewarm) g_create_ns += dns; }
