@@ -439,7 +439,7 @@ u32 BindingEnd(std::span<const u32> spirv) {
 NvnDirectShaders::NvnDirectShaders(const Device& device, const Shader::Profile& profile_,
                                    const Shader::HostTranslateInfo& host_info_)
     : profile{profile_}, host_info{host_info_},
-      indirect_reset{device.IsBufferDeviceAddressSupported() && device.IsShaderInt64Supported()} {
+      indirect_reset{device.IsNvnDirectBufferDeviceAddressEnabled() && device.IsShaderInt64Supported()} {
     // The replay sets no VK_EXT_depth_clip_control: the GL depth mode is converted in the shader.
     profile.support_native_ndc = false;
     profile.separate_texture_arrays = false;

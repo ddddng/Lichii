@@ -368,6 +368,10 @@ public:
         return nvn_direct_float32_atomic_add;
     }
 
+    bool IsNvnDirectBufferDeviceAddressEnabled() const {
+        return nvn_direct && features.buffer_device_address.bufferDeviceAddress;
+    }
+
     /// Returns the extensions the device was created with.
     const std::set<std::string, std::less<>>& GetLoadedExtensions() const {
         return loaded_extensions;
