@@ -145,6 +145,25 @@ static void reset_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t 
     CHECK(memcmp(arena + record + 64, expected, sizeof(expected)) == 0);
     CHECK(arena[record - 1] == 0xab && arena[record + 20] == 0xab);
     CHECK(arena[record + 32] == 0xab && arena[tail] == 0xab);
+
+    const uint64_t attributes = 0xc000;
+    memset(arena + attributes, 0, 32 * sizeof(NVNvertexAttribState));
+    NVN(VertexAttribStateSetFormat, attributes + 31 * sizeof(NVNvertexAttribState),
+        NVN_FORMAT_R32UI, 0);
+    NVN(CommandBufferAddCommandMemory, commands, pool, 0, 0x40000);
+    NVN(CommandBufferBeginRecording, commands);
+    NVN(CommandBufferClearBuffer, commands, record, 20, 0xabababab);
+    NVN(CommandBufferBindVertexAttribState, commands, 32, attributes);
+    NVN(CommandBufferDrawArrays, commands, NVN_DRAW_PRIMITIVE_POINTS, 1, 5);
+    const uint64_t repeat = NVN(CommandBufferEndRecording, commands);
+    memcpy(arena + Handle, &repeat, sizeof(repeat));
+    uint64_t before, after;
+    mtl_create_stats(NULL, &before);
+    NVN(QueueSubmitCommands, queue, 1, Handle);
+    NVN(QueueFinish, queue);
+    mtl_create_stats(NULL, &after);
+    CHECK(memcmp(arena + record, expected, sizeof(expected)) == 0);
+    CHECK(after == before);
     NVN(ProgramFinalize, Program);
 }
 

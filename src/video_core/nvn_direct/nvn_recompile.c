@@ -417,6 +417,13 @@ static vka_shlib* rc_lib(uint64_t key, int vks, uint16_t flags, const nvn_direct
 typedef struct { vka_shader* sh; int st; uint32_t prim; } rc_shader;   // prim: a mesh shader's generic outputs written per primitive
 // Lichii: the stages that place depth (vertex, geometry, tessellation evaluation, mesh: convert_depth), translated for one depth mode
 static int rc_depth_stage(int st) { return st == 0 || st == 2 || st == 4 || st == 7; }
+static rc_map g_vertex_inputs;
+static uint64_t used_vertex_types(uint64_t types, uint32_t inputs) {
+    uint64_t mask = 0;
+    for (unsigned i = 0; inputs; i++, inputs >>= 1)
+        if (inputs & 1) mask |= 3ull << (2 * i);
+    return types & mask;
+}
 // The slot of a translation: its shader key, with a vertex shader's input types, a pixel shader's per-primitive inputs and a depth stage's depth mode. GL's
 // (NVN's default, Mario Kart World's) keeps the key's own slot, which every translation had before the mode was part of it: those kept from earlier runs are
 // placed by their record's gl_depth (disk_open)
@@ -507,7 +514,9 @@ static void disk_open(void) {
                 if (fread(m + sizeof r, 1, rest, f) != rest) { free(m); break; }
                 if (r.ctl_len < sizeof(rc_control) || rc_control_bytes(rc_rec_control((const rc_rec*)m)) != r.ctl_len) { free(m); break; }
                 // (Lichii: by the slot of its depth mode: records written before the mode was part of the slot have the key's own in r.slot)
-                rc_put(&g_disk, rc_translation_slot(r.key, r.prim_inputs, (int)rc_rec_control((const rc_rec*)m)->stage, r.gl_depth, r.vin_types), m);
+                const int stage = (int)rc_rec_control((const rc_rec*)m)->stage;
+                if (stage == 0) rc_put(&g_vertex_inputs, rc_key(r.key), (void*)(uintptr_t)r.input_mask);
+                rc_put(&g_disk, rc_translation_slot(r.key, r.prim_inputs, stage, r.gl_depth, r.vin_types), m);
                 n++; good = ftello(f);
             }
             if (ns) VLOG("recompiler: %u shaders translated speculatively in earlier runs (not done again)", ns);
@@ -652,6 +661,13 @@ static rc_shader* rc_new(const prog_t* p, unsigned i, uint64_t key, uint64_t slo
         const uint64_t data = p->sd[i].data;
         code = rc_copy_code(data, control, &ncode);
         if ((ok = rc_translate(data, code, ncode, control, t_draw, prim_inputs, gl_depth, 0, &o, &vin_types, why, sizeof why))) {
+            if (r->st == 0) {
+                pthread_mutex_lock(&g_mu);
+                rc_put(&g_vertex_inputs, rc_key(key), (void*)(uintptr_t)o.input_mask);
+                pthread_mutex_unlock(&g_mu);
+                vin_types = used_vertex_types(vin_types, o.input_mask);
+                slot = rc_translation_slot(key, prim_inputs, r->st, gl_depth, vin_types);
+            }
             if (a < c1e && c1e <= ncode) { c1 = code + a; c1_len = c1e - a; }
             r->prim = o.per_primitive_outputs;
             disk_put(slot, key, prim_inputs, &o, vin_types, gl_depth, control, c1, c1_len);
@@ -752,7 +768,15 @@ vka_shader* vka_rc_shader(const prog_t* p, unsigned i, uint64_t key, uint32_t pr
     const rc_control* control = rc_control_of(key);
     if (!control) return NULL;
     if (control->stage == 2) prim_inputs = vka_rc_gs_input();   // (Lichii)
-    uint64_t slot = rc_translation_slot(key, prim_inputs, (int)control->stage, gl_depth, vka_rc_vin_types());
+    uint64_t vin_types = vka_rc_vin_types();
+    if (control->stage == 0 && vin_types) {
+        pthread_mutex_lock(&g_mu);
+        disk_open();
+        const rc_ent* inputs = rc_find(&g_vertex_inputs, rc_key(key));
+        if (inputs) vin_types = used_vertex_types(vin_types, (uint32_t)(uintptr_t)inputs->val);
+        pthread_mutex_unlock(&g_mu);
+    }
+    uint64_t slot = rc_translation_slot(key, prim_inputs, (int)control->stage, gl_depth, vin_types);
     rc_shader* r = rc_lookup(slot);
     if (!r) {
         pthread_mutex_lock(&g_make_mu);
@@ -959,6 +983,7 @@ static void rc_map_free(rc_map* m, int values) {
     free(m->e);
 }
 void vka_rc_destroy(void) {
+    rc_map_free(&g_vertex_inputs, 0);
     rc_map_free(&g_mesh, 1);
     for (size_t i = 0; i < g_nlibs; i++) { free((void*)g_libs[i]->base); free(g_libs[i]); }
     free(g_libs);
