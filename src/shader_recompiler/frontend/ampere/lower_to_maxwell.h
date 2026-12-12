@@ -1678,6 +1678,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             const u32 dimension = insn.Bits(61, 3); // Maxwell's dimension codes.
             const u32 reserved = uses_uniform_bank ? high_uniform_base : 246U;
             const u32 count = static_cast<u32>(std::popcount(channels));
+            const u32 coordinates = dimension >= 4 ? 3U : (dimension == 3 || dimension == 2) ? 2U : 1U;
             // Bits 77-80 are the memory order (Mesa NAK, SM80+): 0 constant, 4 weak, 5/7/10
             // strong CTA/GPU/system. Xenoblade DE's pixel shaders use .STRONG.SYS loads.
             const u32 order = insn.Bits(77, 4);
@@ -1686,9 +1687,9 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             if ((insn.words[2] & ~0x1ef00U) != 0x001e0000 || !known_order || channels == 0 ||
                 dimension > 5 ||
                 binding >= 18 || offset > 0x1fff || insn.Bits(59, 2) || dest == 255 ||
-                dest + count > reserved ||
-                coordinate > (dimension >= 4 ? 252U : (dimension == 3 || dimension == 2) ? 253U : 254U) ||
-                (dimension < 2 && (coordinate >= reserved || dest % (count == 3 ? 4U : count))))
+                coordinate + coordinates > reserved || dest + count > reserved ||
+                dest % (count == 3 ? 4U : count) ||
+                coordinate > (dimension >= 4 ? 252U : (dimension == 3 || dimension == 2) ? 253U : 254U))
                 return fail(index, "native formatted surface load mode");
             if (result.required_texture_buffer != ~0U && result.required_texture_buffer != binding)
                 return fail(index, "native surface descriptor buffer conflict");
@@ -1720,17 +1721,20 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             const u32 mask = insn.Bits(72, 4);
             const u32 mode = insn.words[2] & ~0xf00U;
             const u32 reserved = uses_uniform_bank ? high_uniform_base : 246U;
+            const u32 coordinates = dimension >= 4 ? 3U : (dimension == 3 || dimension == 2) ? 2U : 1U;
             // Bits 77-80 are the memory order, as for SULD.P: 5/7/10 strong CTA/GPU/system.
             // Strong stores are fenced on both sides.
             const u32 order = insn.Bits(77, 4);
             const bool strong = mode == 0x0010a000 ||
                                 ((mode & ~0x1e000U) == 0x00100000 && (order == 7 || order == 10));
             if (!mask || (mode != 0x00100000 && !strong) || dimension > 5 ||
-                binding >= 18 || offset > 0x1fff || insn.Bits(59, 2) || data > 252 ||
-                coordinate > (dimension >= 4 ? 252U : (dimension == 3 || dimension == 2) ? 253U : 254U) ||
-                (dimension < 2 && (coordinate >= reserved ||
-                                   data + static_cast<u32>(std::popcount(mask)) > reserved ||
-                                   (mask != 1 && mask != 3 && mask != 15))))
+                binding >= 18 || offset > 0x1fff || insn.Bits(59, 2) ||
+                coordinate + coordinates > reserved ||
+                data + static_cast<u32>(std::popcount(mask)) > reserved ||
+                // Dimensions 2 and up forward the mask nibble, which the Fast Fusion path pins for
+                // every value; the mirrored-coordinate forms keep the PTX-sized masks.
+                (dimension < 2 && mask != 1 && mask != 3 && mask != 15) ||
+                coordinate > (dimension >= 4 ? 252U : (dimension == 3 || dimension == 2) ? 253U : 254U))
                 return fail(index, "native formatted surface store mode");
             // A second descriptor buffer: SUST.B with the handle, loaded from that buffer, in R250.
             const bool bindless = !bind_texture_buffer(binding);
