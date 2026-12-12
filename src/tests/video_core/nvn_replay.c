@@ -82,7 +82,7 @@ static int translate(void* context, const nvn_direct_shader_source* source,
     shader->ssbo_align = 16;
     if (source->nvn_stage == 6) {
         CHECK(source->mesh_emulation && source->first_binding == 64);
-        emit_task(shader, source->first_binding);
+        emit_task(shader, source->first_binding, source->mesh_emulation == NVN_DIRECT_MESH_INDIRECT);
         return 1;
     }
     if (source->nvn_stage == 7) {
@@ -225,7 +225,6 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         {1, 7, 1, 0xff00ff00},
     };
     for (size_t i = 0; i < sizeof(draws) / sizeof(draws[0]); ++i) {
-        if (task && draws[i].indirect) continue;
         NVN(CommandBufferAddCommandMemory, commands, pool, 0, 0x40000);
         NVN(CommandBufferBeginRecording, commands);
         NVN(CommandBufferSetRenderTargets, commands, 1, Targets, 0, 0, 0);
@@ -237,7 +236,8 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
         if (draws[i].indirect) {
             const uint64_t args = storage + 0x90004;
             NVN(CommandBufferClearBuffer, commands, args, 4, draws[i].count);
-            NVN(CommandBufferClearBuffer, commands, args + 4, 4, draws[i].first);
+            const uint32_t first = task && draws[i].first != UINT32_MAX ? draws[i].first + 2 : draws[i].first;
+            NVN(CommandBufferClearBuffer, commands, args + 4, 4, first);
             NVN(CommandBufferDrawMeshTasksIndirect, commands, args);
         } else if (task) {
             NVN(CommandBufferDrawMeshTasks, commands, 8, 1);

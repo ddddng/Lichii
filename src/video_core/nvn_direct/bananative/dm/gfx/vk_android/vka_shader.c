@@ -316,7 +316,6 @@ const vka_mesh_pair *vka_prog_mesh(const prog_t *mesh, const prog_t *fragment, i
     else i = program_stage(mesh, 7, &key);
     if (i < 0) return NULL;
     const int task = program_stage(mesh, 6, &task_key);
-    if (task >= 0 && mode != NVN_DIRECT_MESH_DIRECT) return NULL;
     const vka_mesh_pair *pair = vka_rc_mesh(mesh, (unsigned)i, key, mode, task, task_key);
     if (!pair) return NULL;
     i = program_stage(fragment, 1, &key);

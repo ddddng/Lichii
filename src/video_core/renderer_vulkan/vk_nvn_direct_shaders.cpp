@@ -548,6 +548,9 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
             throw Shader::RuntimeError("Unsupported Direct mesh render area");
         }
         runtime_info.mesh_as_compute = true;
+        runtime_info.mesh_base_from_output =
+            source.mesh_emulation == NVN_DIRECT_MESH_INDIRECT && !source.task_payload_words;
+        runtime_info.mesh_output_binding = source.first_binding + NVN_DIRECT_MESH_OUTPUT_SLOT;
         shader.mesh_warp = info.uses_subgroup_invocation_id || info.uses_subgroup_shuffles ||
                            info.uses_subgroup_vote || info.uses_subgroup_mask || info.uses_quad_shuffles;
     }
@@ -570,8 +573,6 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
                 throw Shader::RuntimeError("Unsupported Direct mesh per-primitive built-in");
             }
         }
-        runtime_info.mesh_base_from_output = source.mesh_emulation == NVN_DIRECT_MESH_INDIRECT;
-        runtime_info.mesh_output_binding = source.first_binding + NVN_DIRECT_MESH_OUTPUT_SLOT;
     }
     if (stage == Shader::Stage::VertexB) {
         for (size_t index = 0; index < runtime_info.generic_input_types.size(); ++index) {
@@ -763,13 +764,19 @@ void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
         }
     }
     if (task_compute) {
+        if (runtime_info.mesh_base_from_output) {
+            binding = runtime_info.mesh_output_binding;
+            add({.kind = NVN_DIRECT_DESC_TASK_INPUT,
+                 .vk_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .count = 1}, 1);
+        }
         static_assert(Shader::Backend::SPIRV::MESH_EMULATION_ARGS_WORDS ==
                       NVN_DIRECT_TASK_ARGUMENT_WORDS);
         static_assert(Shader::Backend::SPIRV::MESH_EMULATION_DRAW_ARGS_OFFSET ==
                       NVN_DIRECT_TASK_DRAW_OFFSET);
         static_assert(sizeof(Shader::Backend::SPIRV::MeshEmulationDistributionConstants) ==
                       NVN_DIRECT_DISTRIBUTION_WORDS * sizeof(u32));
-        const auto distribution = Shader::Backend::SPIRV::EmitMeshEmulationDistribution(profile);
+        const auto distribution = Shader::Backend::SPIRV::EmitMeshEmulationDistribution(
+            profile, Shader::Backend::SPIRV::MeshDistribution::DedicatedOutputIndirect);
         const size_t bytes = distribution.size() * sizeof(u32);
         shader.task_distribution = static_cast<u32*>(std::malloc(bytes));
         if (!shader.task_distribution) {

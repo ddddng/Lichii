@@ -54,7 +54,7 @@ extern "C" void emit_primitive_pixel(nvn_direct_shader* shader,
     shader->output_mask = 1;
 }
 
-extern "C" void emit_task(nvn_direct_shader* shader, uint32_t first_binding) {
+extern "C" void emit_task(nvn_direct_shader* shader, uint32_t first_binding, int indirect) {
     using namespace Shader;
     ObjectPool<IR::Inst> pool;
     IR::Block block{pool};
@@ -80,21 +80,27 @@ extern "C" void emit_task(nvn_direct_shader* shader, uint32_t first_binding) {
     profile.supported_spirv = 0x00010500;
     RuntimeInfo runtime;
     runtime.mesh_as_compute = true;
+    runtime.mesh_base_from_output = indirect != 0;
+    runtime.mesh_output_binding = first_binding + NVN_DIRECT_MESH_OUTPUT_SLOT;
     runtime.mesh_task_payload_binding = first_binding + NVN_DIRECT_TASK_PAYLOAD_SLOT;
     runtime.mesh_task_payload_stride = program.mesh.payload_words;
     Backend::Bindings bindings;
-    static auto code = Backend::SPIRV::EmitSPIRV(profile, runtime, program, bindings);
-    static auto dist = Backend::SPIRV::EmitMeshEmulationDistribution(profile);
-    static nvn_direct_shader_desc payload{
-        .kind = NVN_DIRECT_DESC_TASK_PAYLOAD,
-        .vk_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-        .binding = static_cast<u16>(runtime.mesh_task_payload_binding),
-        .count = 1,
-        .is_written = 1};
+    static std::vector<u32> variants[2];
+    auto& code = variants[indirect];
+    if (code.empty()) {
+        code = Backend::SPIRV::EmitSPIRV(profile, runtime, program, bindings);
+    }
+    static auto dist = Backend::SPIRV::EmitMeshEmulationDistribution(
+        profile, Backend::SPIRV::MeshDistribution::DedicatedOutputIndirect);
+    static nvn_direct_shader_desc buffers[]{
+        {.kind = NVN_DIRECT_DESC_TASK_PAYLOAD, .vk_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+         .binding = static_cast<u16>(runtime.mesh_task_payload_binding), .count = 1, .is_written = 1},
+        {.kind = NVN_DIRECT_DESC_TASK_INPUT, .vk_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+         .binding = static_cast<u16>(runtime.mesh_output_binding), .count = 1}};
     shader->spirv = code.data();
     shader->spirv_words = code.size();
-    shader->descs = &payload;
-    shader->desc_count = 1;
+    shader->descs = buffers;
+    shader->desc_count = indirect ? 2 : 1;
     shader->local[0] = shader->local[1] = shader->local[2] = 1;
     shader->task_distribution = dist.data();
     shader->task_distribution_words = dist.size();
@@ -161,7 +167,7 @@ extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect, int primi
     profile.supported_spirv = 0x00010500;
     RuntimeInfo runtime;
     runtime.mesh_as_compute = true;
-    runtime.mesh_base_from_output = indirect != 0;
+    runtime.mesh_base_from_output = indirect && !task;
     runtime.mesh_output_binding = NVN_DIRECT_MESH_OUTPUT_SLOT;
     if (task) {
         runtime.mesh_task_payload_binding = NVN_DIRECT_TASK_PAYLOAD_SLOT;

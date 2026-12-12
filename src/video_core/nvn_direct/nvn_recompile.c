@@ -371,6 +371,7 @@ static int rc_bind(const nvn_direct_shader_desc* s, int st, const cs_layout* l, 
     case NVN_DIRECT_DESC_LOOP_GUARD: b->kind = VKA_KIND_LOOP_GUARD; b->flags |= DMSH_VK_BF_RW; return 1;
     case NVN_DIRECT_DESC_MESH_OUTPUT: b->kind = VKA_KIND_MESH_OUTPUT; return 1;
     case NVN_DIRECT_DESC_TASK_PAYLOAD: case NVN_DIRECT_DESC_TASK_OFFSETS: case NVN_DIRECT_DESC_TASK_ARGS:
+    case NVN_DIRECT_DESC_TASK_INPUT:
         b->kind = VKA_KIND_TASK_BUFFER;
         b->reg = (int16_t)(s->kind - NVN_DIRECT_DESC_TASK_PAYLOAD);
         return 1;

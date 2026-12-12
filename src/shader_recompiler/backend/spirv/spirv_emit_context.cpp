@@ -2661,6 +2661,9 @@ void EmitContext::DefineMeshEmulationOutput() {
             define(runtime_info.mesh_task_payload_binding, "mesh_emulation_task_payload");
     }
     if (stage == Stage::Task) {
+        if (runtime_info.mesh_base_from_output) {
+            mesh_output_buffer = define(runtime_info.mesh_output_binding, "task_arguments");
+        }
         return;
     }
     mesh_output_buffer = define(runtime_info.mesh_output_binding, "mesh_emulation_output");

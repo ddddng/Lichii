@@ -934,7 +934,7 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             case VKA_R_SHARED_SPILL: ok = st == 5 && g_spill_range && g_spill.buf; if (ok) *bi = (VkDescriptorBufferInfo){g_spill.buf, g_spill.off, g_spill_range}; break;
             case VKA_R_MESH_OUTPUT: *bi = g_mesh_output; ok = bi->buffer != VK_NULL_HANDLE; break;
             case VKA_R_TASK_BUFFER:
-                if ((unsigned)r[i].bank >= 3) return 0;
+                if ((unsigned)r[i].bank >= 4) return 0;
                 *bi = g_task_buffers[r[i].bank]; ok = bi->buffer != VK_NULL_HANDLE; break;
             case VKA_R_LOOP_GUARD: ok = sh->loop_guard.buf != VK_NULL_HANDLE; if (ok) *bi = (VkDescriptorBufferInfo){sh->loop_guard.buf, sh->loop_guard.off, 16}; break;   // (Lichii, nvn_recompile.c)
             default: ok = 0; break;
@@ -1335,7 +1335,8 @@ static int mesh_records(const p_draw *dw, vka_span *s) {
     return 1;
 }
 enum { MESH_ARGUMENT_BYTES = 32 };
-static int mesh_arguments(uint64_t address, VkDeviceSize offset, uint32_t vertices, uint32_t max_groups) {
+static int mesh_arguments(uint64_t address, const VkDescriptorBufferInfo *dest, VkDeviceSize offset,
+                          uint32_t vertices, uint32_t max_groups) {
     VkBuffer source;
     VkDeviceSize record;
     if (!vka_addr(address, 8, &source, &record, NULL) || (record & 3)) return 0;
@@ -1344,7 +1345,7 @@ static int mesh_arguments(uint64_t address, VkDeviceSize offset, uint32_t vertic
     if (!helper_pipeline(&g_mesh_args, &binding, 1, sizeof pc, VULKAN_NVN_DIRECT_MESH_ARGS_COMP_SPV,
                          sizeof VULKAN_NVN_DIRECT_MESH_ARGS_COMP_SPV, "mesh indirect arguments")) return 0;
     VkWriteDescriptorSet write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .descriptorCount = 1,
-                                  .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &g_mesh_output};
+                                  .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = dest};
     if (V.push_desc) {
         vk.vkCmdPushDescriptorSetKHR(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_mesh_args.layout, 0, 1, &write);
     } else {
@@ -1353,9 +1354,9 @@ static int mesh_arguments(uint64_t address, VkDeviceSize offset, uint32_t vertic
         vk.vkUpdateDescriptorSets(V.dev, 1, &write, 0, NULL);
         vk.vkCmdBindDescriptorSets(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_mesh_args.layout, 0, 1, &write.dstSet, 0, NULL);
     }
-    const VkBufferCopy copy = {record, g_mesh_output.offset + offset, 8};
+    const VkBufferCopy copy = {record, dest->offset + offset, 8};
     vka_barrier(g_cb);
-    vk.vkCmdCopyBuffer(g_cb, source, g_mesh_output.buffer, 1, &copy);
+    vk.vkCmdCopyBuffer(g_cb, source, dest->buffer, 1, &copy);
     vka_barrier(g_cb);
     vk.vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_mesh_args.pipe);
     vk.vkCmdPushConstants(g_cb, g_mesh_args.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, pc);
@@ -1382,12 +1383,20 @@ static int mesh_buffer(VkDescriptorBufferInfo *buf, VkDeviceSize bytes) {
     *buf = (VkDescriptorBufferInfo){out.buf, out.off, capacity};
     return 1;
 }
-static int mesh_tasks(const vka_dstate *d, const vka_mesh_pair *pair, uint32_t count, uint32_t first, uint32_t groups) {
+static int mesh_tasks(const vka_dstate *d, const vka_mesh_pair *pair, const p_draw *dw, uint32_t groups) {
+    uint32_t count = (uint32_t)dw->count;
+    uint32_t first = (uint32_t)dw->first;
+    if (dw->ind) {
+        const uint32_t budget = V.sb_range < (4u << 20) ? V.sb_range : (4u << 20);
+        count = budget / 4 / pair->payload_words;
+        if (count > V.props.limits.maxComputeWorkGroupCount[0]) count = V.props.limits.maxComputeWorkGroupCount[0];
+        first = 3;
+    }
     const VkDeviceSize task_bytes = (VkDeviceSize)count * 4;
     if (!mesh_buffer(&g_task_buffers[0], task_bytes * pair->payload_words) ||
         !mesh_buffer(&g_task_buffers[1], task_bytes) ||
         !mesh_buffer(&g_task_buffers[2], NVN_DIRECT_TASK_ARGUMENT_WORDS * 4) ||
-        !mesh_buffer(&g_task_buffers[3], 4)) return 0;
+        !mesh_buffer(&g_task_buffers[3], MESH_ARGUMENT_BYTES)) return 0;
     vka_shader *compute[VKA_NSTAGE] = {[5] = pair->task};
     vka_shader *guest[VKA_NSTAGE] = {[6] = pair->task};
     vka_layout layout;
@@ -1396,14 +1405,17 @@ static int mesh_tasks(const vka_dstate *d, const vka_mesh_pair *pair, uint32_t c
     const compute_helper *dist = &g_task_distribution;
     VkDescriptorSet set = V.push_desc ? VK_NULL_HANDLE : set_alloc(dist->dsl);
     if (!task || (!V.push_desc && !set)) return 0;
+    const VkDescriptorBufferInfo *input = &g_task_buffers[3];
+    if (dw->ind && !mesh_arguments(dw->ind, input, 0, 0, count)) return 0;
     walk_all(d, guest);
     make_images(d, guest, 0);
     if (!bind_sets(d, guest, &layout, VK_PIPELINE_BIND_POINT_COMPUTE, NULL)) return 0;
     vka_barrier(g_cb);
-    vk.vkCmdFillBuffer(g_cb, g_task_buffers[3].buffer, g_task_buffers[3].offset, 4, 0);
+    if (!dw->ind) vk.vkCmdFillBuffer(g_cb, input->buffer, input->offset, 4, count);
     vk.vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, task);
     vk.vkCmdPushConstants(g_cb, layout.layout, VK_SHADER_STAGE_ALL, NVN_DIRECT_MESH_BASE_OFFSET, 4, &first);
-    vk.vkCmdDispatch(g_cb, count, 1, 1);
+    if (dw->ind) vk.vkCmdDispatchIndirect(g_cb, input->buffer, input->offset);
+    else vk.vkCmdDispatch(g_cb, count, 1, 1);
     vka_barrier(g_cb);
     VkWriteDescriptorSet writes[4];
     for (uint32_t i = 0; i < 4; ++i)
@@ -1434,7 +1446,7 @@ static int mesh_dispatch(const vka_dstate *d, const vka_mesh_pair *pair, const p
     const VkDeviceSize budget = V.sb_range < (64u << 20) ? V.sb_range : (64u << 20);
     uint32_t groups = V.props.limits.maxComputeWorkGroupCount[0];
     if (groups > UINT32_MAX / pair->group_vertices) groups = UINT32_MAX / pair->group_vertices;
-    const VkDeviceSize reserved = dw->ind ? MESH_ARGUMENT_BYTES : 0;
+    const VkDeviceSize reserved = dw->ind && !pair->task ? MESH_ARGUMENT_BYTES : 0;
     if (budget <= reserved) return 0;
     if (groups > (budget - reserved) / block) groups = (uint32_t)((budget - reserved) / block);
     const uint32_t limit = pair->task ? V.props.limits.maxComputeWorkGroupCount[0] : groups;
@@ -1444,11 +1456,11 @@ static int mesh_dispatch(const vka_dstate *d, const vka_mesh_pair *pair, const p
     vka_rp_end();
     uint32_t base = (uint32_t)dw->first;
     if (pair->task) {
-        if (!mesh_tasks(d, pair, (uint32_t)dw->count, base, groups)) return 0;
+        if (!mesh_tasks(d, pair, dw, groups)) return 0;
         base = 0;
     } else if (dw->ind) {
         const VkDeviceSize offset = bytes - MESH_ARGUMENT_BYTES;
-        if (!mesh_arguments(dw->ind, offset, pair->group_vertices, groups)) return 0;
+        if (!mesh_arguments(dw->ind, &g_mesh_output, offset, pair->group_vertices, groups)) return 0;
         *args = g_mesh_output.offset + offset;
         base = (uint32_t)(offset / 4) + 3;
     }

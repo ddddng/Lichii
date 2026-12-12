@@ -39,8 +39,10 @@ reserved words. The [argument shader](../../host_shaders/vulkan_nvn_direct_mesh_
 converts them into dispatch arguments, the first group ID, and draw arguments. A group count
 that exceeds the device or buffer limit, or would wrap the group IDs, produces no work.
 Generic per-primitive outputs use flat fragment inputs, as in Lichii#1940 and Eglantine#944.
-Direct 1D draws with a task stage use Lichii#569's task, distribution and mesh compute passes.
+Direct and indirect 1D draws with a task stage use Lichii#569's task, distribution and mesh compute passes.
 The distribution pass reads the task payloads and writes the mesh offsets and indirect dispatch
 and draw arguments. Each draw reuses the submission's output from offset zero after a barrier.
 The device's workgroup limit and the 64 MiB output budget bound the generated mesh work.
-Indirect task draws, per-primitive built-ins, multi-draw and 3D launches are not handled by this path.
+For an indirect task launch, the converted count is bounded by the device and a 4 MiB payload
+budget. The task shader reads `first` from the converted record; distribution reads its count.
+Per-primitive built-ins, multi-draw and 3D launches are not handled by this path.
