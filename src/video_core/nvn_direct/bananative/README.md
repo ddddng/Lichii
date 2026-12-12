@@ -45,4 +45,6 @@ and draw arguments. Each draw reuses the submission's output from offset zero af
 The device's workgroup limit and the 64 MiB output budget bound the generated mesh work.
 For an indirect task launch, the converted count is bounded by the device and a 4 MiB payload
 budget. The task shader reads `first` from the converted record; distribution reads its count.
-Per-primitive built-ins, multi-draw and 3D launches are not handled by this path.
+For multi-draw the replay visits one record per stride, in order. A GPU count gates the
+converted workgroup count before either dispatch. Per-primitive built-ins and 3D launches
+are not handled by this path.

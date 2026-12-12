@@ -11,12 +11,14 @@ layout(push_constant) uniform PushConstants {
     uint offset;
     uint vertices;
     uint max_groups;
+    uint draw_number;
 };
 
 void main() {
     uint groups = words[offset];
     uint first = words[offset + 1];
-    if (groups > max_groups || (groups != 0 && first > 0xffffffffu - (groups - 1))) {
+    if ((draw_number != 0 && draw_number > words[offset + 2]) ||
+        groups > max_groups || (groups != 0 && first > 0xffffffffu - (groups - 1))) {
         groups = 0;
     }
     words[offset] = groups;

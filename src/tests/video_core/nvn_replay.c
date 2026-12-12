@@ -255,6 +255,38 @@ static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t q
             primitive && draws[i].pixel == 0xff00ff00 ? 0xffff0000 : draws[i].pixel;
         CHECK(((uint32_t*)(arena + Pixels))[8 * 16 + 8] == expected);
     }
+    if (!primitive) {
+        const uint64_t args = storage + 0x90004, count = args + 64;
+        const struct {
+            int counted;
+            uint32_t count, stride, pixel;
+        } cases[] = {
+            {1, 0, 16, 0xff0000ff}, {1, 1, 16, 0xff0000ff}, {1, 2, 16, 0xff00ff00},
+            {1, UINT32_MAX, 16, 0xff00ff00}, {0, 2, 16, 0xff00ff00}, {0, 2, 4, 0xff0000ff},
+        };
+        for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+            const uint64_t second = args + cases[i].stride;
+            NVN(CommandBufferAddCommandMemory, commands, pool, 0, 0x40000);
+            NVN(CommandBufferBeginRecording, commands);
+            NVN(CommandBufferClearBuffer, commands, args, 32, 0);
+            NVN(CommandBufferClearBuffer, commands, second, 4, 1);
+            NVN(CommandBufferClearBuffer, commands, second + 4, 4, task ? 9 : 7);
+            NVN(CommandBufferClearBuffer, commands, count, 4, cases[i].count);
+            NVN(CommandBufferClearColor, commands, 0, Color, 0xf);
+            if (cases[i].counted) {
+                NVN(CommandBufferMultiDrawMeshTasksIndirectCount, commands, args, count, 2,
+                    cases[i].stride);
+            } else {
+                NVN(CommandBufferMultiDrawMeshTasksIndirect, commands, args, 2, cases[i].stride);
+            }
+            const uint64_t handle = NVN(CommandBufferEndRecording, commands);
+            memcpy(arena + Handle, &handle, sizeof(handle));
+            NVN(QueueSubmitCommands, queue, 1, Handle);
+            NVN(QueueFinish, queue);
+            NVN(TextureReadTexels, Target, 0, Region, Pixels);
+            CHECK(((uint32_t*)(arena + Pixels))[8 * 16 + 8] == cases[i].pixel);
+        }
+    }
     NVN(ProgramFinalize, Program);
     NVN(TextureFinalize, Target);
 }
