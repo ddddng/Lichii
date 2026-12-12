@@ -76,6 +76,9 @@ static uint64_t call(const char* name, const uint64_t args[8]) {
 static int translate(void* context, const nvn_direct_shader_source* source,
                      nvn_direct_shader* shader) {
     *shader = (nvn_direct_shader){0};
+    if (source->nvn_stage == 0) {
+        return emit_reset(source, shader);
+    }
     shader->ssbo_align = 16;
     if (source->nvn_stage == 7) {
         CHECK(source->mesh_emulation && !source->first_binding);
@@ -92,7 +95,58 @@ static int translate(void* context, const nvn_direct_shader_source* source,
     return 0;
 }
 
-static void free_shader(void* context, nvn_direct_shader* shader) {}
+static void free_shader(void* context, nvn_direct_shader* shader) {
+    if (shader->desc_count == 2 && shader->descs[1].kind == NVN_DIRECT_DESC_RESET_MAP) {
+        free(shader->spirv);
+        free(shader->descs);
+    }
+}
+
+static void reset_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t queue,
+                       uint64_t commands, uint64_t storage) {
+    enum { Program = 0x9000, Data = 0xa000, Control = 0xb000, Handle = 0x8000 };
+    const uint64_t code = storage + 0x60000;
+    const uint64_t list = storage + 0x70000;
+    const uint64_t record = storage + 0x78004;
+    prepare_reset_program(arena + code);
+    nvn_direct_shader_source source = {.code = arena + code, .code_size = 512};
+    nvn_direct_shader shader = {0};
+    arena[code + 0x80] ^= 1;
+    CHECK(!emit_reset(&source, &shader));
+    arena[code + 0x80] ^= 1;
+    uint32_t* ctrl = (uint32_t*)(arena + Control);
+    memset(ctrl, 0, 256);
+    ctrl[0] = 0x98761234;
+    ctrl[1] = 0xc9;
+    ctrl[0x38 / 4] = 512;
+    ctrl[0x44 / 4] = 512;
+    memcpy(arena + Data, (uint64_t[]){code, Control}, 16);
+    CHECK(NVN(ProgramInitialize, Program, device));
+    CHECK(NVN(ProgramSetShaders, Program, 1, Data));
+    const uint64_t tail = storage + 0x100000 - 4;
+    memcpy(arena + list, (uint64_t[]){record + 32, 0, tail, record + 1, record}, 40);
+    NVN(CommandBufferAddCommandMemory, commands, pool, 0, 0x40000);
+    NVN(CommandBufferBeginRecording, commands);
+    NVN(CommandBufferClearBuffer, commands, record - 4, 64, 0xabababab);
+    NVN(CommandBufferClearBuffer, commands, tail, 4, 0xabababab);
+    NVN(CommandBufferClearBuffer, commands, list + 8, 4, record + 64);
+    NVN(CommandBufferSetRenderTargets, commands, 0, 0, 0, 0, 0);
+    NVN(CommandBufferSetViewport, commands, 0, 0, 16, 16);
+    NVN(CommandBufferSetScissor, commands, 0, 0, 16, 16);
+    NVN(CommandBufferBindProgram, commands, Program, 1);
+    NVN(CommandBufferBindStorageBuffer, commands, 0, 0, list, 40);
+    NVN(CommandBufferDrawArrays, commands, NVN_DRAW_PRIMITIVE_POINTS, 1, 5);
+    const uint64_t handle = NVN(CommandBufferEndRecording, commands);
+    memcpy(arena + Handle, &handle, sizeof(handle));
+    NVN(QueueSubmitCommands, queue, 1, Handle);
+    NVN(QueueFinish, queue);
+    const uint32_t expected[] = {0, 1, 0, 0, 0};
+    CHECK(memcmp(arena + record, expected, sizeof(expected)) == 0);
+    CHECK(memcmp(arena + record + 64, expected, sizeof(expected)) == 0);
+    CHECK(arena[record - 1] == 0xab && arena[record + 20] == 0xab);
+    CHECK(arena[record + 32] == 0xab && arena[tail] == 0xab);
+    NVN(ProgramFinalize, Program);
+}
 
 static void mesh_draw(uint8_t* arena, uint64_t device, uint64_t pool, uint64_t queue,
                       uint64_t commands, uint64_t storage) {
@@ -310,6 +364,7 @@ static void clear_buffer(uint8_t* arena, uint32_t value) {
     linear_write(arena, Device, Pool, Storage, NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET, 128);
     overflow_record(arena, Commands, Pool, Queue, Storage, Output);
     mesh_draw(arena, Device, Pool, Queue, Commands, Storage);
+    reset_draw(arena, Device, Pool, Queue, Commands, Storage);
     acquire_wait(arena, Queue);
     NVN(CommandBufferFinalize, Commands);
     NVN(QueueFinalize, Queue);

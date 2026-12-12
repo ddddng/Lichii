@@ -370,6 +370,7 @@ static int rc_bind(const nvn_direct_shader_desc* s, int st, const cs_layout* l, 
     }
     case NVN_DIRECT_DESC_LOOP_GUARD: b->kind = VKA_KIND_LOOP_GUARD; b->flags |= DMSH_VK_BF_RW; return 1;
     case NVN_DIRECT_DESC_MESH_OUTPUT: b->kind = VKA_KIND_MESH_OUTPUT; return 1;
+    case NVN_DIRECT_DESC_RESET_MAP: b->kind = DMSH_VK_KIND_GMEM_MAP; return 1;
     case NVN_DIRECT_DESC_IMAGE: case NVN_DIRECT_DESC_IMAGE_BUFFER: {
         b->dim = dim_of(s);
         if (s->pool) {   // the image pool by the handle the shader computes: set 1, which the dispatch binds for it (vka_draw.c any_pool)

@@ -32,6 +32,7 @@
 #include "shader_recompiler/program_header.h"
 #include "video_core/native_lowering.h"
 #include "video_core/renderer_vulkan/maxwell_to_vk.h"
+#include "video_core/renderer_vulkan/vk_nvn_direct_reset.h"
 #include "video_core/renderer_vulkan/vk_nvn_direct_shaders.h"
 #include "video_core/shader_stage_translation.h"
 #include "video_core/surface.h"
@@ -437,7 +438,8 @@ u32 BindingEnd(std::span<const u32> spirv) {
 
 NvnDirectShaders::NvnDirectShaders(const Device& device, const Shader::Profile& profile_,
                                    const Shader::HostTranslateInfo& host_info_)
-    : profile{profile_}, host_info{host_info_} {
+    : profile{profile_}, host_info{host_info_},
+      indirect_reset{device.IsBufferDeviceAddressSupported() && device.IsShaderInt64Supported()} {
     // The replay sets no VK_EXT_depth_clip_control: the GL depth mode is converted in the shader.
     profile.support_native_ndc = false;
     profile.separate_texture_arrays = false;
@@ -506,6 +508,9 @@ void NvnDirectShaders::Free(void*, nvn_direct_shader* shader) {
 
 void NvnDirectShaders::TranslateStage(const nvn_direct_shader_source& source,
                                       nvn_direct_shader& shader) const {
+    if (indirect_reset && IsNvn2Control(source.control) && TranslateIndirectReset(source, shader)) {
+        return;
+    }
     NvnDirectEnvironment env{source, *this};
     VideoCommon::ShaderPools pools;
     const Shader::Stage stage = env.ShaderStage();

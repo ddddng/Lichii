@@ -6,6 +6,16 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/frontend/ir/ir_emitter.h"
 #include "nvn_mesh.h"
+#include "video_core/renderer_vulkan/vk_nvn_direct_reset.h"
+
+extern "C" void prepare_reset_program(uint8_t* code) {
+    const auto& program = VideoCommon::NativeIndirectReset::Program;
+    std::memcpy(code + 0x80, program.data(), sizeof(program));
+}
+
+extern "C" int emit_reset(const nvn_direct_shader_source* source, nvn_direct_shader* shader) {
+    return Vulkan::TranslateIndirectReset(*source, *shader);
+}
 
 extern "C" void emit_triangle(nvn_direct_shader* shader, int indirect) {
     using namespace Shader;

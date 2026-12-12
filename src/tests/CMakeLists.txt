@@ -582,7 +582,9 @@ if (TARGET nvn_direct AND NOT WIN32)
             COMMAND "${GLSLANGVALIDATOR}" -V --vn mesh_frag -o nvn_mesh_frag.h "${mesh_fragment}"
             DEPENDS "${mesh_fragment}" VERBATIM)
         add_executable(nvn_replay_tests video_core/nvn_replay.c video_core/nvn_mesh.cpp nvn_mesh_frag.h)
-        target_include_directories(nvn_replay_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+        get_target_property(nvn_shader_dir host_shaders BINARY_DIR)
+        add_dependencies(nvn_replay_tests host_shaders)
+        target_include_directories(nvn_replay_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${nvn_shader_dir}/include)
         target_include_directories(nvn_replay_tests SYSTEM PRIVATE
             ${NVN_DIRECT_DIR}/bananative/gen
             ${NVN_DIRECT_DIR}/bananative/dm/gfx/nvn/include

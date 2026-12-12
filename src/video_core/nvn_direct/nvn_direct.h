@@ -84,6 +84,7 @@ enum {
     NVN_DIRECT_DESC_IMAGE,
     NVN_DIRECT_DESC_LOOP_GUARD,     ///< storage buffer whose first word a loop's safety check sets when it ends a loop (at first_binding + NVN_DIRECT_LOOP_GUARD_SLOT)
     NVN_DIRECT_DESC_MESH_OUTPUT,
+    NVN_DIRECT_DESC_RESET_MAP,
 };
 #define NVN_DIRECT_LOOP_GUARD_SLOT 62
 #define NVN_DIRECT_MESH_OUTPUT_SLOT 63

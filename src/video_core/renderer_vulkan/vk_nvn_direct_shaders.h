@@ -44,6 +44,7 @@ private:
 
     Shader::Profile profile;
     Shader::HostTranslateInfo host_info;
+    bool indirect_reset;
     std::unordered_map<VkFormat, Shader::TexturePixelFormat> pixel_formats;
 };
 
