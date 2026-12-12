@@ -669,6 +669,10 @@ target_link_libraries(shader_translation_tests PRIVATE common shader_recompiler
     Catch2::Catch2WithMain Threads::Threads)
 target_compile_definitions(shader_translation_tests PRIVATE
     SHADER_SWEEP_FIXTURES="${PROJECT_SOURCE_DIR}/tools/shader-sweep/fixtures")
+if (ENABLE_OPENGL)
+    # The shader recompiler has its GLASM backend
+    target_compile_definitions(shader_translation_tests PRIVATE LICHII_TEST_GLASM)
+endif()
 add_test(NAME shader_translation_tests COMMAND shader_translation_tests)
 
 if (NOT ANDROID)

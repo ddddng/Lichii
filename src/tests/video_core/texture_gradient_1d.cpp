@@ -19,6 +19,9 @@
 #include <spirv/unified1/spirv.hpp>
 
 #include "shader_recompiler/backend/bindings.h"
+#ifdef LICHII_TEST_GLASM
+#include "shader_recompiler/backend/glasm/emit_glasm.h"
+#endif
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/environment.h"
 #include "shader_recompiler/frontend/ir/modifiers.h"
@@ -36,6 +39,11 @@ constexpr u64 Exit = 0xE30000000007000FULL;
 
 constexpr u64 Mov32i(u32 reg, u32 value) {
     return (0x010ULL << 52) | (u64{value} << 20) | (0xFULL << 12) | (0x7ULL << 16) | reg;
+}
+
+// MOV Rd, c[0][offset]
+constexpr u64 MovCbuf(u32 reg, u32 offset) {
+    return 0x4C98000000000000ULL | (0xFULL << 39) | (u64{offset / 4} << 20) | reg;
 }
 
 // STS.B32 [RZ], R<data>
@@ -157,12 +165,13 @@ TEST_CASE("TXD on 1D textures emits scalar derivatives", "[shader][spirv][textur
         for (const bool aoffi : {false, true}) {
             const std::string name{std::string{test.name} + (aoffi ? "_aoffi" : "")};
             INFO(name);
-            // The offsets register (R1 for 1D, R2 for 2D) holds x = 1 and y = 2 in bits 16-23; a 1D
-            // array's layer, in the low bits of R1, is 0.
-            HandWrittenEnvironment env{{Mov32i(0, 0x3F000000), Mov32i(1, 0x00210000),
-                                        Mov32i(2, 0x00210000), Mov32i(8, 0x3C800000), Mov32i(9, 0),
-                                        Mov32i(10, 0), Mov32i(11, 0x3C800000),
-                                        Txd(test.type, aoffi), StsB32(4), Exit},
+            // The coordinates and derivatives come from a constant buffer. The offsets register (R1
+            // for 1D, R2 for 2D) holds x = 1 and y = 2 in bits 16-23; a 1D array's layer, in the
+            // low bits of R1, is 0.
+            HandWrittenEnvironment env{{MovCbuf(0, 0x10), Mov32i(1, 0x00210000),
+                                        Mov32i(2, 0x00210000), MovCbuf(8, 0x20), MovCbuf(9, 0x24),
+                                        MovCbuf(10, 0x28), MovCbuf(11, 0x2c), Txd(test.type, aoffi),
+                                        StsB32(4), Exit},
                                        test.texture_type};
             Shader::ObjectPool<Shader::IR::Inst> inst_pool{8192};
             Shader::ObjectPool<Shader::IR::Block> block_pool{32};
@@ -197,6 +206,8 @@ TEST_CASE("TXD on 1D textures emits scalar derivatives", "[shader][spirv][textur
 
             const std::map<u32, u32> components{Components(words)};
             std::map<u32, u32> value_types;
+            std::map<u32, u32> constants;
+            std::map<u32, std::vector<u32>> constant_composites;
             int samples = 0;
             for (std::size_t at = 5; at < words.size();) {
                 const u32 count = words[at] >> 16;
@@ -208,6 +219,13 @@ TEST_CASE("TXD on 1D textures emits scalar derivatives", "[shader][spirv][textur
                      opcode == spv::Op::OpCompositeConstruct || opcode == spv::Op::OpConstant ||
                      opcode == spv::Op::OpConstantComposite)) {
                     value_types[words[at + 2]] = words[at + 1];
+                }
+                if (opcode == spv::Op::OpConstant && count == 4) {
+                    constants[words[at + 2]] = words[at + 3];
+                }
+                if (opcode == spv::Op::OpConstantComposite) {
+                    constant_composites[words[at + 2]] = {words.begin() + at + 3,
+                                                          words.begin() + at + count};
                 }
                 if (opcode == spv::Op::OpCompositeConstruct) {
                     // A composite's result type is a vector, never a scalar
@@ -230,10 +248,42 @@ TEST_CASE("TXD on 1D textures emits scalar derivatives", "[shader][spirv][textur
                         REQUIRE(width != components.end());
                         CHECK(width->second == test.derivatives);
                     }
+                    if (aoffi) {
+                        // x = 1 and, for 2D, y = 2
+                        const u32 offset{words[at + 8]};
+                        if (test.derivatives == 1) {
+                            REQUIRE(constants.contains(offset));
+                            CHECK(constants.at(offset) == 1);
+                        } else {
+                            REQUIRE(constant_composites.contains(offset));
+                            const std::vector<u32>& parts{constant_composites.at(offset)};
+                            REQUIRE(parts.size() == 2);
+                            CHECK(constants.at(parts[0]) == 1);
+                            CHECK(constants.at(parts[1]) == 2);
+                        }
+                    }
                 }
                 at += count;
             }
             CHECK(samples == 1);
+
+#ifdef LICHII_TEST_GLASM
+            // GLASM, from a translation of its own: the TXD statement ends with the offsets
+            Shader::ObjectPool<Shader::IR::Inst> glasm_inst_pool{8192};
+            Shader::ObjectPool<Shader::IR::Block> glasm_block_pool{32};
+            Shader::ObjectPool<Shader::Maxwell::Flow::Block> glasm_flow_pool{32};
+            Shader::Maxwell::Flow::CFG glasm_cfg{env, glasm_flow_pool, 0};
+            Shader::IR::Program glasm_program = Shader::Maxwell::TranslateProgram(
+                glasm_inst_pool, glasm_block_pool, env, glasm_cfg, Shader::HostTranslateInfo{});
+            const std::string glasm{Shader::Backend::GLASM::EmitGLASM(profile, {}, glasm_program)};
+            const std::size_t txd{glasm.find("TXD")};
+            REQUIRE(txd != std::string::npos);
+            const std::string statement{glasm.substr(txd, glasm.find(';', txd) - txd + 1)};
+            INFO(statement);
+            const std::string offsets{test.derivatives == 1 ? ",(1);" : ",(1,2);"};
+            CHECK((statement.find(offsets) != std::string::npos) == aoffi);
+            CHECK((statement.find(",(") != std::string::npos) == aoffi);
+#endif
         }
     }
 }
