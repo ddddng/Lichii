@@ -61,6 +61,7 @@ typedef struct nvn_direct_shader_source {
     uint8_t vertex_input_types[32]; ///< vertex: generic input types, 0 float, 1 signed, 2 unsigned
     int convert_depth;         ///< pre-rasterization stages: z from -w..w to 0..w (the GL depth mode)
     int mesh_emulation;
+    uint32_t task_payload_words;
     uint32_t per_primitive_inputs; ///< fragment after a mesh program: the generic inputs it writes per primitive
     uint32_t input_topology;   ///< geometry: Shader::InputTopology of the draw's primitives
     void* context;
@@ -85,7 +86,16 @@ enum {
     NVN_DIRECT_DESC_LOOP_GUARD,     ///< storage buffer whose first word a loop's safety check sets when it ends a loop (at first_binding + NVN_DIRECT_LOOP_GUARD_SLOT)
     NVN_DIRECT_DESC_MESH_OUTPUT,
     NVN_DIRECT_DESC_RESET_MAP,
+    NVN_DIRECT_DESC_TASK_PAYLOAD,
+    NVN_DIRECT_DESC_TASK_OFFSETS,
+    NVN_DIRECT_DESC_TASK_ARGS,
 };
+#define NVN_DIRECT_TASK_PAYLOAD_SLOT 60
+#define NVN_DIRECT_TASK_OFFSETS_SLOT 61
+#define NVN_DIRECT_TASK_ARGS_SLOT 62
+#define NVN_DIRECT_TASK_ARGUMENT_WORDS 10
+#define NVN_DIRECT_DISTRIBUTION_WORDS 7
+#define NVN_DIRECT_TASK_DRAW_OFFSET 16
 #define NVN_DIRECT_LOOP_GUARD_SLOT 62
 #define NVN_DIRECT_MESH_OUTPUT_SLOT 63
 /// The texture and sampler pools a texture with the pool flag is read from, by the texture and sampler
@@ -140,6 +150,9 @@ typedef struct nvn_direct_shader {
     uint32_t* mesh_vertex;
     size_t mesh_vertex_words;
     uint32_t mesh_block_words, mesh_group_vertices, mesh_topology, mesh_warp, mesh_generics;
+    uint32_t task_payload_words;
+    uint32_t* task_distribution;
+    size_t task_distribution_words;
     char error[256];           ///< why it was not translated
 } nvn_direct_shader;
 

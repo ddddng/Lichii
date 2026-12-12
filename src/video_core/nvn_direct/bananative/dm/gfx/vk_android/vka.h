@@ -428,8 +428,11 @@ typedef struct {
     vka_shader *cs, *vs;
     uint32_t block_words, group_vertices, generics, primitive_generics;
     VkPrimitiveTopology topology;
+    vka_shader *task;
+    uint32_t payload_words;
 } vka_mesh_pair;
-const vka_mesh_pair *vka_rc_mesh(const prog_t *p, unsigned i, uint64_t key, int mode);
+int vka_mesh_distribution(const uint32_t *code, size_t words);
+const vka_mesh_pair *vka_rc_mesh(const prog_t *p, unsigned i, uint64_t key, int mode, int task_index, uint64_t task_key);
 const vka_mesh_pair *vka_prog_mesh(const prog_t *mesh, const prog_t *fragment, int mode, vka_shader **fs);
 void vka_prog_put(uint64_t serial, const vka_progsh *ps);   // a program made by the host itself (the selftest), by serial
 vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key);

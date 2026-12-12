@@ -43,6 +43,7 @@ enum {
     VKA_R_SHARED_SPILL,   // a compute program's shared memory past the device's limit (DMSH_VK_KIND_SHARED_SPILL): size = bytes of one workgroup's slice
     VKA_R_LOOP_GUARD,     // Lichii: the shader's loop guard word (VKA_KIND_LOOP_GUARD)
     VKA_R_MESH_OUTPUT,
+    VKA_R_TASK_BUFFER,
 };
 typedef struct {
     uint8_t what, desc, flags, dim;    // VKA_R_*, VkDescriptorType, DMSH_VK_BF_*, DMSH_VK_DIM_*
@@ -74,6 +75,7 @@ typedef int (*vka_read_fn)(void *ctx, uint64_t addr, void *out, size_t n);
 // Lichii: a texel buffer whose handle is in uniform slot reg at byte off (as TEX_UBO for textures)
 #define VKA_KIND_TBUF_UBO 72
 #define VKA_KIND_MESH_OUTPUT 73
+#define VKA_KIND_TASK_BUFFER 74
 
 #define VKA_WALK_REFUSE (-1)
 // Walks one stage's binding records (e->bind_count of them from b) for NVN stage nvn_stage. Writes at most max results to out and returns their count, or VKA_WALK_REFUSE with
