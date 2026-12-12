@@ -1053,18 +1053,26 @@ static int push_same(VkPipelineBindPoint bp, VkPipelineLayout layout) {
 // Lichii: the pixel shader's set (VKA_SET_FS) of a draw, allocated from the submission slot's pools and written, or the one an earlier draw of the slot
 // wrote with the same descriptors (draws repeat a material's textures and constants). Its own set lets the fragment shader library depend on that shader only (vka_pso.c)
 enum { FSC = 8192, FSC_PROBE = 16 };
-static struct { uint64_t h; VkDescriptorSetLayout l; uint64_t *w; uint32_t n; VkDescriptorSet set; } g_fsc[FSC];
+static struct { uint64_t h; VkDescriptorSetLayout l; uint32_t offset, n; VkDescriptorSet set; } g_fsc[FSC];
+static uint16_t g_fsc_slots[3 * FSC / 4];
+static uint64_t *g_fsc_words;
+static uint32_t g_fsc_used, g_fsc_cap;
 static unsigned g_fsc_n; static uint64_t g_fsc_hit, g_fsc_miss;
 static void fsc_reset(void) {
-    if (!g_fsc_n) return;
-    for (unsigned i = 0; i < FSC; i++) free(g_fsc[i].w);
-    memset(g_fsc, 0, sizeof g_fsc); g_fsc_n = 0;
+    while (g_fsc_n) g_fsc[g_fsc_slots[--g_fsc_n]].set = VK_NULL_HANDLE;
+    g_fsc_used = 0;
 }
 void vka_fsc_stats(uint64_t *hit, uint64_t *miss) { *hit = g_fsc_hit; *miss = g_fsc_miss; }
 static VkDescriptorSet fs_set_of(VkDescriptorSetLayout l, VkWriteDescriptorSet *w, uint32_t n) {
-    static uint64_t *buf; static size_t cap;
-    size_t need = 1 + 4 * (size_t)n, k = 0; int keyed = 1;
-    if (need > cap) { cap = need * 2; buf = realloc(buf, cap * sizeof *buf); if (!buf) { cap = 0; keyed = 0; } }
+    uint32_t need = g_fsc_used + 4 * n + 1, k = 0;
+    if (need > g_fsc_cap) {
+        uint32_t cap = 2 * g_fsc_cap;
+        if (cap < need) cap = need + 512;
+        uint64_t *words = realloc(g_fsc_words, cap * sizeof *words);
+        if (words) { g_fsc_words = words; g_fsc_cap = cap; }
+    }
+    int keyed = need <= g_fsc_cap;
+    uint64_t *buf = keyed ? g_fsc_words + g_fsc_used : NULL;
     uint64_t h = 1469598103934665603ull ^ (uint64_t)l;
     for (uint32_t i = 0; keyed && i < n; i++) {
         if (w[i].descriptorCount != 1) { keyed = 0; break; }
@@ -1079,16 +1087,17 @@ static VkDescriptorSet fs_set_of(VkDescriptorSetLayout l, VkWriteDescriptorSet *
     if (keyed) for (unsigned p = 0; p < FSC_PROBE; p++) {
         slot = (unsigned)(h + p) & (FSC - 1);
         if (!g_fsc[slot].set) break;
-        if (g_fsc[slot].h == h && g_fsc[slot].l == l && g_fsc[slot].n == n && !memcmp(g_fsc[slot].w, buf, k * sizeof *buf)) { g_fsc_hit++; return g_fsc[slot].set; }
+        if (g_fsc[slot].h == h && g_fsc[slot].l == l && g_fsc[slot].n == n && !memcmp(g_fsc_words + g_fsc[slot].offset, buf, k * sizeof *buf)) { g_fsc_hit++; return g_fsc[slot].set; }
         slot = FSC;   // (full probe: not kept)
     }
     g_fsc_miss++;
     VkDescriptorSet set = set_alloc(l); if (!set) return VK_NULL_HANDLE;
     for (uint32_t i = 0; i < n; i++) w[i].dstSet = set;
     if (n) vk.vkUpdateDescriptorSets(V.dev, n, w, 0, NULL);
-    if (keyed && slot < FSC && !g_fsc[slot].set && 4 * (g_fsc_n + 1) <= 3 * FSC) {
-        uint64_t *c = malloc((k ? k : 1) * sizeof *c);
-        if (c) { memcpy(c, buf, k * sizeof *c); g_fsc[slot] = (typeof(g_fsc[0])){h, l, c, n, set}; g_fsc_n++; }
+    if (keyed && slot < FSC && !g_fsc[slot].set && g_fsc_n < 3 * FSC / 4) {
+        g_fsc[slot] = (typeof(g_fsc[0])){h, l, g_fsc_used, n, set};
+        g_fsc_slots[g_fsc_n++] = (uint16_t)slot;
+        g_fsc_used += k;
     }
     return set;
 }
@@ -1941,6 +1950,7 @@ void vka_draw_stats(uint64_t *draws, uint64_t *skipped, uint64_t *dispatches, ui
 // vka_shader.c's blocks, the placeholders with the images)
 void vka_draw_destroy(void) {
     fsc_reset();
+    free(g_fsc_words); g_fsc_words = NULL; g_fsc_cap = 0;
     for (size_t i = 0; i < g_ntbv; i++) vk.vkDestroyBufferView(V.dev, g_tbv[i].v, NULL);
     free(g_tbv); g_tbv = NULL; g_ntbv = g_ctbv = g_tbv_open = 0;
     for (int s = 0; s < NSLOT; s++) for (int i = 0; i < g_ndp[s]; i++) vk.vkDestroyDescriptorPool(V.dev, g_dp[s][i], NULL);
