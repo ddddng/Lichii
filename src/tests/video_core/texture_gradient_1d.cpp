@@ -43,12 +43,13 @@ constexpr u64 StsB32(u32 data) {
     return 0xEF58000000000000ULL | (u64{4} << 48) | (u64{255} << 8) | data;
 }
 
-// TXD R4, R0, R2, <type>, all components, from the texture at constant buffer offset 8, no
+// TXD R4, R0, R8, <type>, all components, from the texture at constant buffer offset 8, no
 // sparse predicate. Coordinates start at R0 (a 1D array also reads its layer from R1), and the
-// derivatives at R2: x then y for each coordinate.
-constexpr u64 Txd(u64 type) {
-    return 0xDE00000000000000ULL | (u64{7} << 51) | (u64{2} << 36) | (0xFULL << 31) | (type << 28) |
-           (u64{2} << 20) | (u64{0} << 8) | 4;
+// derivatives at R8: x then y for each coordinate. With AOFFI the offsets are in the register
+// after the coordinates.
+constexpr u64 Txd(u64 type, bool aoffi) {
+    return 0xDE00000000000000ULL | (u64{7} << 51) | (u64{2} << 36) | (u64{aoffi} << 35) |
+           (0xFULL << 31) | (type << 28) | (u64{8} << 20) | (u64{0} << 8) | 4;
 }
 
 class HandWrittenEnvironment final : public Shader::Environment {
@@ -153,76 +154,86 @@ TEST_CASE("TXD on 1D textures emits scalar derivatives", "[shader][spirv][textur
         {"txd_2d", 2, Shader::TextureType::Color2D, 2},
     };
     for (const Case& test : cases) {
-        INFO(test.name);
-        HandWrittenEnvironment env{{Mov32i(0, 0x3F000000), Mov32i(1, 0), Mov32i(2, 0x3C800000),
-                                    Mov32i(3, 0), Mov32i(4, 0), Mov32i(5, 0x3C800000),
-                                    Txd(test.type), StsB32(4), Exit},
-                                   test.texture_type};
-        Shader::ObjectPool<Shader::IR::Inst> inst_pool{8192};
-        Shader::ObjectPool<Shader::IR::Block> block_pool{32};
-        Shader::ObjectPool<Shader::Maxwell::Flow::Block> flow_pool{32};
-        Shader::Maxwell::Flow::CFG cfg{env, flow_pool, 0};
-        Shader::IR::Program program = Shader::Maxwell::TranslateProgram(
-            inst_pool, block_pool, env, cfg, Shader::HostTranslateInfo{});
+        for (const bool aoffi : {false, true}) {
+            const std::string name{std::string{test.name} + (aoffi ? "_aoffi" : "")};
+            INFO(name);
+            // The offsets register (R1 for 1D, R2 for 2D) holds x = 1 and y = 2 in bits 16-23; a 1D
+            // array's layer, in the low bits of R1, is 0.
+            HandWrittenEnvironment env{{Mov32i(0, 0x3F000000), Mov32i(1, 0x00210000),
+                                        Mov32i(2, 0x00210000), Mov32i(8, 0x3C800000), Mov32i(9, 0),
+                                        Mov32i(10, 0), Mov32i(11, 0x3C800000),
+                                        Txd(test.type, aoffi), StsB32(4), Exit},
+                                       test.texture_type};
+            Shader::ObjectPool<Shader::IR::Inst> inst_pool{8192};
+            Shader::ObjectPool<Shader::IR::Block> block_pool{32};
+            Shader::ObjectPool<Shader::Maxwell::Flow::Block> flow_pool{32};
+            Shader::Maxwell::Flow::CFG cfg{env, flow_pool, 0};
+            Shader::IR::Program program = Shader::Maxwell::TranslateProgram(
+                inst_pool, block_pool, env, cfg, Shader::HostTranslateInfo{});
 
-        // The translator's gradient: one per program, for the texture's type and its number of
-        // derivative pairs
-        int gradients = 0;
-        for (const Shader::IR::Block* block : program.blocks) {
-            for (const Shader::IR::Inst& inst : block->Instructions()) {
-                if (inst.GetOpcode() != Shader::IR::Opcode::ImageGradient) {
-                    continue;
-                }
-                ++gradients;
-                const auto info{inst.Flags<Shader::IR::TextureInstInfo>()};
-                CHECK(info.type == test.texture_type);
-                CHECK(info.num_derivatives == test.derivatives);
-            }
-        }
-        REQUIRE(gradients == 1);
-
-        Shader::Profile profile{};
-        profile.supported_spirv = 0x00010300;
-        Shader::Backend::Bindings bindings;
-        const std::vector<u32> words =
-            Shader::Backend::SPIRV::EmitSPIRV(profile, {}, program, bindings);
-        Dump(words, test.name);
-        REQUIRE(words.size() > 5);
-
-        const std::map<u32, u32> components{Components(words)};
-        std::map<u32, u32> value_types;
-        int samples = 0;
-        for (std::size_t at = 5; at < words.size();) {
-            const u32 count = words[at] >> 16;
-            REQUIRE(count != 0);
-            REQUIRE(at + count <= words.size());
-            const auto opcode = static_cast<spv::Op>(words[at] & 0xFFFF);
-            if (count >= 3 && (opcode == spv::Op::OpCompositeExtract ||
-                               opcode == spv::Op::OpCompositeConstruct)) {
-                value_types[words[at + 2]] = words[at + 1];
-            }
-            if (opcode == spv::Op::OpCompositeConstruct) {
-                // A composite's result type is a vector, never a scalar
-                const auto found{components.find(words[at + 1])};
-                CHECK((found == components.end() || found->second != 1));
-            }
-            if (opcode == spv::Op::OpImageSampleExplicitLod) {
-                // result type, result, sampled image, coordinates, mask, then the operands;
-                // Grad comes first among the operands this program has
-                REQUIRE(count >= 8);
-                const u32 mask = words[at + 5];
-                REQUIRE((mask & static_cast<u32>(spv::ImageOperandsGradMask)) != 0);
-                ++samples;
-                for (u32 operand = 6; operand < 8; ++operand) {
-                    const auto type{value_types.find(words[at + operand])};
-                    REQUIRE(type != value_types.end());
-                    const auto width{components.find(type->second)};
-                    REQUIRE(width != components.end());
-                    CHECK(width->second == test.derivatives);
+            // The translator's gradient: one per program, for the texture's type and its number of
+            // derivative pairs
+            int gradients = 0;
+            for (const Shader::IR::Block* block : program.blocks) {
+                for (const Shader::IR::Inst& inst : block->Instructions()) {
+                    if (inst.GetOpcode() != Shader::IR::Opcode::ImageGradient) {
+                        continue;
+                    }
+                    ++gradients;
+                    const auto info{inst.Flags<Shader::IR::TextureInstInfo>()};
+                    CHECK(info.type == test.texture_type);
+                    CHECK(info.num_derivatives == test.derivatives);
                 }
             }
-            at += count;
+            REQUIRE(gradients == 1);
+
+            Shader::Profile profile{};
+            profile.supported_spirv = 0x00010300;
+            Shader::Backend::Bindings bindings;
+            const std::vector<u32> words =
+                Shader::Backend::SPIRV::EmitSPIRV(profile, {}, program, bindings);
+            Dump(words, name);
+            REQUIRE(words.size() > 5);
+
+            const std::map<u32, u32> components{Components(words)};
+            std::map<u32, u32> value_types;
+            int samples = 0;
+            for (std::size_t at = 5; at < words.size();) {
+                const u32 count = words[at] >> 16;
+                REQUIRE(count != 0);
+                REQUIRE(at + count <= words.size());
+                const auto opcode = static_cast<spv::Op>(words[at] & 0xFFFF);
+                if (count >= 3 &&
+                    (opcode == spv::Op::OpCompositeExtract ||
+                     opcode == spv::Op::OpCompositeConstruct || opcode == spv::Op::OpConstant ||
+                     opcode == spv::Op::OpConstantComposite)) {
+                    value_types[words[at + 2]] = words[at + 1];
+                }
+                if (opcode == spv::Op::OpCompositeConstruct) {
+                    // A composite's result type is a vector, never a scalar
+                    const auto found{components.find(words[at + 1])};
+                    CHECK((found == components.end() || found->second != 1));
+                }
+                if (opcode == spv::Op::OpImageSampleExplicitLod) {
+                    // result type, result, sampled image, coordinates, mask, then the operands:
+                    // Grad's two, then ConstOffset's one, each as wide as the coordinates
+                    REQUIRE(count >= (aoffi ? 9U : 8U));
+                    const u32 mask = words[at + 5];
+                    REQUIRE((mask & static_cast<u32>(spv::ImageOperandsGradMask)) != 0);
+                    CHECK(((mask & static_cast<u32>(spv::ImageOperandsConstOffsetMask)) != 0) ==
+                          aoffi);
+                    ++samples;
+                    for (u32 operand = 6; operand < (aoffi ? 9U : 8U); ++operand) {
+                        const auto type{value_types.find(words[at + operand])};
+                        REQUIRE(type != value_types.end());
+                        const auto width{components.find(type->second)};
+                        REQUIRE(width != components.end());
+                        CHECK(width->second == test.derivatives);
+                    }
+                }
+                at += count;
+            }
+            CHECK(samples == 1);
         }
-        CHECK(samples == 1);
     }
 }
