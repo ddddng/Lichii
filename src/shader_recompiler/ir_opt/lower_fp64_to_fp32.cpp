@@ -174,9 +174,23 @@ void Lower(IR::Block& block, IR::Inst& inst) {
         inst.ReplaceUsesWith(F32ToPackedF64(ir, inst.Arg(0)));
         break;
     }
-    default:
-        inst.ReplaceOpcode(Replace(inst.GetOpcode()));
+    default: {
+        const IR::Opcode lowered{Replace(inst.GetOpcode())};
+        if (lowered == inst.GetOpcode()) {
+            break;
+        }
+        inst.ReplaceOpcode(lowered);
+        // The 32-bit instruction takes 32-bit immediates. A 64-bit one left in place (the double
+        // instructions' 20-bit immediates, F2F's added zero) reaches the backend as a constant of a
+        // type the module never declares.
+        for (size_t arg = 0; arg < inst.NumArgs(); ++arg) {
+            const IR::Value value{inst.Arg(arg)};
+            if (value.IsImmediate() && value.Type() == IR::Type::F64) {
+                inst.SetArg(arg, IR::Value{static_cast<f32>(value.F64())});
+            }
+        }
         break;
+    }
     }
 }
 
