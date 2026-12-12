@@ -380,18 +380,20 @@ void CheckStopScanThenCallbacks(const QString& games) {
         // A launch cannot start another scan beside the stopped one.
         model.PopulateAsync(dirs);
     });
+    int completions = 0;
+    QObject::connect(&model, &GameListModel::PopulatingCompleted, [&] { ++completions; });
     model.PopulateAsync(dirs);
     Check(starts == 1);
     Check(SpinUntil([&] { return ran.size() >= 2; }, 60000));
     Check(ran == QList<QString>{QStringLiteral("first"), QStringLiteral("second")});
     Check(starts == 1);
-    Check(!model.IsVerifying());
-
-    int completions = 0;
-    QObject::connect(&model, &GameListModel::PopulatingCompleted, [&] { ++completions; });
-    model.SetScanEnabled(true);
+    // The stopped worker does not leave scanning off: the populate it deferred runs, and a later
+    // populate runs without anyone re-enabling scanning first. The stopped scan never completed,
+    // so both completions are scans started after it.
+    Check(model.IsScanEnabled());
+    Check(SpinUntil([&] { return completions == 1; }, 60000));
     model.PopulateAsync(dirs);
-    Check(SpinUntil([&] { return completions != 0; }, 60000));
+    Check(SpinUntil([&] { return completions == 2; }, 60000));
     Check(QThreadPool::globalInstance()->waitForDone(60000));
 }
 

@@ -399,7 +399,8 @@ void GameListModel::StopWorker() {
 }
 
 void GameListModel::StopWorkerThen(QObject* context, std::function<void()> stopped) {
-    scan_enabled = false;
+    // Scanning stays as the caller set it: a stop in progress already keeps new scans out through
+    // worker_stopping and scan_in_progress, and turning it off here would outlast the stop.
     stop_waiters.emplace_back(context, std::move(stopped));
     if (worker_stopping) {
         return;
@@ -431,7 +432,7 @@ void GameListModel::StopWorkerThen(QObject* context, std::function<void()> stopp
 void GameListModel::FinishStoppingWorker() {
     worker_stopping = false;
     scan_in_progress = false;
-    if (std::exchange(scan_pending_after_stop, false) && scan_enabled) {
+    if (std::exchange(scan_pending_after_stop, false)) {
         PopulateAsync(UISettings::values.game_dirs);
     }
     auto waiters = std::exchange(stop_waiters, {});
