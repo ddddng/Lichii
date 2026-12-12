@@ -1020,15 +1020,23 @@ u32 GraphicsEnvironment::ReadCbufValue(u32 cbuf_index, u32 cbuf_offset) {
     // methods 0x504/0x508, and the buffer cache streams Maxwell3D::RootTables in its place. Read
     // the same words here so a pointer or handle kept in a table resolves to what the shader reads
     // at draw time instead of rejecting the program.
-    if (cbuf_index == 17 && !cbuf.enabled && maxwell3d->root_tables.loaded) {
-        const auto& words{maxwell3d->root_tables.tables};
-        if (cbuf_offset % 4 == 0 && cbuf_offset < sizeof(words)) {
-            const u32 value{words[cbuf_offset / 256][(cbuf_offset % 256) / 4]};
-            cbuf_values.emplace(MakeCbufKey(cbuf_index, cbuf_offset), value);
-            return value;
+    if (cbuf_index == 17 && !cbuf.enabled) {
+        if (maxwell3d->root_tables.loaded) {
+            const auto& words{maxwell3d->root_tables.tables};
+            if (cbuf_offset % 4 == 0 && cbuf_offset < sizeof(words)) {
+                const u32 value{words[cbuf_offset / 256][(cbuf_offset % 256) / 4]};
+                cbuf_values.emplace(MakeCbufKey(cbuf_index, cbuf_offset), value);
+                return value;
+            }
+            throw Shader::RuntimeError("Root table {} offset {:#x} is outside the root tables",
+                                       cbuf_offset / 256, cbuf_offset % 256);
         }
-        throw Shader::RuntimeError("Root table {} offset {:#x} is outside the root tables",
-                                   cbuf_offset / 256, cbuf_offset % 256);
+        // Nothing streams bank 17 before the first table load, so a table read cannot resolve.
+        if (cbuf_offset >= 256) {
+            throw Shader::RuntimeError(
+                "Root table {} offset {:#x} is read before any root table was loaded",
+                cbuf_offset / 256, cbuf_offset % 256);
+        }
     }
     ASSERT(cbuf.enabled);
     u32 value{};
