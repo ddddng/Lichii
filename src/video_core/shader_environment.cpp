@@ -1015,10 +1015,19 @@ GraphicsEnvironment::GraphicsEnvironment(Tegra::Engines::Maxwell3D& maxwell3d_,
 
 u32 GraphicsEnvironment::ReadCbufValue(u32 cbuf_index, u32 cbuf_offset) {
     const auto& cbuf{maxwell3d->state.shader_stages[stage_index].const_buffers[cbuf_index]};
-    // Root tables 1-7 (banks 25-31) are read from an unbound bank 17 at byte 256 and up, which only
-    // the buffer cache streams: a pointer or handle there can't be resolved, so reject the program.
-    if (cbuf_index == 17 && !cbuf.enabled && cbuf_offset >= 256) {
-        throw Shader::RuntimeError("Root table {} offset {:#x} resolves a resource (unsupported)",
+    // Banks 24-31 are lowered to bank 17, table n at byte n * 256 (table 0 holds NVN2's push
+    // constants). Games that use them do not bind bank 17: the guest writes the tables through
+    // methods 0x504/0x508, and the buffer cache streams Maxwell3D::RootTables in its place. Read
+    // the same words here so a pointer or handle kept in a table resolves to what the shader reads
+    // at draw time instead of rejecting the program.
+    if (cbuf_index == 17 && !cbuf.enabled && maxwell3d->root_tables.loaded) {
+        const auto& words{maxwell3d->root_tables.tables};
+        if (cbuf_offset % 4 == 0 && cbuf_offset < sizeof(words)) {
+            const u32 value{words[cbuf_offset / 256][(cbuf_offset % 256) / 4]};
+            cbuf_values.emplace(MakeCbufKey(cbuf_index, cbuf_offset), value);
+            return value;
+        }
+        throw Shader::RuntimeError("Root table {} offset {:#x} is outside the root tables",
                                    cbuf_offset / 256, cbuf_offset % 256);
     }
     ASSERT(cbuf.enabled);
