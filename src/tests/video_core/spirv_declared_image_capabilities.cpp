@@ -7,7 +7,6 @@
 // or texel buffer whose format the Shader capability doesn't cover StorageImageExtendedFormats.
 // The programs are written by hand: one block, the descriptors, and at most one image read.
 
-#include <optional>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>

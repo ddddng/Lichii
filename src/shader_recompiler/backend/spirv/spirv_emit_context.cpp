@@ -170,27 +170,43 @@ spv::ImageFormat StorageFormat(const ImageDescriptor& desc) {
     return desc.read_format ? GetReadFormat(*desc.read_format) : GetImageFormat(desc.format);
 }
 
-/// Whether declaring a storage image of this format needs StorageImageExtendedFormats: every
-/// format but Unknown and the ones the Shader capability covers.
+/// Whether declaring a storage image of this format needs StorageImageExtendedFormats: the
+/// formats the SPIR-V grammar lists under that capability. Unknown and the 13 formats the Shader
+/// capability covers need nothing more, and R64ui/R64i need Int64ImageEXT instead.
+/// For read formats this must agree with IsExtendedStorageFormat (typeless_read_format.h), which
+/// decides on TexturePixelFormat: the [typeless_read_format] test checks both on the formats it
+/// lists.
 bool NeedsExtendedFormats(spv::ImageFormat format) {
     switch (format) {
-    case spv::ImageFormat::Unknown:
-    case spv::ImageFormat::Rgba32f:
-    case spv::ImageFormat::Rgba16f:
-    case spv::ImageFormat::R32f:
-    case spv::ImageFormat::Rgba8:
-    case spv::ImageFormat::Rgba8Snorm:
-    case spv::ImageFormat::Rgba32i:
-    case spv::ImageFormat::Rgba16i:
-    case spv::ImageFormat::Rgba8i:
-    case spv::ImageFormat::R32i:
-    case spv::ImageFormat::Rgba32ui:
-    case spv::ImageFormat::Rgba16ui:
-    case spv::ImageFormat::Rgba8ui:
-    case spv::ImageFormat::R32ui:
-        return false;
-    default:
+    case spv::ImageFormat::Rg32f:
+    case spv::ImageFormat::Rg16f:
+    case spv::ImageFormat::R11fG11fB10f:
+    case spv::ImageFormat::R16f:
+    case spv::ImageFormat::Rgba16:
+    case spv::ImageFormat::Rgb10A2:
+    case spv::ImageFormat::Rg16:
+    case spv::ImageFormat::Rg8:
+    case spv::ImageFormat::R16:
+    case spv::ImageFormat::R8:
+    case spv::ImageFormat::Rgba16Snorm:
+    case spv::ImageFormat::Rg16Snorm:
+    case spv::ImageFormat::Rg8Snorm:
+    case spv::ImageFormat::R16Snorm:
+    case spv::ImageFormat::R8Snorm:
+    case spv::ImageFormat::Rg32i:
+    case spv::ImageFormat::Rg16i:
+    case spv::ImageFormat::Rg8i:
+    case spv::ImageFormat::R16i:
+    case spv::ImageFormat::R8i:
+    case spv::ImageFormat::Rgb10a2ui:
+    case spv::ImageFormat::Rg32ui:
+    case spv::ImageFormat::Rg16ui:
+    case spv::ImageFormat::Rg8ui:
+    case spv::ImageFormat::R16ui:
+    case spv::ImageFormat::R8ui:
         return true;
+    default:
+        return false;
     }
 }
 
