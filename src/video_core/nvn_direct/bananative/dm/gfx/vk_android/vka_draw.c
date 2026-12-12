@@ -1004,6 +1004,7 @@ static void walk_all(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE]) {
 // are the same word for word skips its push (DM_VK_PUSH_DEDUP=0: every draw pushes). Pushed descriptors stay bound across draws and pipeline binds while the layout stays
 // the same (Vulkan's pipeline layout compatibility); a new command buffer or a set bound in their place forgets them (vka_dyn_invalidate, bind_sets)
 static struct { uint64_t *w; size_t n, cap; } g_pd[2];
+static struct { VkPipelineLayout layout; VkDescriptorSet fs, pools; } g_graphics_sets;
 static uint64_t g_pd_skip, g_pd_push, g_pd_skip_all, g_pd_push_all, g_pd_delta_w, g_pd_delta_all;
 // The replay statistics' line: driver segments bound again (DM_VK_DRV_MEMO) and pushes skipped (DM_VK_PUSH_DEDUP) since the last line
 void vka_drv_memo_stats(char *b, size_t n) {
@@ -1132,6 +1133,10 @@ static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], cons
     const uint32_t nall = g_w.n;
     g_w.n = npre;   // set 0: the writes before the pixel shader's
     uint64_t t2_ = g_prof ? cntvct() : 0;
+    if (bp == VK_PIPELINE_BIND_POINT_GRAPHICS && g_graphics_sets.layout != lay->layout) {
+        g_graphics_sets = (typeof(g_graphics_sets)){.layout = lay->layout};
+        g_pd[0].n = 0;
+    }
     if (lay->push) { int ps = g_w.n ? push_same(bp, lay->layout) : 1;
                      if (ps == 0) vk.vkCmdPushDescriptorSetKHR(g_cb, bp, lay->layout, 0, g_w.n, g_w.w);
                      else if (ps == 2) vk.vkCmdPushDescriptorSetKHR(g_cb, bp, lay->layout, 0, g_dwn, g_dw); }
@@ -1145,11 +1150,21 @@ static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], cons
     g_w.n = nall;
     if (fs_own) {
         VkDescriptorSet fs = fs_set_of(lay->set_fs, g_w.w + npre, nall - npre); if (!fs) return 0;
-        vk.vkCmdBindDescriptorSets(g_cb, bp, lay->layout, VKA_SET_FS, 1, &fs, 0, NULL);
+        if (g_graphics_sets.fs != fs) {
+            vk.vkCmdBindDescriptorSets(g_cb, bp, lay->layout, VKA_SET_FS, 1, &fs, 0, NULL);
+            g_graphics_sets.fs = fs;
+        }
     }
     if (g_prof) g_ps[2] += cntvct() - t2_;
     if (any_pool && bp == VK_PIPELINE_BIND_POINT_COMPUTE && vka_tex_lazy_pending()) vka_tex_lazy_make(g_cb);   // (Lichii: as make_images does for draws; no pass is open)
-    if (any_pool) { VkDescriptorSet ps = vka_bindless_set(); if (ps) vk.vkCmdBindDescriptorSets(g_cb, bp, lay->layout, 1, 1, &ps, 0, NULL); else VRED_ONCE("a shader reads the texture pool and there is no pool set"); }
+    if (any_pool) {
+        VkDescriptorSet ps = vka_bindless_set();
+        if (!ps) VRED_ONCE("a shader reads the texture pool and there is no pool set");
+        else if (bp != VK_PIPELINE_BIND_POINT_GRAPHICS || ps != g_graphics_sets.pools) {
+            vk.vkCmdBindDescriptorSets(g_cb, bp, lay->layout, 1, 1, &ps, 0, NULL);
+            if (bp == VK_PIPELINE_BIND_POINT_GRAPHICS) g_graphics_sets.pools = ps;
+        }
+    }
     if (vka_scale_on()) {   // the render scale's push constants (Lichii's RescalingLayout): every layout has them while it scales (vka_pso.c pipe_layout)
         g_scale_push.down = bp == VK_PIPELINE_BIND_POINT_GRAPHICS && R.scaled ? (float)(1u << vka_scale_shift) / (float)vka_scale_up : 1.0f;
         if (!g_scale_pushed.valid || memcmp(&g_scale_pushed.p, &g_scale_push, sizeof g_scale_push)) {
@@ -1312,7 +1327,7 @@ static void ib_bind(VkBuffer b, VkDeviceSize o, VkIndexType t) {
     if (IB.valid && g_vb_filter && IB.b == b && IB.o == o && IB.t == t) return;
     vk.vkCmdBindIndexBuffer(g_cb, b, o, t); IB.valid = 1; IB.b = b; IB.o = o; IB.t = t;
 }
-void vka_dyn_invalidate(void) { DY.valid = 0; VB.valid = 0; IB.valid = 0; g_pd[0].n = g_pd[1].n = 0; g_scale_pushed.valid = 0; g_area_pushed.valid = 0; }
+void vka_dyn_invalidate(void) { DY.valid = 0; VB.valid = 0; IB.valid = 0; g_pd[0].n = g_pd[1].n = 0; g_graphics_sets.layout = VK_NULL_HANDLE; g_scale_pushed.valid = 0; g_area_pushed.valid = 0; }
 #define PT(i) do { if (g_prof) { uint64_t t_ = cntvct(); if ((i) > 0 && g_pt_ph == (i) - 1) g_pt[(i) > 0 ? (i) - 1 : 0] += t_ - g_pt_last; g_pt_last = t_; g_pt_ph = (i); } } while (0)
 void vka_draw_prof(char *b, size_t n, double draws) {
     if (!g_prof || draws <= 0) { if (n) b[0] = 0; return; }
@@ -1506,6 +1521,20 @@ static int mesh_dispatch(const vka_dstate *d, const vka_mesh_pair *pair, const p
     return 1;
 }
 
+static int draw_layout(vka_shader *const sh[VKA_NSTAGE], vka_layout *out) {
+    static struct { vka_shader *sh[VKA_NSTAGE]; vka_layout lay; } cache[32];
+    uintptr_t key = (uintptr_t)sh[0] ^ (uintptr_t)sh[1] ^ (uintptr_t)sh[7];
+    typeof(cache[0]) *entry = &cache[((key >> 4) ^ (key >> 12)) & 31];
+    if (entry->lay.layout && !memcmp(sh, entry->sh, sizeof entry->sh)) {
+        *out = entry->lay;
+        return 1;
+    }
+    if (!vka_layout_of(sh, 0, out)) return 0;
+    memcpy(entry->sh, sh, sizeof entry->sh);
+    entry->lay = *out;
+    return 1;
+}
+
 static void draw_one(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const p_draw *dw, const p_draw_idx *di) {
     if (!g_cb || !draws_on() || !statics()) { g_skipped++, vka_skip_line[__LINE__ & 2047]++; return; }
     if (!d->inited) vka_dstate_reset(d);
@@ -1605,11 +1634,8 @@ static void draw_one(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scis
     if (expand && ind) SKIP("an indirect draw of quads or a line loop is not on Vulkan yet: skipped");
 
     PT(1);
-    // The last draw's shaders' layout (layouts live as long as the device): the layout table's lock and hash a draw
-    static vka_shader *lsh[VKA_NSTAGE]; static vka_layout llay; static int lok;
     vka_layout lay;
-    if (lok && !memcmp(lsh, sh, sizeof lsh)) lay = llay;
-    else { lok = 0; if (!vka_layout_of(sh, 0, &lay)) SKIP("draw skipped: no pipeline layout"); memcpy(lsh, sh, sizeof lsh); llay = lay; lok = 1; }
+    if (!draw_layout(sh, &lay)) SKIP("draw skipped: no pipeline layout");
     // Images first used by this draw are made (cleared or uploaded) outside the render pass, then the pass opens over the bound targets
     PT(2);
     walk_all(d, sh);
