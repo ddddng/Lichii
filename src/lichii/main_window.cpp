@@ -2933,12 +2933,10 @@ void MainWindow::ResumeParkedBoot(bool timed_out) {
 }
 
 void MainWindow::CancelParkedBoot() {
-    if (!parked_boot) {
-        return;
-    }
     parked_boot = nullptr;
-    // A launch dropped here may still have a stop running for it; it must not boot when that
-    // returns, and its give-up deadline must not outlive it.
+    // A launch that is no longer waiting may still have a stop running for it: it must not boot
+    // over the launch that replaces it, and its give-up deadline must not outlive it. This runs on
+    // every launch, including one that starts while a timed-out stop is still returning.
     ++boot_request;
     boot_stop_timer.stop();
     if (scan_wait) {
