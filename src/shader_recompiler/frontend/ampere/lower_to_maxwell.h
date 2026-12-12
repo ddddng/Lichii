@@ -1663,7 +1663,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                 (dimension != 1 && dimension != 2 && (dimension < 3 || dimension > 5)) ||
                 channels == 0 || handle >= reserved || data + count > reserved ||
                 coordinate + (dimension >= 4 ? 3U : (dimension == 3 || dimension == 2) ? 2U : 1U) > reserved ||
-                (store && (dest != 0 || (channels != 1 && channels != 3 && channels != 15))) ||
+                (store && dest != 0) ||
                 (!store && (data % (count == 3 ? 4U : count))))
                 return fail(index, "native bindless formatted surface mode");
             emit((store ? 0xeb20000000000000ULL : 0xeb00000000000000ULL) | predicate |
@@ -1731,9 +1731,6 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                 binding >= 18 || offset > 0x1fff || insn.Bits(59, 2) ||
                 coordinate + coordinates > reserved ||
                 data + static_cast<u32>(std::popcount(mask)) > reserved ||
-                // Dimensions 2 and up forward the mask nibble, which the Fast Fusion path pins for
-                // every value; the mirrored-coordinate forms keep the PTX-sized masks.
-                (dimension < 2 && mask != 1 && mask != 3 && mask != 15) ||
                 coordinate > (dimension >= 4 ? 252U : (dimension == 3 || dimension == 2) ? 253U : 254U))
                 return fail(index, "native formatted surface store mode");
             // A second descriptor buffer: SUST.B with the handle, loaded from that buffer, in R250.

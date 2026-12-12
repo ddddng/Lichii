@@ -192,7 +192,7 @@ TEST_CASE("Yoshi 1D-array surfaces keep coordinate and data spans inside the mir
 TEST_CASE("Yoshi one-dimensional surfaces retain masks and strong stores",
           "[video_core][ampere][yoshi]") {
     for (const u32 dimension : {0U, 1U, 2U, 3U, 4U, 5U}) {
-        for (const u32 mask : {1U, 3U, 15U}) {
+        for (const u32 mask : {1U, 3U, 5U, 15U}) {
             for (const u32 opcode : {0xb97U, 0xb9bU}) {
                 for (const bool strong : {false, true}) {
                     if (strong && opcode == 0xb97) continue;
@@ -221,9 +221,6 @@ TEST_CASE("Yoshi one-dimensional surfaces retain masks and strong stores",
         REQUIRE_FALSE(LowerToMaxwell(std::array{Popcount, instruction, Exit}));
     }
     auto first = Surface(0xb9b, 1, 0x00100300);
-    auto invalid_mask = first;
-    Set(invalid_mask, 72, 4, 5);
-    REQUIRE_FALSE(LowerToMaxwell(std::array{invalid_mask, Exit}));
     auto second = first;
     Set(second, 54, 5, 3);
     const auto lowered = LowerToMaxwell(std::array{first, second, Exit});
