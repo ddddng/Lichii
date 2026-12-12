@@ -709,6 +709,8 @@ private:
     QTimer boot_stop_timer;
     /// Identifies the current launch request: a stop callback for an older one does nothing.
     quint64 boot_request = 0;
+    /// The launch whose stop the give-up deadline belongs to (0 when none is armed).
+    quint64 boot_stop_request = 0;
     /// A stopped scan that never returned: no launch can start until it does.
     bool scan_stop_stalled = false;
     bool close_pending = false;

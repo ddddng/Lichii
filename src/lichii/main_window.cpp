@@ -2869,20 +2869,23 @@ void MainWindow::ParkBoot(const QString& filename, Service::AM::FrontendAppletPa
                     "BootGame: the game list scan is still running after {} ms; stopping it before "
                     "booting {}",
                     kBootScanWaitLimit.count(), path);
+        // The deadline belongs to this stop: it is armed before the stop so a stop that has
+        // already returned cancels it, and it is cancelled whenever this stop returns, so it can
+        // only ever give up on a scan that is still running.
+        boot_stop_request = request;
+        boot_stop_timer.start(kBootScanStopLimit);
         game_list->StopScanThen(this, [this, filename, params, type, request] {
             // The scan has returned (now or long after it was given up on): it no longer holds the
             // library, so later launches are fine, and only the current request may boot.
+            boot_stop_timer.stop();
             scan_stop_stalled = false;
-            if (shutdown_game_in_progress || request != boot_request || !parked_boot) {
+            if (shutdown_game_in_progress || request != boot_request) {
                 return;
             }
-            boot_stop_timer.stop();
             LOG_INFO(Frontend, "BootGame: the game list scan stopped; booting {}",
                      filename.toStdString());
-            parked_boot = nullptr;
             BootGameNow(filename, params, type);
         });
-        boot_stop_timer.start(kBootScanStopLimit);
     };
     disconnect(startup_qlaunch_connection);
     if (!scan_wait) {
@@ -2902,7 +2905,7 @@ void MainWindow::ParkBoot(const QString& filename, Service::AM::FrontendAppletPa
 }
 
 void MainWindow::OnBootScanStopTimeout() {
-    if (shutdown_game_in_progress || close_pending || !parked_boot) {
+    if (shutdown_game_in_progress || close_pending || boot_stop_request != boot_request) {
         return;
     }
     // The scan was asked to stop and has not returned: give the launch up, so it cannot boot later
@@ -2934,6 +2937,9 @@ void MainWindow::CancelParkedBoot() {
         return;
     }
     parked_boot = nullptr;
+    // A launch dropped here may still have a stop running for it; it must not boot when that
+    // returns, and its give-up deadline must not outlive it.
+    ++boot_request;
     boot_stop_timer.stop();
     if (scan_wait) {
         scan_wait->Cancel();
