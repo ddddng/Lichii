@@ -1,18 +1,27 @@
 // SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <filesystem>
+#include <system_error>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSignalSpy>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <QTest>
+#include "common/fs/path_util.h"
+#include "common/scope_exit.h"
 #include "common/settings.h"
 #include "lichii/configuration/shared_widget.h"
+#include "lichii/spotlight/fullscreen_hint.h"
 #include "lichii/spotlight/quick_settings.h"
 #include "lichii/spotlight/settings_page.h"
+#include "qt_common/config/qt_config.h"
+#include "qt_common/config/uisettings.h"
 
 namespace {
 
@@ -138,6 +147,55 @@ private slots:
         QVERIFY(search->text().isEmpty());
         QVERIFY(invalidation->isVisible() && shader->isVisible());
         QVERIFY(!presentation->isVisible());
+    }
+
+    void FullscreenHintDismissalAndPersistence() {
+        QWidget anchor;
+        anchor.resize(800, 600);
+        anchor.show();
+
+        Spotlight::FullscreenHint controls(Spotlight::FullscreenHint::Kind::Controls, &anchor);
+        QSignalSpy dismissed(&controls, &Spotlight::FullscreenHint::Dismissed);
+
+        controls.ShowControls(&anchor, QStringLiteral("F10"), QStringLiteral("Home"),
+                              QStringLiteral("F11"));
+        QVERIFY(controls.isVisible());
+
+        // Auto-fade hides directly without emitting Dismissed so ignored hints reappear.
+        controls.hide();
+        QVERIFY(!controls.isVisible());
+        QCOMPARE(dismissed.count(), 0);
+
+        controls.ShowControls(&anchor, QStringLiteral("F10"), QStringLiteral("Home"),
+                              QStringLiteral("F11"));
+        QVERIFY(controls.isVisible());
+        QTest::mouseClick(&controls, Qt::LeftButton, Qt::NoModifier,
+                          controls.DismissRect().center());
+        QVERIFY(!controls.isVisible());
+        QCOMPARE(dismissed.count(), 1);
+
+        const QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto previous_config = Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir);
+        const auto previous_show = UISettings::values.show_fullscreen_hint.GetValue();
+        SCOPE_EXIT {
+            std::error_code error;
+            std::filesystem::create_directories(previous_config, error);
+            Common::FS::SetEdenPath(Common::FS::EdenPath::ConfigDir, previous_config);
+            UISettings::values.show_fullscreen_hint = previous_show;
+        };
+
+        Common::FS::SetEdenPath(Common::FS::EdenPath::ConfigDir,
+                                std::filesystem::path{dir.path().toStdU16String()});
+        {
+            QtConfig config;
+            config.SaveShowFullscreenHint(false);
+        }
+        UISettings::values.show_fullscreen_hint = true;
+        {
+            QtConfig reloaded;
+            QCOMPARE(UISettings::values.show_fullscreen_hint.GetValue(), false);
+        }
     }
 };
 

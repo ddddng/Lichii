@@ -559,6 +559,8 @@ std::unique_ptr<TranslationMap> InitializeTranslations(QObject* parent) {
     // Ui General
     INSERT(UISettings, select_user_on_boot, tr("Prompt for user profile on boot"),
            tr("Useful if multiple people use the same PC."));
+    INSERT(UISettings, show_fullscreen_hint, tr("Show fullscreen controls hint"),
+           tr("Shows the controls hint when entering fullscreen."));
     INSERT(UISettings, pause_when_in_background, tr("Pause when not in focus"),
            tr("Pauses emulation when focusing on other windows."));
     INSERT(UISettings, confirm_before_stopping, tr("Confirm before stopping emulation"),
