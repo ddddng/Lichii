@@ -25,6 +25,8 @@
 #include <utility>
 
 #include <JlCompress.h>
+#include <quazip.h>
+#include <quazipfileinfo.h>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QFutureWatcher>
@@ -53,6 +55,21 @@ struct DataTransferProgress {
     std::atomic<int> percent{0};
     std::atomic<bool> cancelled{false};
 };
+
+bool HasNoSymlinkEntries(const QString& archive_path) {
+    QuaZip zip(archive_path);
+    if (!zip.open(QuaZip::mdUnzip)) {
+        return false;
+    }
+    const auto entries = zip.getFileInfoList64();
+    const int zip_error = zip.getZipError();
+    zip.close();
+    if (zip_error != UNZ_OK) {
+        return false;
+    }
+    return std::none_of(entries.cbegin(), entries.cend(),
+                        [](const QuaZipFileInfo64& info) { return info.isSymbolicLink(); });
+}
 
 void RunDataTransfer(Frontend::QtProgressDialog* progress,
                      std::function<bool(const QtProgressCallback&)> transfer,
@@ -530,12 +547,16 @@ void ImportDataDir(FrontendCommon::DataManager::DataDir data_dir, const std::str
             return FrontendCommon::DataManager::AtomicReplaceDataDir(
                 data_dir, user_id,
                 [&zip_dump_location, &report_progress](const std::filesystem::path& staging_dir) {
-                    return report_progress(0, 0) &&
-                           !Compress::extractDir(
-                                zip_dump_location,
-                                QString::fromStdString(Common::FS::PathToUTF8String(staging_dir)),
-                                report_progress)
-                                .empty();
+                    if (!report_progress(0, 0) || !HasNoSymlinkEntries(zip_dump_location)) {
+                        return false;
+                    }
+                    const bool extracted =
+                        !Compress::extractDir(
+                             zip_dump_location,
+                             QString::fromStdString(Common::FS::PathToUTF8String(staging_dir)),
+                             report_progress)
+                             .empty();
+                    return extracted && report_progress(0, 0);
                 });
         },
         [callback = std::move(callback)](bool succeeded, bool cancelled) {

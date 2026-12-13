@@ -13,6 +13,7 @@
 #include <fmt/format.h>
 
 #include "common/fs/path_util.h"
+#include "common/scope_exit.h"
 #include "frontend_common/data_manager.h"
 #include "tests/common/restore_eden_path.h"
 
@@ -154,5 +155,45 @@ TEST_CASE("AtomicReplaceDataDir populates a non-existent target directory",
     REQUIRE(ok);
     CHECK(fs::is_directory(target_dir));
     CHECK(SaveDirFixture::ReadFile(target_dir / "fresh_title" / "fresh.bin") == "fresh-data");
+    CHECK_FALSE(SaveDirFixture::HasImportArtifacts(target_dir.parent_path()));
+}
+
+TEST_CASE("AtomicReplaceDataDir rejects filesystem root paths without invoking callback",
+          "[frontend_common][data_manager]") {
+    const fs::path previous_load_dir = Common::FS::GetEdenPath(EdenPath::LoadDir);
+    const fs::path root_path = fs::temp_directory_path().root_path();
+    REQUIRE(fs::is_directory(root_path));
+    SCOPE_EXIT {
+        Tests::RestoreEdenPath(EdenPath::LoadDir, previous_load_dir);
+    };
+
+    Common::FS::SetEdenPath(EdenPath::LoadDir, root_path);
+    REQUIRE(Common::FS::GetEdenPath(EdenPath::LoadDir) == root_path);
+
+    bool callback_called = false;
+    const bool ok = DM::AtomicReplaceDataDir(
+        DM::DataDir::Mods, "", [&callback_called](const fs::path&) {
+            callback_called = true;
+            return true;
+        });
+
+    CHECK_FALSE(ok);
+    CHECK_FALSE(callback_called);
+}
+
+TEST_CASE("AtomicReplaceDataDir handles trailing separators when user_id is empty",
+          "[frontend_common][data_manager]") {
+    const SaveDirFixture fixture;
+    const fs::path target_dir = Common::FS::RemoveTrailingSeparators(fixture.TargetDir(""));
+    SaveDirFixture::WriteFile(target_dir / "shared.bin", "old-shared");
+
+    const bool ok = DM::AtomicReplaceDataDir(
+        DM::DataDir::Saves, "", [](const fs::path& staging_dir) {
+            SaveDirFixture::WriteFile(staging_dir / "shared.bin", "new-shared");
+            return true;
+        });
+
+    REQUIRE(ok);
+    CHECK(SaveDirFixture::ReadFile(target_dir / "shared.bin") == "new-shared");
     CHECK_FALSE(SaveDirFixture::HasImportArtifacts(target_dir.parent_path()));
 }

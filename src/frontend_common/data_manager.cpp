@@ -65,10 +65,15 @@ bool AtomicReplaceDataDir(
         return false;
     }
 
-    const fs::path target_dir =
-        Common::FS::RemoveTrailingSeparators(GetDataDir(dir, user_id).lexically_normal());
-    if (target_dir.empty() || !target_dir.has_filename() ||
+    fs::path target_dir = GetDataDir(dir, user_id).lexically_normal();
+    if (target_dir.empty() || target_dir == target_dir.root_path() ||
         target_dir == target_dir.parent_path()) {
+        return false;
+    }
+    target_dir = Common::FS::RemoveTrailingSeparators(target_dir);
+    if (target_dir.empty() || !target_dir.has_filename() ||
+        target_dir == target_dir.parent_path() || target_dir.filename() == "." ||
+        target_dir.filename() == "..") {
         return false;
     }
 
