@@ -3,8 +3,10 @@
 
 // MEMBAR.CTA orders memory within a workgroup. Programs of stages without one get a device-wide
 // memory barrier instead, which each backend allows in every stage; compute programs keep the
-// workgroup barrier. In SPIR-V, the memory scope of BAR in a tessellation control program is the
-// device too: the Workgroup memory scope there would need the Vulkan memory model.
+// workgroup barrier. In SPIR-V, BAR in a tessellation control program orders only its outputs
+// (the Invocation memory scope and no semantics, as glslang emits barrier()), or memory at the
+// device scope when it has coherent memory to order: the Workgroup memory scope there would need
+// the Vulkan memory model.
 // The programs are written by hand from the instruction encodings.
 
 #include <array>
@@ -51,6 +53,7 @@ constexpr u32 OpControlBarrier = 224;
 constexpr u32 OpMemoryBarrier = 225;
 constexpr u32 ScopeDevice = 1;
 constexpr u32 ScopeWorkgroup = 2;
+constexpr u32 ScopeInvocation = 4;
 
 class HandWrittenEnvironment final : public Shader::Environment {
 public:
@@ -157,6 +160,7 @@ struct BarrierScopes {
     std::vector<u32> memory_barriers;   ///< The memory scope of each OpMemoryBarrier
     std::vector<u32> control_memory;    ///< The memory scope of each OpControlBarrier
     std::vector<u32> control_execution; ///< The execution scope of each OpControlBarrier
+    std::vector<u32> control_semantics; ///< The memory semantics of each OpControlBarrier
 };
 
 /// The scopes of the module's barriers, in order.
@@ -165,6 +169,7 @@ BarrierScopes Scopes(const std::vector<u32>& code) {
     std::vector<u32> memory_ids;
     std::vector<u32> control_memory_ids;
     std::vector<u32> control_execution_ids;
+    std::vector<u32> control_semantics_ids;
     for (std::size_t word = 5; word < code.size();) {
         const u32 opcode{code[word] & 0xffff};
         const u32 count{code[word] >> 16};
@@ -178,6 +183,7 @@ BarrierScopes Scopes(const std::vector<u32>& code) {
         } else if (opcode == OpControlBarrier) {
             control_execution_ids.push_back(code[word + 1]);
             control_memory_ids.push_back(code[word + 2]);
+            control_semantics_ids.push_back(code[word + 3]);
         }
         word += count;
     }
@@ -188,13 +194,15 @@ BarrierScopes Scopes(const std::vector<u32>& code) {
         }
         return out;
     }};
-    return {values(memory_ids), values(control_memory_ids), values(control_execution_ids)};
+    return {values(memory_ids), values(control_memory_ids), values(control_execution_ids),
+            values(control_semantics_ids)};
 }
 
-std::vector<u32> Emit(Stage stage, u64 barrier, const char* name) {
+std::vector<u32> Emit(Stage stage, u64 barrier, const char* name, bool coherent = false) {
     HandWrittenEnvironment env{stage, barrier};
     Translation translation;
     Shader::IR::Program program{translation.Translate(env)};
+    program.info.requires_coherent_global_memory = coherent;
     Shader::Profile profile{};
     profile.supported_spirv = 0x00010600;
     Shader::Backend::Bindings bindings;
@@ -228,16 +236,36 @@ TEST_CASE("MEMBAR.CTA keeps the workgroup scope only in compute programs", "[sha
     }
 }
 
-TEST_CASE("BAR in a tessellation control program orders memory at the device scope",
+TEST_CASE("BAR in a tessellation control program orders only its outputs unless memory is coherent",
           "[shader][membar]") {
-    for (const Stage stage : {Stage::TessellationControl, Stage::Compute}) {
-        CAPTURE(StageName(stage));
-        const std::vector<u32> code{Emit(stage, Bar, "bar")};
+    {
+        // As glslang emits barrier() in a tessellation control shader
+        const std::vector<u32> code{Emit(Stage::TessellationControl, Bar, "bar")};
         REQUIRE_FALSE(code.empty());
         const BarrierScopes scopes{Scopes(code)};
         REQUIRE(scopes.control_execution.size() == 1);
         CHECK(scopes.control_execution[0] == ScopeWorkgroup);
-        CHECK(scopes.control_memory[0] == ExpectedMemoryScope(stage));
+        CHECK(scopes.control_memory[0] == ScopeInvocation);
+        CHECK(scopes.control_semantics[0] == 0);
+    }
+    {
+        // Coherent global memory has to be ordered too, at the device scope.
+        const std::vector<u32> code{Emit(Stage::TessellationControl, Bar, "bar_coherent", true)};
+        REQUIRE_FALSE(code.empty());
+        const BarrierScopes scopes{Scopes(code)};
+        REQUIRE(scopes.control_execution.size() == 1);
+        CHECK(scopes.control_execution[0] == ScopeWorkgroup);
+        CHECK(scopes.control_memory[0] == ScopeDevice);
+        CHECK(scopes.control_semantics[0] != 0);
+    }
+    {
+        const std::vector<u32> code{Emit(Stage::Compute, Bar, "bar")};
+        REQUIRE_FALSE(code.empty());
+        const BarrierScopes scopes{Scopes(code)};
+        REQUIRE(scopes.control_execution.size() == 1);
+        CHECK(scopes.control_execution[0] == ScopeWorkgroup);
+        CHECK(scopes.control_memory[0] == ScopeWorkgroup);
+        CHECK(scopes.control_semantics[0] != 0);
     }
 }
 

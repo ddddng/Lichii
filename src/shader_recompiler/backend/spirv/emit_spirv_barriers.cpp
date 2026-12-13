@@ -31,6 +31,15 @@ spv::Scope WorkgroupMemoryScope(const EmitContext& ctx) {
 
 void EmitBarrier(EmitContext& ctx) {
     const Id workgroup{ctx.Const(static_cast<u32>(spv::Scope::Workgroup))};
+    if (ctx.stage == Stage::TessellationControl && !ctx.requires_coherent_global_memory &&
+        !ctx.requires_coherent_image_memory) {
+        // A tessellation control program's barrier orders its outputs by itself: writes to Output
+        // variables before it are visible to every invocation of the patch after it. With no
+        // other memory to order, it needs no memory semantics, as glslang emits for barrier().
+        const Id invocation{ctx.Const(static_cast<u32>(spv::Scope::Invocation))};
+        ctx.OpControlBarrier(workgroup, invocation, ctx.u32_zero_value);
+        return;
+    }
     const Id memory{ctx.Const(static_cast<u32>(WorkgroupMemoryScope(ctx)))};
     ctx.OpControlBarrier(workgroup, memory, ctx.GuestBarrierSemantics());
 }
