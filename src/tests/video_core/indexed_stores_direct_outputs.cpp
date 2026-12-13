@@ -59,6 +59,8 @@ constexpr u64 StoreAttributeIndexed(u32 address) {
 constexpr u32 OpVariable = 59;
 constexpr u32 OpDecorate = 71;
 constexpr u32 DecorationBuiltIn = 11;
+constexpr u32 DecorationLocation = 30;
+constexpr u32 DecorationXfbBuffer = 36;
 constexpr u32 StorageClassOutput = 3;
 constexpr u32 BuiltInPosition = 0;
 constexpr u32 BuiltInPointSize = 1;
@@ -67,7 +69,9 @@ constexpr u32 BuiltInLayer = 9;
 
 class HandWrittenEnvironment final : public Shader::Environment {
 public:
-    HandWrittenEnvironment(Stage stage_, bool passthrough, const std::vector<u64>& instructions) {
+    /// The output map lists the generics set in output_generics, by default generics 0 and 1
+    HandWrittenEnvironment(Stage stage_, bool passthrough, const std::vector<u64>& instructions,
+                           u32 output_generics = 0b11) {
         stage = stage_;
         start_address = 0;
         code_base = sizeof(Shader::ProgramHeader);
@@ -76,8 +80,13 @@ public:
             sph.common4.max_output_vertices.Assign(3);
             sph.common0.geometry_passthrough.Assign(passthrough ? 1 : 0);
         }
-        // The output map lists generics 0 and 1, and no position.
-        sph.vtg.omap_generic_vector[0] = 0xff;
+        // No position in the output map
+        for (u32 generic = 0; generic < 32; ++generic) {
+            if (((output_generics >> generic) & 1) != 0) {
+                sph.vtg.omap_generic_vector[generic / 2] |=
+                    static_cast<u8>(0xf << (generic % 2 * 4));
+            }
+        }
         // A scheduling word wherever the decoder expects one.
         u32 address = code_base;
         std::size_t next = 0;
@@ -158,12 +167,14 @@ struct Case {
     std::vector<u64> program;
 };
 
-std::vector<u32> EmitSpirv(Shader::IR::Program& program, const char* name) {
+std::vector<u32> EmitSpirv(Shader::IR::Program& program, const char* name,
+                           const Shader::RuntimeInfo& runtime_info = {}) {
     Shader::Profile profile{};
     profile.supported_spirv = 0x00010600;
     profile.max_user_clip_distances = 8;
     Shader::Backend::Bindings bindings;
-    std::vector<u32> code{Shader::Backend::SPIRV::EmitSPIRV(profile, {}, program, bindings)};
+    std::vector<u32> code{
+        Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, program, bindings)};
     if (const char* const output_dir{std::getenv("EDEN_INDEXED_STORES_TEST_OUTPUT")}) {
         std::ofstream file{std::filesystem::path{output_dir} / fmt::format("{}.spv", name),
                            std::ios::binary};
@@ -294,4 +305,150 @@ TEST_CASE("Other built-ins stored next to indexed stores stay outputs the map le
         REQUIRE_FALSE(code.empty());
         CHECK(HasOutputBuiltIn(code, test.built_in));
     }
+}
+
+namespace {
+/// The ids of the variables decorated with this decoration and value
+std::vector<u32> Decorated(const std::vector<u32>& code, u32 decoration, u32 value) {
+    std::vector<u32> ids;
+    for (std::size_t word = 5; word < code.size();) {
+        const u32 opcode{code[word] & 0xffff};
+        const u32 count{code[word] >> 16};
+        if (count == 0 || word + count > code.size()) {
+            break;
+        }
+        if (opcode == OpDecorate && count == 4 && code[word + 2] == decoration &&
+            code[word + 3] == value) {
+            ids.push_back(code[word + 1]);
+        }
+        word += count;
+    }
+    return ids;
+}
+
+/// The case literals of every OpSwitch in the module
+std::vector<u32> SwitchLiterals(const std::vector<u32>& code) {
+    constexpr u32 OpSwitch = 251;
+    std::vector<u32> literals;
+    for (std::size_t word = 5; word < code.size();) {
+        const u32 opcode{code[word] & 0xffff};
+        const u32 count{code[word] >> 16};
+        if (count == 0 || word + count > code.size()) {
+            break;
+        }
+        if (opcode == OpSwitch) {
+            for (std::size_t pair = word + 3; pair + 1 < word + count; pair += 2) {
+                literals.push_back(code[pair]);
+            }
+        }
+        word += count;
+    }
+    return literals;
+}
+
+/// The switch case of the indexed store function for a generic
+constexpr u32 GenericCase(u32 generic) {
+    return static_cast<u32>(Attribute::Generic0X) / 4 + generic;
+}
+
+bool Contains(const std::vector<u32>& values, u32 value) {
+    return std::ranges::find(values, value) != values.end();
+}
+
+/// Whether the module decorates a variable with this decoration, whatever its value
+bool HasDecoration(const std::vector<u32>& code, u32 id, u32 decoration) {
+    for (std::size_t word = 5; word < code.size();) {
+        const u32 opcode{code[word] & 0xffff};
+        const u32 count{code[word] >> 16};
+        if (count == 0 || word + count > code.size()) {
+            break;
+        }
+        if (opcode == OpDecorate && count >= 3 && code[word + 1] == id &&
+            code[word + 2] == decoration) {
+            return true;
+        }
+        word += count;
+    }
+    return false;
+}
+} // Anonymous namespace
+
+TEST_CASE("Indexed stores address only the outputs the map lists", "[shader][indexed_stores]") {
+    // The indexed store reaches generic 0. Generic 2, which the map leaves out, is stored
+    // directly, and transform feedback captures its x alone: the indexed store function does not
+    // switch over generic 2, which would need it whole.
+    HandWrittenEnvironment env{
+        Stage::Geometry,
+        false,
+        {StoreAttributeIndexed(Generic0Address), StoreAttribute(Generic2Address), Exit}};
+    Translation translation;
+    Shader::IR::Program program{translation.Translate(env)};
+    REQUIRE(program.info.stores_indexed_attributes);
+    CHECK(program.info.indexed_stores[Attribute::Generic0X]);
+    CHECK(program.info.indexed_stores[Attribute::Generic1X]);
+    CHECK_FALSE(program.info.indexed_stores[Attribute::Generic2X]);
+    CHECK(program.info.stores[Attribute::Generic2X]);
+
+    Shader::RuntimeInfo runtime_info{};
+    const auto generic2x{static_cast<std::size_t>(Attribute::Generic2X)};
+    runtime_info.xfb_count = static_cast<u32>(generic2x) + 1;
+    runtime_info.xfb_varyings[generic2x] = {
+        .buffer = 0, .stream = 0, .stride = 4, .offset = 0, .components = 1};
+    std::vector<u32> code;
+    REQUIRE_NOTHROW(code = EmitSpirv(program, "geometry_xfb_direct_generic", runtime_info));
+    REQUIRE_FALSE(code.empty());
+    // Generic 2's x is declared and captured.
+    bool captured{};
+    for (const u32 id : Decorated(code, DecorationLocation, 2)) {
+        captured = captured || HasDecoration(code, id, DecorationXfbBuffer);
+    }
+    CHECK(captured);
+    // The indexed store function still switches over the map's generics, and not generic 2.
+    const std::vector<u32> cases{SwitchLiterals(code)};
+    CHECK(Contains(cases, GenericCase(0)));
+    CHECK(Contains(cases, GenericCase(1)));
+    CHECK_FALSE(Contains(cases, GenericCase(2)));
+}
+
+TEST_CASE("Indexed stores skip a mapped output that was pruned later", "[shader][indexed_stores]") {
+    // Generic 1 is in the map, so indexed stores may write it, but a later pass removes it from
+    // the outputs, as the pipeline does for a geometry output the fragment program never reads.
+    // It is no longer declared, so the indexed store function must not switch over it.
+    HandWrittenEnvironment env{
+        Stage::Geometry, false, {StoreAttributeIndexed(Generic0Address), Exit}};
+    Translation translation;
+    Shader::IR::Program program{translation.Translate(env)};
+    REQUIRE(program.info.indexed_stores[Attribute::Generic1X]);
+    for (u32 element = 0; element < 4; ++element) {
+        program.info.stores.Set(Attribute::Generic1X + element, false);
+    }
+    std::vector<u32> code;
+    REQUIRE_NOTHROW(code = EmitSpirv(program, "geometry_pruned_mapped_generic"));
+    const std::vector<u32> cases{SwitchLiterals(code)};
+    CHECK(Contains(cases, GenericCase(0)));
+    CHECK_FALSE(Contains(cases, GenericCase(1)));
+}
+
+TEST_CASE("A merged dual vertex program takes its outputs from Vertex B's map",
+          "[shader][indexed_stores]") {
+    // Vertex A stores by index and maps generic 3; Vertex B maps and stores generic 0. The merged
+    // program is collected again from Vertex A's info: Vertex A's map must not count as a direct
+    // store there, or the merged program would declare generic 3 without writing it.
+    HandWrittenEnvironment env_a{
+        Stage::VertexA, false, {StoreAttributeIndexed(Generic0Address), Exit}, 0b1000};
+    HandWrittenEnvironment env_b{Stage::VertexB,
+                                 false,
+                                 {StoreAttributeIndexed(Generic0Address),
+                                  StoreAttribute(Generic0Address), StoreAttribute(PositionXAddress),
+                                  Exit},
+                                 0b1};
+    Translation translation;
+    Shader::IR::Program vertex_a{translation.Translate(env_a)};
+    Shader::IR::Program vertex_b{translation.Translate(env_b)};
+    REQUIRE(vertex_a.info.stores[Attribute::Generic3X]);
+    const Shader::IR::Program merged{
+        Shader::Maxwell::MergeDualVertexPrograms(vertex_a, vertex_b, env_b, {})};
+    CHECK(merged.info.stores[Attribute::Generic0X]);
+    CHECK(merged.info.stores[Attribute::PositionX]);
+    CHECK_FALSE(merged.info.stores[Attribute::Generic3X]);
 }
