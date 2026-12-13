@@ -654,6 +654,12 @@ if (SHADER_JOBS_SANITIZER)
 endif()
 add_test(NAME shader_jobs_tests COMMAND shader_jobs_tests)
 
+# The GLSL check of shader_translation_tests' indexed attribute load needs the OpenGL backends.
+if (ENABLE_OPENGL)
+    set_source_files_properties(video_core/tess_indexed_attribute_load.cpp
+        PROPERTIES COMPILE_DEFINITIONS LICHII_TEST_GL_BACKENDS)
+endif()
+
 # Stage translation on shader job workers over the tools/shader-sweep fixtures. For
 # ThreadSanitizer the shader recompiler needs instrumenting too: configure a separate build with
 # -DCMAKE_C_FLAGS=-fsanitize=thread -DCMAKE_CXX_FLAGS=-fsanitize=thread, then build and run
@@ -663,6 +669,7 @@ add_executable(shader_translation_tests
     video_core/stage_translation.cpp
     ../video_core/shader_jobs.cpp
     video_core/storage_atomic_exchange64.cpp
+    video_core/tess_indexed_attribute_load.cpp
     ../video_core/shader_stage_translation.cpp)
 target_link_libraries(shader_translation_tests PRIVATE common shader_recompiler
     Catch2::Catch2WithMain Threads::Threads)
