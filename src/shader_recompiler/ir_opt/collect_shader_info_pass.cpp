@@ -957,6 +957,10 @@ void GatherInfoFromHeader(Environment& env, Info& info) {
         // TODO: Legacy varyings
     }
     if (info.stores_indexed_attributes) {
+        // The header lists the outputs indexed stores may write. Attributes the program stores
+        // directly stay outputs even when the header leaves them out: the backends emit those
+        // stores to the output they declare from this info, and have none to store to otherwise.
+        const VaryingState direct_stores{info.stores};
         for (size_t index = 0; index < IR::NUM_GENERICS; ++index) {
             const IR::Attribute attribute{IR::Attribute::Generic0X + index * 4};
             const auto mask{header.vtg.OutputGeneric(index)};
@@ -991,6 +995,7 @@ void GatherInfoFromHeader(Environment& env, Info& info) {
         info.stores.Set(IR::Attribute::InstanceId, header.vtg.omap_systemc.instance_id != 0);
         info.stores.Set(IR::Attribute::VertexId, header.vtg.omap_systemc.vertex_id != 0);
         // TODO: Legacy varyings
+        info.stores.mask |= direct_stores.mask;
     }
 }
 
