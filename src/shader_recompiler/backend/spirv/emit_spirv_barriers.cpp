@@ -12,15 +12,31 @@ void MemoryBarrier(EmitContext& ctx, spv::Scope scope) {
         spv::MemorySemanticsMask::ImageMemory};
     ctx.OpMemoryBarrier(ctx.Const(static_cast<u32>(scope)), ctx.BarrierSemantics(semantics));
 }
+
+/// The memory scope of a workgroup barrier. Vulkan allows the Workgroup memory scope in compute,
+/// task and mesh programs; tessellation control programs would need the Vulkan memory model, and
+/// the other stages have no workgroup. Elsewhere the device scope, which every stage allows,
+/// orders at least as much.
+spv::Scope WorkgroupMemoryScope(const EmitContext& ctx) {
+    switch (ctx.stage) {
+    case Stage::Compute:
+    case Stage::Task:
+    case Stage::Mesh:
+        return spv::Scope::Workgroup;
+    default:
+        return spv::Scope::Device;
+    }
+}
 } // Anonymous namespace
 
 void EmitBarrier(EmitContext& ctx) {
     const Id workgroup{ctx.Const(static_cast<u32>(spv::Scope::Workgroup))};
-    ctx.OpControlBarrier(workgroup, workgroup, ctx.GuestBarrierSemantics());
+    const Id memory{ctx.Const(static_cast<u32>(WorkgroupMemoryScope(ctx)))};
+    ctx.OpControlBarrier(workgroup, memory, ctx.GuestBarrierSemantics());
 }
 
 void EmitWorkgroupMemoryBarrier(EmitContext& ctx) {
-    MemoryBarrier(ctx, spv::Scope::Workgroup);
+    MemoryBarrier(ctx, WorkgroupMemoryScope(ctx));
 }
 
 void EmitDeviceMemoryBarrier(EmitContext& ctx) {
