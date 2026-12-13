@@ -10,11 +10,65 @@
 #include "common/assert.h"
 #include "common/fs/fs_util.h"
 #include "common/fs/path_util.h"
+#include "common/logging.h"
 #include <fmt/format.h>
 
 namespace FrontendCommon::DataManager {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+bool RemoveDisposableDir(const fs::path& dir) {
+    std::error_code ec;
+    const auto st = fs::symlink_status(dir, ec);
+    if (st.type() == fs::file_type::not_found) {
+        return true;
+    }
+
+    fs::remove_all(dir, ec);
+    if (!ec) {
+        return true;
+    }
+
+    if (fs::is_directory(st)) {
+        std::error_code perm_ec;
+        fs::permissions(dir, fs::perms::owner_all,
+                        fs::perm_options::add | fs::perm_options::nofollow, perm_ec);
+
+        std::error_code iter_ec;
+        fs::recursive_directory_iterator it(
+            dir, fs::directory_options::skip_permission_denied, iter_ec);
+        const fs::recursive_directory_iterator end;
+        while (!iter_ec && it != end) {
+            const fs::directory_entry& entry = *it;
+            std::error_code type_ec;
+            const auto entry_st = entry.symlink_status(type_ec);
+            if (!type_ec && !fs::is_symlink(entry_st)) {
+                if (fs::is_directory(entry_st)) {
+                    fs::permissions(entry.path(), fs::perms::owner_all,
+                                    fs::perm_options::add | fs::perm_options::nofollow, perm_ec);
+                } else if (fs::is_regular_file(entry_st)) {
+                    fs::permissions(entry.path(), fs::perms::owner_write,
+                                    fs::perm_options::add | fs::perm_options::nofollow, perm_ec);
+                }
+            }
+            it.increment(iter_ec);
+        }
+
+        ec.clear();
+        fs::remove_all(dir, ec);
+        if (!ec) {
+            return true;
+        }
+    }
+
+    LOG_WARNING(Frontend, "Failed to remove temporary import directory '{}': {}",
+                Common::FS::PathToUTF8String(dir), ec.message());
+    return false;
+}
+
+} // namespace
 
 const fs::path GetDataDir(DataDir dir, const std::string &user_id)
 {
@@ -103,15 +157,13 @@ bool AtomicReplaceDataDir(
         populated = false;
     }
     if (!populated) {
-        std::error_code cleanup_ec;
-        fs::remove_all(staging_dir, cleanup_ec);
+        RemoveDisposableDir(staging_dir);
         return false;
     }
 
     const auto st = fs::symlink_status(target_dir, ec);
     if (ec && st.type() != fs::file_type::not_found) {
-        std::error_code cleanup_ec;
-        fs::remove_all(staging_dir, cleanup_ec);
+        RemoveDisposableDir(staging_dir);
         return false;
     }
     const bool had_target = st.type() != fs::file_type::not_found;
@@ -119,8 +171,7 @@ bool AtomicReplaceDataDir(
     if (had_target) {
         fs::rename(target_dir, backup_dir, ec);
         if (ec) {
-            std::error_code cleanup_ec;
-            fs::remove_all(staging_dir, cleanup_ec);
+            RemoveDisposableDir(staging_dir);
             return false;
         }
     }
@@ -132,14 +183,12 @@ bool AtomicReplaceDataDir(
             std::error_code restore_ec;
             fs::rename(backup_dir, target_dir, restore_ec);
         }
-        std::error_code cleanup_ec;
-        fs::remove_all(staging_dir, cleanup_ec);
+        RemoveDisposableDir(staging_dir);
         return false;
     }
 
     if (had_target) {
-        std::error_code cleanup_ec;
-        fs::remove_all(backup_dir, cleanup_ec);
+        RemoveDisposableDir(backup_dir);
     }
 
     return true;

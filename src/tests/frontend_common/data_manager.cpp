@@ -197,3 +197,38 @@ TEST_CASE("AtomicReplaceDataDir handles trailing separators when user_id is empt
     CHECK(SaveDirFixture::ReadFile(target_dir / "shared.bin") == "new-shared");
     CHECK_FALSE(SaveDirFixture::HasImportArtifacts(target_dir.parent_path()));
 }
+
+TEST_CASE("AtomicReplaceDataDir removes backup containing read-only subdirectories and files",
+          "[frontend_common][data_manager]") {
+    const SaveDirFixture fixture;
+    const std::string user_id = "00000000000000010000000000000000";
+    const fs::path target_dir = fixture.TargetDir(user_id);
+    const fs::path readonly_subdir = target_dir / "readonly_title";
+    const fs::path readonly_file = readonly_subdir / "save.bin";
+    SaveDirFixture::WriteFile(readonly_file, "readonly-live-data");
+
+    std::error_code ec;
+    fs::permissions(readonly_file, fs::perms::owner_write, fs::perm_options::remove, ec);
+    REQUIRE_FALSE(ec);
+    fs::permissions(readonly_subdir, fs::perms::owner_write, fs::perm_options::remove, ec);
+    REQUIRE_FALSE(ec);
+
+    SCOPE_EXIT {
+        std::error_code restore_ec;
+        fs::permissions(readonly_subdir, fs::perms::owner_all,
+                        fs::perm_options::add | fs::perm_options::nofollow, restore_ec);
+        fs::permissions(readonly_file, fs::perms::owner_all,
+                        fs::perm_options::add | fs::perm_options::nofollow, restore_ec);
+    };
+
+    const bool ok = DM::AtomicReplaceDataDir(
+        DM::DataDir::Saves, user_id, [](const fs::path& staging_dir) {
+            SaveDirFixture::WriteFile(staging_dir / "new_title" / "save.bin", "replaced-data");
+            return true;
+        });
+
+    REQUIRE(ok);
+    CHECK_FALSE(fs::exists(readonly_subdir));
+    CHECK(SaveDirFixture::ReadFile(target_dir / "new_title" / "save.bin") == "replaced-data");
+    CHECK_FALSE(SaveDirFixture::HasImportArtifacts(target_dir.parent_path()));
+}
