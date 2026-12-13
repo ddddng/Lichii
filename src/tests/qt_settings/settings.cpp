@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <filesystem>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -8,11 +9,18 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <QTest>
+#include "common/fs/path_util.h"
+#include "common/fs/profile_migration.h"
+#include "common/scope_exit.h"
 #include "common/settings.h"
+#include "frontend_common/profile_import.h"
 #include "lichii/configuration/shared_widget.h"
 #include "lichii/spotlight/quick_settings.h"
 #include "lichii/spotlight/settings_page.h"
+#include "qt_common/config/qt_config.h"
+#include "qt_common/config/uisettings.h"
 
 namespace {
 
@@ -138,6 +146,55 @@ private slots:
         QVERIFY(search->text().isEmpty());
         QVERIFY(invalidation->isVisible() && shader->isVisible());
         QVERIFY(!presentation->isVisible());
+    }
+
+    void ShowLibraryBannerPersistence() {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const std::filesystem::path root{temp_dir.path().toStdU16String()};
+        const std::filesystem::path eden_dir = root / "eden";
+        const std::filesystem::path config_dir = root / "config";
+        QVERIFY(std::filesystem::create_directories(eden_dir));
+        QVERIFY(std::filesystem::create_directories(config_dir));
+
+        const auto orig_eden = Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir);
+        const auto orig_config = Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir);
+        const bool orig_banner = UISettings::values.show_library_banner.GetValue();
+        const bool orig_global = UISettings::values.show_library_banner.UsingGlobal();
+        SCOPE_EXIT {
+            Common::FS::SetEdenPath(Common::FS::EdenPath::EdenDir, orig_eden);
+            Common::FS::SetEdenPath(Common::FS::EdenPath::ConfigDir, orig_config);
+            UISettings::values.show_library_banner.SetGlobal(orig_global);
+            UISettings::values.show_library_banner.SetValue(orig_banner);
+        };
+
+        Common::FS::SetEdenPath(Common::FS::EdenPath::EdenDir, eden_dir);
+        Common::FS::SetEdenPath(Common::FS::EdenPath::ConfigDir, config_dir);
+        Common::FS::ProfileMigration::MarkFresh(FrontendCommon::ProfileImportStateDirectory());
+
+        UISettings::values.show_library_banner.SetGlobal(true);
+        QVERIFY(UISettings::values.show_library_banner.GetValue());
+
+        {
+            QtConfig config{"qt-config", Config::ConfigType::GlobalConfig};
+            QVERIFY(UISettings::values.show_library_banner.GetValue());
+            UISettings::values.show_library_banner.SetValue(false);
+            config.SaveAllValues();
+        }
+
+        UISettings::values.show_library_banner.SetValue(true);
+        {
+            QtConfig reloaded{"qt-config", Config::ConfigType::GlobalConfig};
+            QCOMPARE(UISettings::values.show_library_banner.GetValue(), false);
+            UISettings::values.show_library_banner.SetValue(true);
+            reloaded.SaveAllValues();
+        }
+
+        UISettings::values.show_library_banner.SetValue(false);
+        {
+            QtConfig reloaded_true{"qt-config", Config::ConfigType::GlobalConfig};
+            QCOMPARE(UISettings::values.show_library_banner.GetValue(), true);
+        }
     }
 };
 

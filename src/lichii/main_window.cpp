@@ -5253,7 +5253,8 @@ auto CaptureGameListPresentation() {
     return std::tuple{ui.show_add_ons.GetValue(), ui.show_types.GetValue(), ui.show_size.GetValue(),
                       ui.show_play_time.GetValue(), ui.folder_icon_size.GetValue(),
                       ui.row_1_text_id.GetValue(), ui.row_2_text_id.GetValue(),
-                      ui.steamgriddb_api_key.GetValue(), ui.steamgriddb_auto_art.GetValue()};
+                      ui.steamgriddb_api_key.GetValue(), ui.steamgriddb_auto_art.GetValue(),
+                      ui.show_library_banner.GetValue()};
 }
 } // namespace
 
@@ -5266,6 +5267,7 @@ void MainWindow::OpenGlobalConfiguration(bool profiles) {
     const bool old_discord_presence = UISettings::values.enable_discord_presence.GetValue();
     const auto old_library = CaptureGameListScanSettings();
     const auto old_library_presentation = CaptureGameListPresentation();
+    const bool old_show_library_banner = UISettings::values.show_library_banner.GetValue();
     const bool old_gamemode = UISettings::values.enable_gamemode.GetValue();
 #ifdef __unix__
     const bool old_force_x11 = UISettings::values.gui_force_x11.GetValue();
@@ -5407,6 +5409,9 @@ void MainWindow::OpenGlobalConfiguration(bool profiles) {
     }
     if (CaptureGameListPresentation() != old_library_presentation) {
         game_list->RefreshPresentation();
+    }
+    if (UISettings::values.show_library_banner.GetValue() != old_show_library_banner) {
+        launcher->UpdateBannerVisibility();
     }
 
     UISettings::values.configuration_applied = false;
