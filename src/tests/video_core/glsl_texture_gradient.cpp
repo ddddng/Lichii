@@ -28,9 +28,14 @@ std::string GradientLine(TextureType type, u32 num_derivatives) {
     Shader::ObjectPool<Shader::IR::Inst> inst_pool;
     Shader::IR::Block block{inst_pool};
     Shader::IR::IREmitter ir{block};
-    const Shader::IR::Value coords{num_derivatives == 1
-                                       ? Shader::IR::Value{ir.Imm32(0.5f)}
-                                       : ir.CompositeConstruct(ir.Imm32(0.25f), ir.Imm32(0.75f))};
+    // Array textures take the layer as one more coordinate, as the frontend builds them.
+    const bool is_array{type == TextureType::ColorArray1D || type == TextureType::ColorArray2D};
+    const Shader::IR::Value coords{
+        num_derivatives == 1
+            ? (is_array ? ir.CompositeConstruct(ir.Imm32(0.5f), ir.Imm32(1.0f))
+                        : Shader::IR::Value{ir.Imm32(0.5f)})
+            : (is_array ? ir.CompositeConstruct(ir.Imm32(0.25f), ir.Imm32(0.75f), ir.Imm32(1.0f))
+                        : ir.CompositeConstruct(ir.Imm32(0.25f), ir.Imm32(0.75f)))};
     const Shader::IR::Value derivatives{
         num_derivatives == 1 ? ir.CompositeConstruct(ir.Imm32(1.0f), ir.Imm32(2.0f))
                              : ir.CompositeConstruct(ir.Imm32(1.0f), ir.Imm32(2.0f), ir.Imm32(3.0f),
