@@ -1357,8 +1357,15 @@ TEST_CASE("Ampere LEA constant-buffer carry-out uses R250 even when Rd is RZ",
             switch (inst.GetOpcode()) {
             case Shader::IR::Opcode::Identity:
                 return self(self, inst.Arg(0));
-            case Shader::IR::Opcode::GetCbufU32:
+            case Shader::IR::Opcode::GetCbufU32: {
+                const auto bank = inst.Arg(0).Resolve();
+                const auto offset = inst.Arg(1).Resolve();
+                REQUIRE(bank.IsImmediate());
+                REQUIRE(offset.IsImmediate());
+                CHECK(bank.U32() == 0U);
+                CHECK(offset.U32() == 0x174U);
                 return cbuf_val;
+            }
             case Shader::IR::Opcode::IAdd32:
                 return self(self, inst.Arg(0)) + self(self, inst.Arg(1));
             case Shader::IR::Opcode::ShiftLeftLogical32:
