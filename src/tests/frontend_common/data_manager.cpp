@@ -44,6 +44,10 @@ public:
         return DM::GetDataDir(DM::DataDir::Saves, user_id);
     }
 
+    const fs::path& Root() const {
+        return root;
+    }
+
     static void WriteFile(const fs::path& path, const std::string& contents) {
         fs::create_directories(path.parent_path());
         std::ofstream file{path, std::ios::binary};
@@ -207,10 +211,14 @@ TEST_CASE("AtomicReplaceDataDir removes backup containing read-only subdirectori
     const fs::path readonly_file = readonly_subdir / "save.bin";
     SaveDirFixture::WriteFile(readonly_file, "readonly-live-data");
 
+    constexpr auto all_write =
+        fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
     std::error_code ec;
-    fs::permissions(readonly_file, fs::perms::owner_write, fs::perm_options::remove, ec);
+    fs::permissions(readonly_file, all_write, fs::perm_options::remove, ec);
     REQUIRE_FALSE(ec);
-    fs::permissions(readonly_subdir, fs::perms::owner_write, fs::perm_options::remove, ec);
+    REQUIRE((fs::status(readonly_file).permissions() & fs::perms::owner_write) ==
+            fs::perms::none);
+    fs::permissions(readonly_subdir, all_write, fs::perm_options::remove, ec);
     REQUIRE_FALSE(ec);
 
     SCOPE_EXIT {
@@ -231,4 +239,43 @@ TEST_CASE("AtomicReplaceDataDir removes backup containing read-only subdirectori
     CHECK_FALSE(fs::exists(readonly_subdir));
     CHECK(SaveDirFixture::ReadFile(target_dir / "new_title" / "save.bin") == "replaced-data");
     CHECK_FALSE(SaveDirFixture::HasImportArtifacts(target_dir.parent_path()));
+}
+
+TEST_CASE("AtomicReplaceDataDir preserves read-only mode on external hard links",
+          "[frontend_common][data_manager]") {
+    const SaveDirFixture fixture;
+    const std::string user_id = "00000000000000010000000000000000";
+    const fs::path target_dir = fixture.TargetDir(user_id);
+    const fs::path linked_file = target_dir / "linked_title" / "save.bin";
+    const fs::path external_link = fixture.Root() / "external_save.bin";
+    SaveDirFixture::WriteFile(linked_file, "shared-hardlink-data");
+
+    constexpr auto all_write =
+        fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+    std::error_code ec;
+    fs::create_hard_link(linked_file, external_link, ec);
+    REQUIRE_FALSE(ec);
+    fs::permissions(linked_file, all_write, fs::perm_options::remove, ec);
+    REQUIRE_FALSE(ec);
+    REQUIRE((fs::status(external_link).permissions() & fs::perms::owner_write) ==
+            fs::perms::none);
+
+    SCOPE_EXIT {
+        std::error_code restore_ec;
+        fs::permissions(external_link, fs::perms::owner_all,
+                        fs::perm_options::add | fs::perm_options::nofollow, restore_ec);
+        fs::permissions(linked_file, fs::perms::owner_all,
+                        fs::perm_options::add | fs::perm_options::nofollow, restore_ec);
+    };
+
+    const bool ok = DM::AtomicReplaceDataDir(
+        DM::DataDir::Saves, user_id, [](const fs::path& staging_dir) {
+            SaveDirFixture::WriteFile(staging_dir / "new_title" / "save.bin", "replaced-data");
+            return true;
+        });
+
+    REQUIRE(ok);
+    CHECK(SaveDirFixture::ReadFile(target_dir / "new_title" / "save.bin") == "replaced-data");
+    CHECK(SaveDirFixture::ReadFile(external_link) == "shared-hardlink-data");
+    CHECK((fs::status(external_link).permissions() & fs::perms::owner_write) == fs::perms::none);
 }

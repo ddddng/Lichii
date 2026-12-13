@@ -48,10 +48,17 @@ bool RemoveDisposableDir(const fs::path& dir) {
                 if (fs::is_directory(entry_st)) {
                     fs::permissions(entry.path(), fs::perms::owner_all,
                                     fs::perm_options::add | fs::perm_options::nofollow, perm_ec);
-                } else if (fs::is_regular_file(entry_st)) {
-                    fs::permissions(entry.path(), fs::perms::owner_write,
-                                    fs::perm_options::add | fs::perm_options::nofollow, perm_ec);
                 }
+#ifdef _WIN32
+                else if (fs::is_regular_file(entry_st)) {
+                    std::error_code link_ec;
+                    const auto links = fs::hard_link_count(entry.path(), link_ec);
+                    if (!link_ec && links == 1) {
+                        fs::permissions(entry.path(), fs::perms::owner_write,
+                                        fs::perm_options::add | fs::perm_options::nofollow, perm_ec);
+                    }
+                }
+#endif
             }
             it.increment(iter_ec);
         }
