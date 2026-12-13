@@ -14,8 +14,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include "common/fs/path_util.h"
+#include "common/fs/profile_migration.h"
 #include "common/scope_exit.h"
 #include "common/settings.h"
+#include "frontend_common/profile_import.h"
 #include "lichii/configuration/shared_widget.h"
 #include "lichii/spotlight/fullscreen_hint.h"
 #include "lichii/spotlight/quick_settings.h"
@@ -176,17 +178,30 @@ private slots:
 
         const QTemporaryDir dir;
         QVERIFY(dir.isValid());
+        const auto temp_root = std::filesystem::path{dir.path().toStdU16String()};
+        const auto temp_eden = temp_root / "eden";
+        const auto temp_config = temp_root / "config";
+        std::error_code create_error;
+        std::filesystem::create_directories(temp_eden, create_error);
+        QVERIFY(!create_error && std::filesystem::is_directory(temp_eden));
+        std::filesystem::create_directories(temp_config, create_error);
+        QVERIFY(!create_error && std::filesystem::is_directory(temp_config));
+
+        const auto previous_eden = Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir);
         const auto previous_config = Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir);
         const auto previous_show = UISettings::values.show_fullscreen_hint.GetValue();
         SCOPE_EXIT {
             std::error_code error;
+            std::filesystem::create_directories(previous_eden, error);
             std::filesystem::create_directories(previous_config, error);
+            Common::FS::SetEdenPath(Common::FS::EdenPath::EdenDir, previous_eden);
             Common::FS::SetEdenPath(Common::FS::EdenPath::ConfigDir, previous_config);
             UISettings::values.show_fullscreen_hint = previous_show;
         };
 
-        Common::FS::SetEdenPath(Common::FS::EdenPath::ConfigDir,
-                                std::filesystem::path{dir.path().toStdU16String()});
+        Common::FS::SetEdenPath(Common::FS::EdenPath::EdenDir, temp_eden);
+        Common::FS::SetEdenPath(Common::FS::EdenPath::ConfigDir, temp_config);
+        Common::FS::ProfileMigration::MarkFresh(FrontendCommon::ProfileImportStateDirectory());
         {
             QtConfig config;
             config.SaveShowFullscreenHint(false);

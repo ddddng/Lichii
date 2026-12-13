@@ -142,7 +142,13 @@ struct Values {
                                       Settings::Specialization::Default,
                                       true,
                                       true};
-    Setting<bool> show_fullscreen_hint{linkage, true, "show_fullscreen_hint", Category::UiGeneral};
+    Setting<bool> show_fullscreen_hint{linkage,
+                                       true,
+                                       "show_fullscreen_hint",
+                                       Category::UiGeneral,
+                                       Settings::Specialization::Default,
+                                       true,
+                                       true};
 
     Setting<bool> check_for_updates{linkage, true, "check_for_updates", Category::UiGeneral};
     // Unset until a build first runs, which picks its own channel; then only the player changes it.
