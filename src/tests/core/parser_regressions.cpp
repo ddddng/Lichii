@@ -64,12 +64,24 @@ std::vector<Core::Memory::CheatEntry> ParseCheats(std::string_view text) {
 
 // --- KIP / INI1 ---
 
-// A KIP whose text section is `section`, decompressing to `decompressed` bytes.
+constexpr u32 KipRoDataOffset = 0x1000;
+constexpr u32 KipDataOffset = 0x2000;
+constexpr u32 KipBssOffset = 0x3000;
+
+// A KIP whose text section is `section`, decompressing to `decompressed` bytes. .rodata, .data
+// and .bss are empty, each on its own page after .text, as the kernel lays them out; the text is
+// flagged BLZ compressed when its stored size differs from its size.
 std::vector<u8> Kip(const std::vector<u8>& section, u32 decompressed) {
     std::vector<u8> bytes(0x100);
     Put32(bytes, 0, Common::MakeMagic('K', 'I', 'P', '1'));
+    if (section.size() != decompressed) {
+        bytes[0x1F] = 0x01;
+    }
     Put32(bytes, 0x24, decompressed);
     Put32(bytes, 0x28, static_cast<u32>(section.size()));
+    Put32(bytes, 0x30, KipRoDataOffset);
+    Put32(bytes, 0x40, KipDataOffset);
+    Put32(bytes, 0x50, KipBssOffset);
     bytes.insert(bytes.end(), section.begin(), section.end());
     return bytes;
 }
@@ -205,13 +217,15 @@ TEST_CASE("Fuzzed KIP: BLZ footers", "[core][fuzz_regressions]") {
 }
 
 TEST_CASE("Fuzzed KIP: a .bss larger than memory", "[core][fuzz_regressions]") {
-    // #1881: a .bss with no stored bytes was allocated at its declared size, here 4 GiB - 1. The
-    // fixed code allocates nothing for it.
+    // #1881: a .bss with no stored bytes was allocated at its declared size, here 4 GiB - 16 KiB:
+    // the largest whose image, .text to the end of .bss, still fits a u32. The fixed code
+    // allocates nothing for it.
+    constexpr u32 bss_size = 0xFFFFF000 - KipBssOffset;
     std::vector<u8> bytes = Kip({'t', 'e', 'x', 't'}, 4);
-    Put32(bytes, 0x54, 0xFFFFFFFF);
+    Put32(bytes, 0x54, bss_size);
     const KIP kip{File(bytes, "fuzz.kip")};
     REQUIRE(kip.GetStatus() == Loader::ResultStatus::Success);
-    CHECK(kip.GetBSSSize() == 0xFFFFFFFF);
+    CHECK(kip.GetBSSSize() == bss_size);
     CHECK(kip.GetSectionDecompressed(3).empty());
 }
 
@@ -235,7 +249,7 @@ TEST_CASE("Fuzzed INI1: a later KIP's BLZ stream that starts with no input", "[c
     // CodeRabbit's review of #1883: now that the INI1 reaches every KIP, a second KIP whose
     // 12-byte text section is only a BLZ footer (compressed 12, footer 12, added 1) starts the
     // decoder with no input left. Without #1879 the cursor wrapped and the read went past the
-    // section; with it that KIP fails and the INI1 stops before it.
+    // section; with it that KIP fails and the INI1 keeps only the first.
     std::vector<u8> bytes(0x10);
     Put32(bytes, 0, Common::MakeMagic('I', 'N', 'I', '1'));
     Put32(bytes, 8, 2);
