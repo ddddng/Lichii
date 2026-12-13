@@ -21,6 +21,7 @@ layout (push_constant) uniform Params {
     float peak;            // nits an SDR output rolls highlights off to
     float nits_per_unit;   // nits of linear 1.0 in a scRGB input
     uint premultiplied;    // colour is premultiplied by alpha
+    uvec2 destination_size; // pixels the layer is drawn over
     vec4 source_crop;      // the sampled region: offset (xy) and size (zw), in texture coordinates
 };
 
@@ -134,7 +135,11 @@ void main() {
     ivec2 base = ivec2(floor(position));
     vec2 f = position - vec2(base);
     ivec2 last = size - 1;
-    if (PqToPq() && all(lessThan(min(f, 1.0 - f), vec2(1.0 / 256.0)))) {
+    // A texel per pixel: sampling texel centres alone doesn't show it, as a layer scaled slightly
+    // (1920 to 1919 pixels) samples within 1/256 of them near its edges too.
+    vec2 texels_per_pixel = abs(source_crop.zw) * vec2(size) / vec2(destination_size);
+    bool unscaled = all(lessThan(abs(texels_per_pixel - 1.0), vec2(1.0 / 65536.0)));
+    if (PqToPq() && unscaled && all(lessThan(min(f, 1.0 - f), vec2(1.0 / 256.0)))) {
         // Unscaled: the nearest texel as it is.
         frag_color = texelFetch(input_texture, clamp(ivec2(floor(position + 0.5)), ivec2(0), last), 0);
         return;

@@ -24,7 +24,7 @@ struct PushConstants {
     f32 peak;
     f32 nits_per_unit;
     u32 premultiplied;
-    u32 padding[2];
+    u32 destination_size[2]; // pixels
     f32 source_crop[4]; // offset, size
 };
 
@@ -129,7 +129,7 @@ void HdrConvertPass::Record(const Device& device, Scheduler& scheduler, size_t i
         .peak = params.peak,
         .nits_per_unit = params.nits_per_unit,
         .premultiplied = params.premultiplied ? 1U : 0U,
-        .padding = {},
+        .destination_size = {},
         .source_crop = {0.0f, 0.0f, 1.0f, 1.0f},
     };
     if (region) {
@@ -141,6 +141,8 @@ void HdrConvertPass::Record(const Device& device, Scheduler& scheduler, size_t i
     }
     const VkRect2D whole{.offset = {0, 0}, .extent = extent};
     const VkRect2D destination{region ? region->destination : whole};
+    push_constants.destination_size[0] = destination.extent.width;
+    push_constants.destination_size[1] = destination.extent.height;
     const bool clear_outside{destination.offset.x != 0 || destination.offset.y != 0 ||
                              destination.extent.width != extent.width ||
                              destination.extent.height != extent.height};
