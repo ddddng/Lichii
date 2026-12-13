@@ -65,6 +65,17 @@ struct NumericProgram {
     Shader::Maxwell::TranslatorVisitor visitor{env, block};
     std::array<u32, IR::NUM_REGS> registers{};
     std::unordered_map<const IR::Inst*, u64> values;
+    std::unordered_map<u32, u32> cbuf0; ///< byte offset in c[0x0] to its word
+
+    struct CbufTag {};
+    /// F2I with its operand in c[0x0][byte_offset]
+    NumericProgram(CbufTag, u32 format, u32 rounding, bool is_signed, u32 source_format,
+                   u32 byte_offset) {
+        const u64 insn = u64{format} << 8 | u64{source_format} << 10 |
+                         u64{byte_offset / 4} << 20 | u64{rounding} << 39 |
+                         u64{is_signed} << 12;
+        visitor.F2I_cbuf(insn);
+    }
 
     explicit NumericProgram(bool to_float, u32 format, u32 rounding, bool is_signed = false,
                             u32 source_format = 2, bool negate = false, bool absolute = false) {
@@ -144,6 +155,11 @@ struct NumericProgram {
         case Opcode::Void: return 0;
         case Opcode::Identity: return a(0);
         case Opcode::GetRegister: return registers.at(static_cast<size_t>(inst.Arg(0).Reg()));
+        case Opcode::GetCbufU32:
+            if (a(0) != 0) {
+                throw std::logic_error("Unexpected constant buffer");
+            }
+            return cbuf0.at(u32(a(1)));
         case Opcode::BitCastF32U32:
         case Opcode::BitCastU32F32:
         case Opcode::PackUint2x32:
@@ -231,7 +247,10 @@ struct NumericProgram {
         case Opcode::ConvertU32F16:
         case Opcode::ConvertU32F32:
         case Opcode::ConvertU32F64: return u32(convert(false, 32));
-        case Opcode::ConvertU64F32: return convert(false, 64);
+        case Opcode::ConvertU64F32:
+        case Opcode::ConvertU64F64: return convert(false, 64);
+        case Opcode::ConvertS64F32:
+        case Opcode::ConvertS64F64: return convert(true, 64);
         case Opcode::ConvertF32U32: return fp(static_cast<f32>(u32(a(0))));
         case Opcode::ConvertF32U64: return fp(static_cast<f32>(a(0)));
         case Opcode::ConvertF32S32: return fp(static_cast<f32>(s32(a(0))));
@@ -555,6 +574,39 @@ TEST_CASE("Maxwell double byte conversions round before narrowing",
                     REQUIRE(u32(program.Run(std::bit_cast<u64>(input))) == u32(expected));
                 }
             }
+        }
+    }
+}
+
+TEST_CASE("Maxwell F2I reads a double operand from a constant buffer whole",
+          "[shader][maxwell][numeric]") {
+    // Each value needs the low word of its mantissa: without it, 2^21 + 1 reads as 2^21 and
+    // 2^52 + 1 as 2^52.
+    struct Case {
+        f64 input;
+        u32 format; // 2: 32-bit result, 3: 64-bit result
+    };
+    for (const Case test : {Case{2097153.0, 2}, Case{-2097153.0, 2}, Case{3.0000000005, 2},
+                            Case{1.5, 2}, Case{4503599627370497.0, 3},
+                            Case{-4503599627370497.0, 3}, Case{2097153.0, 3}}) {
+        const u64 bits = std::bit_cast<u64>(test.input);
+        for (const bool is_signed : {false, true}) {
+            if (!is_signed && test.input < 0) {
+                continue;
+            }
+            CAPTURE(test.input, test.format, is_signed);
+            NumericProgram program{NumericProgram::CbufTag{}, test.format, 3, is_signed, 3, 0x10};
+            program.cbuf0[0x10] = u32(bits);
+            program.cbuf0[0x14] = u32(bits >> 32);
+            const f64 truncated = std::trunc(test.input);
+            const u64 expected =
+                test.format == 3
+                    ? (is_signed ? static_cast<u64>(static_cast<s64>(truncated))
+                                 : static_cast<u64>(truncated))
+                    : (is_signed ? u32(static_cast<s32>(truncated))
+                                 : u32(static_cast<u32>(truncated)));
+            const u64 result = program.Run(0);
+            CHECK((test.format == 3 ? result : u32(result)) == expected);
         }
     }
 }
