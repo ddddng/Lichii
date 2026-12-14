@@ -2226,6 +2226,12 @@ void PipelineCache::LoadPipelinesV2(u64 title_id,
     std::vector<DuplicateGraphicsRecord> no_duplicates;
     AddIncompleteGraphics(state.incomplete_graphics, no_duplicates, disk_pipelines,
                           state.incomplete);
+    if (!state.incomplete.empty()) {
+        LOG_INFO(Render_Vulkan,
+                 "Shader cache v2: {} pipeline records lack a value this build's translation "
+                 "reads; they are removed, and each pipeline is translated when the game uses it",
+                 state.incomplete.size());
+    }
     // The records the load never chooses go by tombstones, and the log is compacted once a
     // quarter of it is records no load reads: once the prebuild read its records by offset.
     bool compact = false;
@@ -3663,6 +3669,10 @@ std::unique_ptr<GraphicsPipeline> PipelineCache::CreateGraphicsPipeline(
     pipeline->SetMappedPointers(std::move(mapped_pointers));
     return pipeline;
 
+} catch (const VideoCommon::MissingRecordedValue& exception) {
+    // An incomplete cache record (see TranslateCachedGraphics), not a program to dump.
+    LOG_DEBUG(Render_Vulkan, "Pipeline record {:016x}: {}", key.Hash(), exception.what());
+    return nullptr;
 } catch (const Shader::Exception& exception) {
     auto hash = key.Hash();
     size_t env_index{0};
@@ -4138,6 +4148,10 @@ ComputePipelineCacheEntry PipelineCache::CreateComputePipeline(
              "Compute pipeline record shader={:#016x} pipeline={:#016x} has no native local memory "
              "layout; the program is translated when the game dispatches it",
              lookup.key.unique_hash, lookup.key.Hash());
+    return {.failure = exception.what()};
+} catch (const VideoCommon::MissingRecordedValue& exception) {
+    LOG_DEBUG(Render_Vulkan, "Compute pipeline record shader={:#016x} pipeline={:#016x}: {}",
+              lookup.key.unique_hash, lookup.key.Hash(), exception.what());
     return {.failure = exception.what()};
 } catch (const Shader::Exception& exception) {
     LOG_ERROR(Render_Vulkan, "Compute pipeline compilation failed shader={:#016x} pipeline={:#016x}: {}",
