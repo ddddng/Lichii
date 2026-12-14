@@ -38,7 +38,9 @@ For Kirby Air Riders, capture from before entering the cutscene through the cras
 
 ## Read the trace
 
-Search the log for `nx2:vdec trace`.
+Search the log for `nx2:vdec trace`. In the never-starts case below there is no
+`present` trace line (it needs a prior video write), so time the first present
+from the `nx2:vi2 229 present #1` line instead.
 
 - `submit` records packet size, timestamp, EOS, and the input queue length. Eight queued packets suppress the readiness signal but do not reject a submission. Older builds logged `input full` and rejected packets; Mario Tennis advances past those packets instead of retrying, corrupting VP9 reference frames.
 - `decode` records codec, whether FFmpeg opened, pictures produced, the total decoded-frame count, and whether a flush discards those pictures.
@@ -78,9 +80,12 @@ The trace shows every command at first use under `*:Info`, so this state is
 reached without any command being filtered out. Compare it with a run of the same
 game that plays the movie: in the working run the gap between `register output`
 and `start` is seconds, not minutes, and `submit` follows `start` immediately.
-When both runs use identical code, the difference is in host timing or state
-outside the decoder (window and scanout setup, console mode, save data, input
-devices), not in the decoder service. A pre-boot delay of 5 or 20 s and HLE
+When both runs use identical code, the difference is timing or host state, but
+identical code does not place it outside the decoder service by itself: the
+service is timing-dependent too (its readiness event is re-signalled every 4 ms
+while the input queue has room), and host state (window and scanout setup,
+console mode, save data, input devices) interacts with that. Treat "outside the
+decoder" as the leading hypothesis, not a conclusion. A pre-boot delay of 5 or 20 s and HLE
 reply holds of 0 and 2 ms did not change this state, so a plain shift of the
 host window or service reply timing is not enough to reproduce a working run.
 The commit whose log shows the movie playing was rebuilt and run again later,
@@ -99,10 +104,13 @@ loop (`nvsrv`, `hid`, `vi2`) and no applet or decoder call until the single
 `start`, so the wait is inside the client. Record several runs and their
 `configure`-to-`start` gaps before treating a stalled run as final.
 
-Do not chase decode or lowering failures in this state. There is no packet to
-decode, so no capture, dump, or shader change can move the frame until the client
-calls `start`. Record the title ID, the build commit, the console mode, the launch
-arguments, the seconds from the first present to `configure`, and whether the
+Do not chase decode or lowering failures in this state. The trace shows no
+`submit` line, so there is no packet in flight; note that `submit` does not
+require a prior `start` (the service queues packets unconditionally and its
+decode loop consumes them), so the evidence is the missing `submit`, not the
+missing `start`. No capture, dump, or shader change can move the frame while
+the client submits nothing. Record the title ID, the build commit, the console
+mode, the launch arguments, the seconds from the first present to `configure`, and whether the
 first present preceded the decoder session.
 
 Observed on `0400A58024718000` (Resident Evil Requiem) and `0400C76024710000`
