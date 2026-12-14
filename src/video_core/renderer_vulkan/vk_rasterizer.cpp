@@ -5755,16 +5755,21 @@ void RasterizerVulkan::FlushCommands() {
 
 void RasterizerVulkan::TraceRenderState(bool is_indexed, const char* outcome,
                                         const Framebuffer* framebuffer) {
-    // A frame dump captures one chosen frame, so its draws are traced whatever the interval.
-    if (!VideoCommon::RenderTrace::SampleFrame(render_trace_frame) && !frame_dump.Capturing()) {
+    // A frame dump captures one chosen frame, so its draws are traced whatever the interval,
+    // and are not subject to the sampled-trace draw cap (the capture is one frame).
+    const bool capturing = frame_dump.Capturing();
+    if (!VideoCommon::RenderTrace::SampleFrame(render_trace_frame) && !capturing) {
         return;
     }
-    if (render_trace_draws++ >= 2048) {
+    if (!capturing && render_trace_draws++ >= 2048) {
         if (render_trace_draws == 2049) {
             LOG_DEBUG(Render_Vulkan, "Render trace frame={} truncated after 2048 draws",
                       render_trace_frame);
         }
         return;
+    }
+    if (capturing) {
+        ++render_trace_draws;
     }
     const auto& regs = maxwell3d->regs;
     const auto& draw = maxwell3d->draw_manager.draw_state;

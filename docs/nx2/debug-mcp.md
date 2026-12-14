@@ -203,7 +203,9 @@ textures and buffers. At runtime they are separate, so diffing a constant buffer
 `shaders/shaders.jsonl` (pipeline hash, native program key, SPIR-V), `shaders/pipelines/*.key.bin` and
 `shaders/native/*.bin`, which maps a pass's `shaders` hashes to the programs that lower them. A capture
 also makes `TraceRenderState` emit the captured frame's `Render trace` lines whatever the trace
-interval; set the `Render.Vulkan` filter to Debug to read them.
+interval, exempt from the 2048-draw cap sampled traces stop at; set the `Render.Vulkan` filter to
+Debug to read them. The `Render trace pipeline` hash lines still appear only on sampled frames
+(`EDEN_NX2_RENDER_TRACE`).
 `FrameDump::TickFrame`
 (`vk_frame_dump.cpp:849`) starts the capture exactly as `capture.now` would. The writer thread
 reports completion after it writes the manifest summary (`WriterLoop`, `vk_frame_dump.cpp:710`). The tool returns the directory, the
