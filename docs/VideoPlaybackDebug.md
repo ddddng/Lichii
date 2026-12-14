@@ -83,6 +83,9 @@ outside the decoder (window and scanout setup, console mode, save data, input
 devices), not in the decoder service. A pre-boot delay of 5 or 20 s and HLE
 reply holds of 0 and 2 ms did not change this state, so a plain shift of the
 host window or service reply timing is not enough to reproduce a working run.
+The commit whose log shows the movie playing was rebuilt and run again later,
+and it stalled the same way, so that working run depended on host state rather
+than on the source revision.
 
 Do not chase decode or lowering failures in this state. There is no packet to
 decode, so no capture, dump, or shader change can move the frame until the client
