@@ -5755,7 +5755,8 @@ void RasterizerVulkan::FlushCommands() {
 
 void RasterizerVulkan::TraceRenderState(bool is_indexed, const char* outcome,
                                         const Framebuffer* framebuffer) {
-    if (!VideoCommon::RenderTrace::SampleFrame(render_trace_frame)) {
+    // A frame dump captures one chosen frame, so its draws are traced whatever the interval.
+    if (!VideoCommon::RenderTrace::SampleFrame(render_trace_frame) && !frame_dump.Capturing()) {
         return;
     }
     if (render_trace_draws++ >= 2048) {

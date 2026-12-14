@@ -185,7 +185,7 @@ default. The service turns it on at boot. A call without `after` returns the new
 it with `SetGlobalFilter` (`logging.cpp:449`), the call the Qt settings dialog makes. Lines
 already filtered out were never formatted, so the new filter applies only to later lines.
 
-**`capture_frame`** `{sampled?, buffers?, timeout_s?, manifest_lines?, index?}`. It reuses
+**`capture_frame`** `{sampled?, buffers?, shaders?, timeout_s?, manifest_lines?, index?}`. It reuses
 `FrameDump`. `FrameDump::Arm` (`vk_frame_dump.cpp:268`) points the next capture at a fresh directory and resets
 the per-capture counters, so `EDEN_NX2_FRAME_DUMP` is not needed. When to capture is decided by
 `FrameDumpSchedule`, which has no Vulkan state and is unit-tested. It handles both the env
@@ -199,7 +199,12 @@ binding, GPU address and size; bytes deduplicated in `buffer_<hash>.bin.zst`, co
 when the GPU wrote the range) and each dispatch's group counts (`kind: launch`). This is the
 buffer part of fix/oot-fog's frame dump (1ad14bebb8). `EDEN_NX2_FRAME_DUMP_SAMPLED` turns on both
 textures and buffers. At runtime they are separate, so diffing a constant buffer such as a fog
-`c5` across two captures does not pay for every texture readback. `FrameDump::TickFrame`
+`c5` across two captures does not pay for every texture readback. With `shaders: true` it also writes
+`shaders/shaders.jsonl` (pipeline hash, native program key, SPIR-V), `shaders/pipelines/*.key.bin` and
+`shaders/native/*.bin`, which maps a pass's `shaders` hashes to the programs that lower them. A capture
+also makes `TraceRenderState` emit the captured frame's `Render trace` lines whatever the trace
+interval; set the `Render.Vulkan` filter to Debug to read them.
+`FrameDump::TickFrame`
 (`vk_frame_dump.cpp:849`) starts the capture exactly as `capture.now` would. The writer thread
 reports completion after it writes the manifest summary (`WriterLoop`, `vk_frame_dump.cpp:710`). The tool returns the directory, the
 frame and summary lines, counts per entry kind, the first entries, and the `frame_dump_index.py`
