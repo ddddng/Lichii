@@ -89,9 +89,15 @@ than on the source revision. Booting from the game list instead of by path left
 the state unchanged. The extra device that differed between the working and the
 failing runs was a ViGEm virtual pad created by an active Moonlight stream.
 Hiding it from the emulator (XInput, HIDAPI, GameInput and DirectInput disabled,
-plus WGI off) left the stall unchanged, so input is not the cause. The remaining
-difference is the active stream and host OS/driver state, and the stream cannot
-be stopped without ending the only remote access to that machine.
+plus WGI off) left the stall unchanged, so input is not the cause.
+
+Before calling the client stuck, repeat the run and wait longer. On one build the
+gap between `register output` and `start` ranged from 2.7 to over 60 seconds
+between runs, and both titles that showed this state also started their movie in
+other runs of the same build. During the wait, an IPC trace shows only the frame
+loop (`nvsrv`, `hid`, `vi2`) and no applet or decoder call until the single
+`start`, so the wait is inside the client. Record several runs and their
+`configure`-to-`start` gaps before treating a stalled run as final.
 
 Do not chase decode or lowering failures in this state. There is no packet to
 decode, so no capture, dump, or shader change can move the frame until the client
@@ -100,10 +106,11 @@ arguments, the seconds from the first present to `configure`, and whether the
 first present preceded the decoder session.
 
 Observed on `0400A58024718000` (Resident Evil Requiem) and `0400C76024710000`
-(Pragmata): 1920x1080 H.264, outputs registered, no playback start. The same
-decoder code played the Pragmata movie on an earlier build whose kernel, HLE and
-renderer sources were byte-identical, which is why the state above is recorded here
-rather than treated as a decoder bug.
+(Pragmata): 1920x1080 H.264, outputs registered, `start` delayed by a random
+interval and in some runs delayed beyond two minutes. The same decoder code also
+played the Pragmata movie on an earlier build with identical kernel, HLE and
+renderer sources, which is why a single stalled run is recorded here as a timing
+symptom rather than a decoder bug.
 
 Unset all trace/capture variables after testing. `EDEN_NX2_VDEC_TRACE` is enabled
 by presence, so setting it to `0` does not disable it. Restart after changing
