@@ -52,6 +52,14 @@ s64 GuestNsToHostNs(s64 guest_ns) {
         return guest_ns;
     }
 
+#if defined(HAS_NCE)
+    // Under NCE the patcher scales host CNTVCT by guest_cntfrq_factor only (guest CNTFRQ over
+    // host CNTFRQ): the guest counter runs at real time whatever the CPU clock or speed limit,
+    // so a guest timeout is already 1:1 with the host nanoseconds the kernel wait compares
+    // against. Converting here would scale every wait by target/base (and limit/100 again).
+    return guest_ns;
+#endif
+
     // The guest controls the value, so the products go through the 128-bit helper instead of a
     // plain signed multiply.
     const auto scaled_by = [](s64 value, u64 numerator, u64 denominator) -> s64 {
