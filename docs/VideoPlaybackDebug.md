@@ -85,7 +85,11 @@ reply holds of 0 and 2 ms did not change this state, so a plain shift of the
 host window or service reply timing is not enough to reproduce a working run.
 The commit whose log shows the movie playing was rebuilt and run again later,
 and it stalled the same way, so that working run depended on host state rather
-than on the source revision.
+than on the source revision. Booting from the game list instead of by path left
+the state unchanged, and so did switching the host input backend between XInput,
+HIDAPI and native. The device that differed between the working and failing
+machines could not be removed without administrator rights, so it remains the
+only untested host difference.
 
 Do not chase decode or lowering failures in this state. There is no packet to
 decode, so no capture, dump, or shader change can move the frame until the client
