@@ -6388,12 +6388,47 @@ bool RasterizerVulkan::FrameDumpBuffers(bool compute, std::span<const u64> shade
             .host = host ? host->Handle() : VK_NULL_HANDLE,
             .host_offset = host_offset,
             .guest = {},
+            .buffer_kind = storage ? 1U : 0U,
         });
         if (!gpu_modified || !host) {
             buffer.guest.resize(size);
             device_memory.ReadBlockUnsafe(binding.device_addr, buffer.guest.data(), size);
         }
     });
+    if (!compute) {
+        // The vertex and index buffers this draw reads, host copies included when a compute
+        // shader built them: guest memory alone cannot show those.
+        buffer_cache.ForEachBoundVertexBuffer(
+            [&](bool is_index, u32 slot, const auto& binding, const auto* host, u32 host_offset) {
+                const u32 size = std::min(binding.size, BUFFER_CAP);
+                const bool gpu_modified =
+                    buffer_cache.IsRegionGpuModified(binding.device_addr, size);
+                // The slots carry no GPU address; the registers hold the bound stream's.
+                const GPUVAddr gpu_addr =
+                    binding.gpu_addr != 0 ? binding.gpu_addr
+                                          : (is_index ? maxwell3d->regs.index_buffer.StartAddress()
+                                                      : maxwell3d->regs.vertex_streams[slot].Address());
+                FrameDump::BoundBuffer& buffer = buffers.emplace_back(FrameDump::BoundBuffer{
+                    .stage = is_index ? 7U : 6U,
+                    .storage = false,
+                    .index = slot,
+                    .written = false,
+                    .gpu_addr = gpu_addr,
+                    .device_addr = binding.device_addr,
+                    .bound_size = binding.size,
+                    .size = size,
+                    .gpu_modified = gpu_modified,
+                    .host = host ? host->Handle() : VK_NULL_HANDLE,
+                    .host_offset = host_offset,
+                    .guest = {},
+                    .buffer_kind = is_index ? 3U : 2U,
+                });
+                if (!gpu_modified || !host) {
+                    buffer.guest.resize(size);
+                    device_memory.ReadBlockUnsafe(binding.device_addr, buffer.guest.data(), size);
+                }
+            });
+    }
     return frame_dump.NoteBuffers(compute, shader_hashes, buffers);
 }
 
