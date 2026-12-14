@@ -65,6 +65,35 @@ Repeat with the emulator's video-decoder setting on CPU and then GPU.
 Keep the logs separate. AV1 requires an FFmpeg build with an AV1 decoder;
 the existing MSVC/Linux AV1 package selection does not establish MinGW support.
 
+## When playback never starts
+
+A log that stops after `create decoder service`, `configure`, `event`, and one or
+more `register output` lines, with no `start`, no `submit`, and no `decode`, means
+the client has not begun playback. The decoder service is idle and has nothing to
+decode; a black frame at that point is not evidence of a decoder, format, fence, or
+shader fault. `get event` being signalled and output images being registered only
+means the session is ready for the client to use.
+
+The trace shows every command at first use under `*:Info`, so this state is
+reached without any command being filtered out. Compare it with a run of the same
+game that plays the movie: in the working run the gap between `register output`
+and `start` is seconds, not minutes, and `submit` follows `start` immediately.
+When both runs use identical code, the difference is in host timing or state
+outside the decoder (window and scanout setup, console mode, save data, input
+devices), not in the decoder service.
+
+Do not chase decode or lowering failures in this state. There is no packet to
+decode, so no capture, dump, or shader change can move the frame until the client
+calls `start`. Record the title ID, the build commit, the console mode, the launch
+arguments, the seconds from the first present to `configure`, and whether the
+first present preceded the decoder session.
+
+Observed on `0400A58024718000` (Resident Evil Requiem) and `0400C76024710000`
+(Pragmata): 1920x1080 H.264, outputs registered, no playback start. The same
+decoder code played the Pragmata movie on an earlier build whose kernel, HLE and
+renderer sources were byte-identical, which is why the state above is recorded here
+rather than treated as a decoder bug.
+
 Unset all trace/capture variables after testing. `EDEN_NX2_VDEC_TRACE` is enabled
 by presence, so setting it to `0` does not disable it. Restart after changing
 environment variables because the emulator caches them.
