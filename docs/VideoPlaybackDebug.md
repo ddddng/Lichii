@@ -80,7 +80,9 @@ game that plays the movie: in the working run the gap between `register output`
 and `start` is seconds, not minutes, and `submit` follows `start` immediately.
 When both runs use identical code, the difference is in host timing or state
 outside the decoder (window and scanout setup, console mode, save data, input
-devices), not in the decoder service.
+devices), not in the decoder service. A pre-boot delay of 5 or 20 s and HLE
+reply holds of 0 and 2 ms did not change this state, so a plain shift of the
+host window or service reply timing is not enough to reproduce a working run.
 
 Do not chase decode or lowering failures in this state. There is no packet to
 decode, so no capture, dump, or shader change can move the frame until the client
