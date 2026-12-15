@@ -61,10 +61,16 @@ s64 GuestNsToHostNs(s64 guest_ns) {
 #endif
 
     // The guest controls the value, so the products go through the 128-bit helper instead of a
-    // plain signed multiply.
+    // plain signed multiply. Guard against u64 overflow (and MSVC _udiv128 traps) before dividing.
     const auto scaled_by = [](s64 value, u64 numerator, u64 denominator) -> s64 {
+        constexpr u64 max_s64 = static_cast<u64>((std::numeric_limits<s64>::max)());
+        if (numerator > denominator &&
+            static_cast<u64>(value) >
+                Common::MultiplyAndDivide64(max_s64, denominator, numerator)) {
+            return (std::numeric_limits<s64>::max)();
+        }
         const u64 scaled = Common::MultiplyAndDivide64(static_cast<u64>(value), numerator, denominator);
-        return static_cast<s64>((std::min)(scaled, static_cast<u64>((std::numeric_limits<s64>::max)())));
+        return static_cast<s64>((std::min)(scaled, max_s64));
     };
 
     // Inverse of the scale GetClockTicks() applies to the counter the guest reads.
@@ -80,7 +86,8 @@ s64 GuestNsToHostNs(s64 guest_ns) {
     if (Settings::SyncCoreSpeedEnabled() && limit > 0) {
         host_ns = scaled_by(host_ns, limit, 100);
     }
-    return host_ns;
+    // Never truncate a positive guest timeout to 0 (SVC callers treat non-positive as infinite).
+    return (std::max)<s64>(host_ns, 1);
 }
 
 #if defined(ARCHITECTURE_x86_64)

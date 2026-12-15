@@ -2270,8 +2270,8 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed, std::optional<PreparedBind
     const auto& regs{maxwell3d->regs};
     const bool via_header_index{regs.sampler_binding == Maxwell::SamplerBinding::ViaHeaderBinding};
 
-    const bool use_memo{texture_memo_eligible && !RecordingSampledTextures()};
-    const bool verify_memo{use_memo && TextureMemoVerify()};
+    bool use_memo{texture_memo_eligible && !RecordingSampledTextures()};
+    bool verify_memo{use_memo && TextureMemoVerify()};
     boost::container::small_vector<GPUVAddr, 32> handle_addresses;
     boost::container::small_vector<VideoCommon::TextureHandleRead, 32> handle_reads;
     boost::container::small_vector<VideoCommon::ImageViewInOut, 32> memo_views;
@@ -2281,8 +2281,18 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed, std::optional<PreparedBind
     bool memo_hit{};
     if (use_memo) {
         const auto collect_addresses{[&](size_t stage) LAMBDA_FORCEINLINE {
+            if (!use_memo) {
+                return;
+            }
             const auto& cbufs{maxwell3d->state.shader_stages[stage].const_buffers};
             for (const auto& desc : stage_infos[stage].texture_descriptors) {
+                if (desc.cbuf_index == 17 && !cbufs[17].enabled) {
+                    // Root-table handles are read from Maxwell3D::root_tables, not guest memory.
+                    use_memo = false;
+                    verify_memo = false;
+                    handle_addresses.clear();
+                    return;
+                }
                 ASSERT(cbufs[desc.cbuf_index].enabled);
                 for (u32 index = 0; index < desc.count; ++index) {
                     handle_addresses.push_back(cbufs[desc.cbuf_index].address + desc.cbuf_offset +
@@ -2305,25 +2315,27 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed, std::optional<PreparedBind
         if constexpr (Spec::enabled_stages[4]) {
             collect_addresses(4);
         }
-        views.resize(num_image_elements);
-        samplers.resize(num_textures);
-        if (verify_memo) {
-            // The full resolve prepares the images: the memo only lists those it would prepare.
-            texture_cache.LogPrepares(&memo_prepared, true);
-        }
-        memo_hit = texture_cache.ResolveMemoizedTextures(
-            texture_memo, std::span(handle_addresses.data(), handle_addresses.size()),
-            std::span(views.data(), views.size()), std::span(samplers.data(), samplers.size()));
-        if (verify_memo) {
-            texture_cache.LogPrepares(nullptr, false);
-        }
-        if (memo_hit && verify_memo) {
-            memo_views.assign(views.begin(), views.end());
-            memo_samplers.assign(samplers.begin(), samplers.end());
-        }
-        if (!memo_hit || verify_memo) {
-            views.clear();
-            samplers.clear();
+        if (use_memo) {
+            views.resize(num_image_elements);
+            samplers.resize(num_textures);
+            if (verify_memo) {
+                // The full resolve prepares the images: the memo only lists those it would prepare.
+                texture_cache.LogPrepares(&memo_prepared, true);
+            }
+            memo_hit = texture_cache.ResolveMemoizedTextures(
+                texture_memo, std::span(handle_addresses.data(), handle_addresses.size()),
+                std::span(views.data(), views.size()), std::span(samplers.data(), samplers.size()));
+            if (verify_memo) {
+                texture_cache.LogPrepares(nullptr, false);
+            }
+            if (memo_hit && verify_memo) {
+                memo_views.assign(views.begin(), views.end());
+                memo_samplers.assign(samplers.begin(), samplers.end());
+            }
+            if (!memo_hit || verify_memo) {
+                views.clear();
+                samplers.clear();
+            }
         }
     }
     const bool resolve_in_full{!memo_hit || verify_memo};
