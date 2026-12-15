@@ -189,6 +189,67 @@ Id ImageType(EmitContext& ctx, const ImageDescriptor& desc, Id sampled_type) {
     throw InvalidArgument("Invalid texture type {}", desc.type);
 }
 
+enum class StorageSampled { Float, Unsigned, Signed };
+
+// The sampled type of a storage image or texel buffer, which Vulkan requires to have the numeric
+// type of a declared format. One declared with a format (atomics and typed SULD/SUST) takes that
+// format's: the Vulkan pipelines bind it through a view in that format (ImageView::StorageView
+// for images, PixelFormatFromImageFormat for texel buffers). A typeless read declared with the
+// bound view's format takes that one's. Otherwise it takes the bound view's: float, or unsigned
+// for an integer view.
+StorageSampled StorageSampledOf(ImageFormat format, std::optional<TexturePixelFormat> read_format,
+                                bool view_is_integer) {
+    switch (format) {
+    case ImageFormat::Typeless:
+        break;
+    case ImageFormat::R8_SINT:
+    case ImageFormat::R16_SINT:
+        return StorageSampled::Signed;
+    default:
+        return StorageSampled::Unsigned;
+    }
+    if (read_format) {
+        switch (*read_format) {
+        case TexturePixelFormat::A8B8G8R8_SINT:
+        case TexturePixelFormat::R16G16B16A16_SINT:
+        case TexturePixelFormat::R32G32B32A32_SINT:
+        case TexturePixelFormat::R32G32_SINT:
+        case TexturePixelFormat::R16G16_SINT:
+        case TexturePixelFormat::R8G8_SINT:
+        case TexturePixelFormat::R32_SINT:
+        case TexturePixelFormat::R16_SINT:
+        case TexturePixelFormat::R8_SINT:
+            return StorageSampled::Signed;
+        case TexturePixelFormat::A8B8G8R8_UINT:
+        case TexturePixelFormat::A2B10G10R10_UINT:
+        case TexturePixelFormat::R16G16B16A16_UINT:
+        case TexturePixelFormat::R32G32B32A32_UINT:
+        case TexturePixelFormat::R32G32_UINT:
+        case TexturePixelFormat::R16G16_UINT:
+        case TexturePixelFormat::R8G8_UINT:
+        case TexturePixelFormat::R32_UINT:
+        case TexturePixelFormat::R16_UINT:
+        case TexturePixelFormat::R8_UINT:
+            return StorageSampled::Unsigned;
+        default:
+            break;
+        }
+    }
+    return view_is_integer ? StorageSampled::Unsigned : StorageSampled::Float;
+}
+
+Id StorageSampledType(const EmitContext& ctx, StorageSampled sampled) {
+    switch (sampled) {
+    case StorageSampled::Signed:
+        return ctx.S32[1];
+    case StorageSampled::Unsigned:
+        return ctx.U32[1];
+    case StorageSampled::Float:
+        break;
+    }
+    return ctx.F32[1];
+}
+
 Id DefineVariable(EmitContext& ctx, Id type, std::optional<spv::BuiltIn> builtin,
                   spv::StorageClass storage_class, std::optional<Id> initializer = std::nullopt) {
     const Id pointer_type{ctx.TypePointer(storage_class, type)};
@@ -2046,7 +2107,8 @@ void EmitContext::DefineImageBuffers(const Info& info, u32& binding) {
     image_buffers.reserve(info.image_buffer_descriptors.size());
     for (const ImageBufferDescriptor& desc : info.image_buffer_descriptors) {
         const spv::ImageFormat format{GetImageFormat(desc.format)};
-        const Id sampled_type{desc.is_integer ? U32[1] : F32[1]};
+        const StorageSampled sampled{StorageSampledOf(desc.format, std::nullopt, desc.is_integer)};
+        const Id sampled_type{StorageSampledType(*this, sampled)};
         const Id image_type{
             TypeImage(sampled_type, spv::Dim::Buffer, false, false, false, 2, format)};
         const Id pointer_type{TypePointer(spv::StorageClass::UniformConstant, image_type)};
@@ -2062,7 +2124,8 @@ void EmitContext::DefineImageBuffers(const Info& info, u32& binding) {
             .image_type = image_type,
             .pointer_type = pointer_type,
             .count = desc.count,
-            .is_integer = desc.is_integer,
+            .is_integer = sampled != StorageSampled::Float,
+            .is_signed = sampled == StorageSampled::Signed,
         });
         if (profile.supported_spirv >= 0x00010400) {
             interfaces.push_back(id);
@@ -2112,7 +2175,9 @@ void EmitContext::DefineTextures(const Info& info, u32& binding, u32& separate_b
 void EmitContext::DefineImages(const Info& info, u32& binding, u32& scaling_index) {
     images.reserve(info.image_descriptors.size());
     for (const ImageDescriptor& desc : info.image_descriptors) {
-        const Id sampled_type{desc.is_integer ? U32[1] : F32[1]};
+        const StorageSampled sampled{
+            StorageSampledOf(desc.format, desc.read_format, desc.is_integer)};
+        const Id sampled_type{StorageSampledType(*this, sampled)};
         const Id image_type{ImageType(*this, desc, sampled_type)};
         if (desc.read_format && IsExtendedStorageFormat(*desc.read_format)) {
             AddCapability(spv::Capability::StorageImageExtendedFormats);
@@ -2130,7 +2195,8 @@ void EmitContext::DefineImages(const Info& info, u32& binding, u32& scaling_inde
             .image_type = image_type,
             .pointer_type = pointer_type,
             .count = desc.count,
-            .is_integer = desc.is_integer,
+            .is_integer = sampled != StorageSampled::Float,
+            .is_signed = sampled == StorageSampled::Signed,
             .has_read_format = desc.read_format.has_value(),
         });
         if (profile.supported_spirv >= 0x00010400) {
