@@ -10,6 +10,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 #include <span>
@@ -17,6 +18,7 @@
 #include <string>
 #include <thread>
 #include <tuple>
+#include <unordered_set>
 #include <vector>
 
 #include <boost/crc.hpp>
@@ -333,9 +335,22 @@ TEST_CASE("Carried native records rebuild ambiguous header-offset classification
                 REQUIRE(env.ReadTexturePixelFormat(3) == Shader::TexturePixelFormat::R16_FLOAT);
                 REQUIRE_FALSE(env.LacksRecordedValue(ReadProperties));
                 if (!current && native && program_id != 0x04008E001F098000ULL) {
-                    REQUIRE_THROWS_AS(env.ReadTextureType(5), Shader::LogicError);
+                    // Whether each missing read leaves the record incomplete on another host
+                    const auto conclusive_elsewhere = [](const auto& read) -> std::optional<bool> {
+                        try {
+                            static_cast<void>(read());
+                        } catch (const VideoCommon::MissingRecordedValue& missing) {
+                            return missing.ConclusiveFor(ReadProperties ^ 1);
+                        }
+                        return std::nullopt;
+                    };
+                    REQUIRE(conclusive_elsewhere([&] { return env.ReadTextureType(5); }) == false);
                     REQUIRE_FALSE(env.LacksRecordedValue(ReadProperties ^ 1));
-                    REQUIRE_THROWS_AS(env.ReadTextureType(0xbe000), Shader::LogicError);
+                    // A dropped value counts wherever the record was made.
+                    REQUIRE(conclusive_elsewhere([&] { return env.ReadTextureType(0xbe000); }) ==
+                            true);
+                    REQUIRE(conclusive_elsewhere(
+                                [&] { return env.ReadTexturePixelFormat(0xbe000); }) == true);
                     REQUIRE_THROWS_AS(env.ReadTexturePixelFormat(0xbe000), Shader::LogicError);
                     REQUIRE(env.LacksRecordedValue(ReadProperties));
                     REQUIRE(env.LacksRecordedValue(ReadProperties ^ 1));
@@ -625,6 +640,39 @@ TEST_CASE("Shader cache v2: a record reads again at its offset until a compactio
 
     REQUIRE(V2::CompactLog(file) == V2::WriteResult::Written);
     REQUIRE_FALSE(V2::ReadRecordPayload(file, last.kind, last.key, last.offset, size));
+}
+
+TEST_CASE("Shader cache v2: an incomplete prebuild record goes while its draw's record stays",
+          "[video_core][shader_cache_v2]") {
+    TempDir temp;
+    const auto file = temp.path / "cache.bin";
+    std::unordered_set<u64> incomplete_prebuilds;
+    {
+        V2::CacheWriter writer{file};
+        for (u64 i = 0; i < 4; ++i) {
+            writer.Append(RecordKind::Graphics, i, TestPayload(i));
+        }
+        REQUIRE(writer.Drain(5s));
+        // The prebuild finds records 1 and 2 incomplete; the game then draws the first of them,
+        // which records its pipeline again (CreateGraphicsPipeline).
+        Vulkan::RemoveIncompletePrebuild(writer, 1, 0x100, incomplete_prebuilds);
+        Vulkan::RemoveIncompletePrebuild(writer, 2, 0x200, incomplete_prebuilds);
+        REQUIRE(incomplete_prebuilds.erase(0x100) == 1);
+        writer.Append(RecordKind::Graphics, 1, TestPayload(10));
+        REQUIRE(writer.Drain(5s));
+    }
+    REQUIRE(incomplete_prebuilds == std::unordered_set<u64>{0x200});
+    const V2::LogFile log = V2::ReadLogFile(file);
+    std::map<u64, std::vector<u8>> live;
+    for (const V2::LogRecord& record : log.parsed.live) {
+        REQUIRE(record.kind == RecordKind::Graphics);
+        live.emplace(record.key, std::vector<u8>(record.payload.begin(), record.payload.end()));
+    }
+    REQUIRE(live.size() == 3);
+    REQUIRE(live.at(0) == TestPayload(0));
+    REQUIRE(live.at(1) == TestPayload(10));
+    REQUIRE_FALSE(live.contains(2));
+    REQUIRE(live.at(3) == TestPayload(3));
 }
 
 TEST_CASE("Shader cache v2: two writers on one file lose no record",

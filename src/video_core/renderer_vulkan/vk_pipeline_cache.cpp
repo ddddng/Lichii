@@ -2122,7 +2122,8 @@ void PipelineCache::LoadPipelinesV2(u64 title_id,
                                                             incomplete);
                     if (incomplete) {
                         std::scoped_lock lock{incomplete_prebuilds_mutex};
-                        incomplete_prebuilds.insert(record.key.Hash());
+                        RemoveIncompletePrebuild(cache_v2->Writer(), record.record_key,
+                                                 record.key.Hash(), incomplete_prebuilds);
                     }
                     return pipeline;
                 } catch (const std::ios_base::failure&) {
@@ -2236,6 +2237,12 @@ void PipelineCache::LoadPipelinesV2(u64 title_id,
                 cache_v2->Writer().Append(RecordKind::Tombstone, read.key,
                                           CacheV2::TombstonePayload(read.kind));
             }
+        }
+        if (!state.incomplete.empty()) {
+            LOG_INFO(Render_Vulkan,
+                     "Shader cache v2: {} incomplete pipeline records removed; their pipelines "
+                     "are translated when the game uses them",
+                     state.incomplete.size());
         }
         const CacheV2::LogStats& stats = log->parsed.stats;
         compact = stats.dead_bytes != 0 && stats.dead_bytes >= stats.file_size / 4;
@@ -3663,6 +3670,19 @@ std::unique_ptr<GraphicsPipeline> PipelineCache::CreateGraphicsPipeline(
     pipeline->SetMappedPointers(std::move(mapped_pointers));
     return pipeline;
 
+} catch (const VideoCommon::MissingRecordedValue& exception) {
+    // A cache record's missing value, not a program to dump. An incomplete record is removed by
+    // the load (TranslateCachedGraphics); one made where translation reads other values stays
+    // for that host and fails again at each boot here, so it is reported.
+    if (exception.ConclusiveFor(host_info.EnvironmentReadProperties())) {
+        LOG_DEBUG(Render_Vulkan, "Pipeline record {:016x}: {}", key.Hash(), exception.what());
+    } else {
+        LOG_WARNING(Render_Vulkan,
+                    "Pipeline record {:016x}, made where translation reads other values, lacks "
+                    "one this host reads ({}); kept, and translated when the game draws it",
+                    key.Hash(), exception.what());
+    }
+    return nullptr;
 } catch (const Shader::Exception& exception) {
     auto hash = key.Hash();
     size_t env_index{0};
@@ -4138,6 +4158,12 @@ ComputePipelineCacheEntry PipelineCache::CreateComputePipeline(
              "Compute pipeline record shader={:#016x} pipeline={:#016x} has no native local memory "
              "layout; the program is translated when the game dispatches it",
              lookup.key.unique_hash, lookup.key.Hash());
+    return {.failure = exception.what()};
+} catch (const VideoCommon::MissingRecordedValue& exception) {
+    // A load can try a record more than once (RestoreCachedComputeLayouts): one it keeps although
+    // it lacks a value is reported once, by RestoreCachedComputeLayouts.
+    LOG_DEBUG(Render_Vulkan, "Compute pipeline record shader={:#016x} pipeline={:#016x}: {}",
+              lookup.key.unique_hash, lookup.key.Hash(), exception.what());
     return {.failure = exception.what()};
 } catch (const Shader::Exception& exception) {
     LOG_ERROR(Render_Vulkan, "Compute pipeline compilation failed shader={:#016x} pipeline={:#016x}: {}",

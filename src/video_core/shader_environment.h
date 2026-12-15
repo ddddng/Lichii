@@ -14,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <utility>
 #include "common/container/unordered_map.h"
 #include <vector>
 
@@ -232,6 +233,33 @@ private:
 std::optional<u32> ReadNativeGuardConstant(Tegra::Engines::KeplerCompute& compute,
                                          Tegra::MemoryManager& memory, u32 bank, u32 offset);
 
+/// A cache record lacks a value its translation reads (FileEnvironment, without a guess). Not a
+/// translation error, so pipeline creation dumps no program for it: the game's draw or dispatch
+/// translates the program from live state. Where the record was made decides what becomes of it
+/// (ConclusiveFor).
+class MissingRecordedValue final : public Shader::LogicError {
+public:
+    /// `recorded_read_properties` are the record's (FileEnvironment), `dropped` whether the load
+    /// dropped the value as stale.
+    template <typename... Args>
+    explicit MissingRecordedValue(std::optional<u32> recorded_read_properties_, bool dropped_,
+                                  const char* message, Args&&... args)
+        : Shader::LogicError{message, std::forward<Args>(args)...},
+          recorded_read_properties{recorded_read_properties_}, dropped{dropped_} {}
+
+    /// Whether the record is incomplete for a host with these `read_properties`, as
+    /// FileEnvironment::LacksRecordedValue tells after this read: made where translation reads
+    /// the same values, by a build that didn't record where, or the value dropped. Otherwise the
+    /// record was made where translation reads other values, and stays for that host.
+    [[nodiscard]] bool ConclusiveFor(u32 read_properties) const noexcept {
+        return dropped || !recorded_read_properties || *recorded_read_properties == read_properties;
+    }
+
+private:
+    std::optional<u32> recorded_read_properties;
+    bool dropped;
+};
+
 /// A cache record lacks the native compute local memory layout its translation reads: made before
 /// the layout was recorded, or a precache file entry, which records no reads. The game's dispatch
 /// translates the program from live state.
@@ -326,6 +354,11 @@ public:
     /// Whether a native compute translation asked for the local memory layout the record lacks
     [[nodiscard]] bool LacksLocalMemoryLayout() const noexcept {
         return lacks_local_memory_layout;
+    }
+
+    /// Whether the translator asked for a value the record lacks, wherever the record was made
+    [[nodiscard]] bool AskedMissingValue() const noexcept {
+        return lacks_recorded_value || lacks_dropped_value || lacks_local_memory_layout;
     }
 
     /// Whether the translator asked for a constant buffer value, texture or pointer classification
