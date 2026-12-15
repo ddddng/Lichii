@@ -718,6 +718,7 @@ if (ENABLE_OPENGL)
     # The shader recompiler has its GLASM backend
     target_compile_definitions(shader_translation_tests PRIVATE LICHII_TEST_GLASM)
 endif()
+target_sources(shader_translation_tests PRIVATE video_core/isberd_unhandled_fields.cpp)
 add_test(NAME shader_translation_tests COMMAND shader_translation_tests)
 if (ENABLE_OPENGL)
     # The GLASM backend is built into shader_recompiler only with OpenGL.
