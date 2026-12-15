@@ -924,7 +924,8 @@ TEST_CASE("8x16x16 cooperative HMMA runs each HMMA as one transposed product",
         const u32 base = index(load_a[2]);
         REQUIRE(tile_offset(index(load_b[2]), base) == 192);
         REQUIRE(tile_offset(index(load_c[2]), base) == 384);
-        REQUIRE(index(stores[0][0]) == index(load_c[2]));
+        // The store runs in the third chained HMMA, which computes its own OpIAdd(base, 384).
+        REQUIRE(constants.at(definitions.at(index(stores[0][0]))[3]) == 384);
         REQUIRE(constants.at(load_a[3]) == 1);     // ColumnMajor (A^T)
         REQUIRE(constants.at(load_b[3]) == 0);     // RowMajor (B^T)
         REQUIRE(constants.at(load_c[3]) == 1);     // ColumnMajor (C^T)
