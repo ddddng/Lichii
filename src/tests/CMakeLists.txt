@@ -786,3 +786,4 @@ if (ENABLE_OPENGL)
     set_source_files_properties(video_core/membar_cta_scope.cpp
         PROPERTIES COMPILE_DEFINITIONS LICHII_TEST_GL_BACKENDS)
 endif()
+target_sources(shader_translation_tests PRIVATE video_core/texture_track_loop.cpp)
