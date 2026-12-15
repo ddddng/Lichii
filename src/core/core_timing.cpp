@@ -87,7 +87,7 @@ s64 GuestNsToHostNs(s64 guest_ns) {
         host_ns = scaled_by(host_ns, limit, 100);
     }
     // Never truncate a positive guest timeout to 0 (SVC callers treat non-positive as infinite).
-    return (std::max)<s64>(host_ns, 1);
+    return (std::max)(host_ns, s64{1});
 }
 
 #if defined(ARCHITECTURE_x86_64)
