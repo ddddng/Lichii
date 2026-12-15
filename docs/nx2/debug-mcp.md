@@ -196,7 +196,9 @@ request at runtime found no sampled textures to read back. Now the pipelines kee
 a sampled capture, under either trigger. With `buffers: true` the capture also records the uniform
 and storage buffers the buffer cache bound for every draw and dispatch (`kind: buffer`, with stage,
 binding, GPU address and size; bytes deduplicated in `buffer_<hash>.bin.zst`, copied on the GPU
-when the GPU wrote the range) and each dispatch's group counts (`kind: launch`). This is the
+when the GPU wrote the range) and each dispatch's group counts (`kind: launch`). For a draw it also
+records the vertex (`type: vertex`, stage 6) and index (`type: index`, stage 7) buffers, whose host
+copies show data a compute shader built earlier in the frame. This is the
 buffer part of fix/oot-fog's frame dump (1ad14bebb8). `EDEN_NX2_FRAME_DUMP_SAMPLED` turns on both
 textures and buffers. At runtime they are separate, so diffing a constant buffer such as a fog
 `c5` across two captures does not pay for every texture readback. `FrameDump::TickFrame`
