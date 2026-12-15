@@ -729,6 +729,7 @@ if (ENABLE_OPENGL)
     target_sources(shader_translation_tests PRIVATE video_core/glsl_texture_gradient.cpp)
 endif()
 target_sources(shader_translation_tests PRIVATE video_core/shader_brx_track.cpp)
+target_sources(shader_translation_tests PRIVATE video_core/shared_memory_outside_compute.cpp)
 
 target_sources(shader_translation_tests PRIVATE video_core/texture_handle_shift_bound.cpp)
 if (NOT ANDROID)
