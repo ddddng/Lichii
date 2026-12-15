@@ -204,6 +204,8 @@ private slots:
             QtConfig reloaded_true{"qt-config", Config::ConfigType::GlobalConfig};
             QCOMPARE(UISettings::values.show_library_banner.GetValue(), true);
         }
+    }
+
     void WindowsChineseFallbackFont() {
 #ifndef _WIN32
         QSKIP("Windows Chinese fallback test");
@@ -259,6 +261,8 @@ private slots:
         label.ensurePolished();
         verify_fallback(label.font(), QStringLiteral("Lexend"));
 #endif
+    }
+
     void FullscreenHintDismissalAndPersistence() {
         QWidget anchor;
         anchor.resize(800, 600);
