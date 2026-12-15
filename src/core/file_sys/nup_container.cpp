@@ -342,14 +342,14 @@ struct NupDecompressCache {
     }
 
     /// Takes a spilled member's decoded size from the budget; fails, taking nothing, if it would
-    /// go past it or leave less than SpillFreeSpaceMargin free (`available`, when known) on the
-    /// disk after accounting for previously admitted members' unwritten spill growth.
-    SpillReserveStatus ReserveSpill(NupMember& member, u64 size, std::optional<u64> available) {
+    /// go past it or leave less than SpillFreeSpaceMargin free on the disk after accounting for
+    /// previously admitted members' unwritten spill growth.
+    SpillReserveStatus ReserveSpill(NupMember& member, u64 size) {
         std::scoped_lock lock{mutex};
         if (size > spill_budget - spill_reserved) {
             return SpillReserveStatus::OverBudget;
         }
-        if (available) {
+        if (const auto available = FreeSpaceAt(spill_dir)) {
             if (*available < NupContainer::SpillFreeSpaceMargin) {
                 return SpillReserveStatus::LowFreeSpace;
             }
@@ -585,8 +585,7 @@ private:
                 if (spilled) {
                     std::error_code ec;
                     std::filesystem::create_directories(cache->spill_dir, ec);
-                    const auto reserve_status =
-                        cache->ReserveSpill(member, uncompressed_size, FreeSpaceAt(cache->spill_dir));
+                    const auto reserve_status = cache->ReserveSpill(member, uncompressed_size);
                     if (reserve_status == NupDecompressCache::SpillReserveStatus::LowFreeSpace) {
                         LOG_ERROR(Loader,
                                   "NUP zstd decompression of {} deferred: insufficient free disk "

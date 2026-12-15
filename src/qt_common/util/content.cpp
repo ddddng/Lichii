@@ -588,13 +588,13 @@ void ImportDataDir(FrontendCommon::DataManager::DataDir data_dir, const std::str
                         tr("Data was imported successfully, but the previous backup could not be "
                            "removed automatically:\n%1\n\nYou may delete it manually.")
                             .arg(backup_str));
-            } else if (cancelled) {
-                Information(tr("Import Cancelled"), tr("Import was cancelled by the user."));
             } else if (!backup_str.isEmpty()) {
                 Critical(tr("Import Failed"),
                          tr("The import failed and the previous data could not be restored "
                             "automatically. Your previous data is preserved at:\n%1")
                              .arg(backup_str));
+            } else if (cancelled) {
+                Information(tr("Import Cancelled"), tr("Import was cancelled by the user."));
             } else {
                 Critical(tr("Import Failed"),
                          tr("Ensure you have read permissions on the targeted directory and try "
