@@ -936,7 +936,10 @@ void EmitContext::DefineSharedMemoryFunctions(const IR::Program& program) {
 
 void EmitContext::DefineAttributeMemAccess(const Info& info) {
     const auto make_load{[&] {
-        const bool is_array{stage == Stage::Geometry};
+        // Inputs are arrays of vertices in these stages (DefineInput), and EmitGetAttributeIndexed
+        // passes the vertex.
+        const bool is_array{stage == Stage::TessellationControl ||
+                            stage == Stage::TessellationEval || stage == Stage::Geometry};
         const Id end_block{OpLabel()};
         const Id default_label{OpLabel()};
 
@@ -1027,6 +1030,8 @@ void EmitContext::DefineAttributeMemAccess(const Info& info) {
         return func;
     }};
     const auto make_store{[&] {
+        // Tessellation control outputs are arrays of vertices and would need the invocation
+        // index, but an indexed store there is refused when translated (AST).
         const Id end_block{OpLabel()};
         const Id default_label{OpLabel()};
 
