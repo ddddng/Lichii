@@ -373,6 +373,7 @@ add_executable(tests
     video_core/vertex_repack.cpp
     video_core/vk_texel_buffer_range.cpp
     video_core/ampere_lowering.cpp
+    video_core/ampere_register_pressure.cpp
     video_core/ampere_physical_attributes.cpp
     video_core/ampere_geometry.cpp
     video_core/ampere_i2f.cpp

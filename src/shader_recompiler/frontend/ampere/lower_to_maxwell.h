@@ -322,7 +322,10 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
         RegisterPressure pressure{insn};
         bool requires_shadow = false;
         for (u32 bit : {16U, 24U, 32U, 64U}) {
-            if (opcode == 0x81c) break;
+            if (opcode == 0x81c || opcode == 0x918 || opcode == 0x941 || opcode == 0x942 ||
+                opcode == 0x945 || opcode == 0x947 || opcode == 0x948 || opcode == 0x94d ||
+                opcode == 0xf55 || opcode == 0xf56)
+                break;
             // Bits 32-39 name a register in register forms and in these opcodes: TEX/TLD, TXD's
             // gradients, and the data operand of the stores, ISBEWR (0x927), the global atomic
             // (0x9a8), RED (0x98e) and SURED (0x59f), all listed with operand 32 in RegisterPressure.
