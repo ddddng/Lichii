@@ -5,15 +5,20 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QFile>
+#include <QFontDatabase>
+#include <QGlyphRun>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRawFont>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
 #include "common/fs/path_util.h"
 #include "common/fs/profile_migration.h"
 #include "common/scope_exit.h"
+#include <QTextLayout>
 #include "common/settings.h"
 #include "frontend_common/profile_import.h"
 #include "lichii/configuration/shared_widget.h"
@@ -21,6 +26,7 @@
 #include "lichii/spotlight/settings_page.h"
 #include "qt_common/config/qt_config.h"
 #include "qt_common/config/uisettings.h"
+#include "lichii/spotlight/theme.h"
 
 namespace {
 
@@ -195,6 +201,61 @@ private slots:
             QtConfig reloaded_true{"qt-config", Config::ConfigType::GlobalConfig};
             QCOMPARE(UISettings::values.show_library_banner.GetValue(), true);
         }
+    void WindowsChineseFallbackFont() {
+#ifndef _WIN32
+        QSKIP("Windows Chinese fallback test");
+#else
+        const QString yahei = QStringLiteral("Microsoft YaHei");
+        if (!QFontDatabase::hasFamily(yahei)) {
+            const QString msyh_path = QStringLiteral("C:/Windows/Fonts/msyh.ttc");
+            if (!QFile::exists(msyh_path)) {
+                QSKIP("Microsoft YaHei font not available on this host");
+            }
+            const int id = QFontDatabase::addApplicationFont(msyh_path);
+            QVERIFY2(id != -1, "Failed to load C:/Windows/Fonts/msyh.ttc");
+        }
+        QVERIFY(QFontDatabase::hasFamily(yahei));
+
+        Spotlight::LoadFonts();
+
+        const QString sample = QStringLiteral("Lichii \u4e2d\u6587");
+        const auto verify_fallback = [&](const QFont& font, const QString& expected_latin) {
+            QTextLayout layout(sample, font);
+            layout.beginLayout();
+            layout.createLine();
+            layout.endLayout();
+
+            bool saw_latin = false;
+            bool saw_cjk = false;
+            for (const QGlyphRun& run :
+                 layout.glyphRuns(-1, -1, QTextLayout::RetrieveStringIndexes)) {
+                const QString family = run.rawFont().familyName();
+                for (const int index : run.stringIndexes()) {
+                    const QChar ch = sample.at(index);
+                    if (ch.isLetter() && ch.unicode() < 0x80) {
+                        saw_latin = true;
+                        QCOMPARE(family, expected_latin);
+                    } else if (ch.unicode() >= 0x4e00 && ch.unicode() <= 0x9fff) {
+                        saw_cjk = true;
+                        QVERIFY2(family.startsWith(yahei),
+                                 qPrintable(QStringLiteral("Expected Microsoft YaHei, got %1")
+                                                .arg(family)));
+                        QVERIFY(family != QStringLiteral("SimSun"));
+                    }
+                }
+            }
+            QVERIFY(saw_latin);
+            QVERIFY(saw_cjk);
+        };
+
+        verify_fallback(Spotlight::Font(13), QStringLiteral("Lexend"));
+        verify_fallback(Spotlight::DisplayFont(24), QStringLiteral("Cal Sans"));
+
+        QLabel label(sample);
+        label.setStyleSheet(QStringLiteral("font: 600 13px \"Lexend\";"));
+        label.ensurePolished();
+        verify_fallback(label.font(), QStringLiteral("Lexend"));
+#endif
     }
 };
 
