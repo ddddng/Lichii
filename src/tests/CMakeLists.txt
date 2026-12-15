@@ -691,7 +691,9 @@ if (NOT ANDROID)
         common/online_speed.cpp
         common/recommended_settings.cpp
         common/resolution_scaling.cpp
+        frontend_common/data_manager.cpp
         frontend_common/settings_transfer.cpp
+        ../frontend_common/data_manager.cpp
         ../frontend_common/profile_import.cpp
         ../frontend_common/config.cpp
         ../frontend_common/recommended_settings.cpp
