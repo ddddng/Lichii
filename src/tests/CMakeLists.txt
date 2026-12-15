@@ -719,6 +719,7 @@ add_test(NAME shader_translation_tests COMMAND shader_translation_tests)
 if (ENABLE_OPENGL)
     # The GLASM backend is built into shader_recompiler only with OpenGL.
     target_sources(shader_translation_tests PRIVATE video_core/glasm_f2i_double_select.cpp)
+    target_sources(shader_translation_tests PRIVATE video_core/glasm_texture_gradient_3d.cpp)
 endif()
 
 target_sources(shader_translation_tests PRIVATE video_core/texture_handle_shift_bound.cpp)
