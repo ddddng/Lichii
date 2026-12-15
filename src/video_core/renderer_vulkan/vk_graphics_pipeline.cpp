@@ -2386,6 +2386,17 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed, std::optional<PreparedBind
             }
             return gpu_memory->Read<u32>(addr);
         }};
+        const auto read_cbuf_word{[&](u32 cbuf_index, u32 offset) -> u32 {
+            if (cbuf_index == 17 && !cbufs[17].enabled) {
+                const auto& tables{maxwell3d->root_tables.tables};
+                if (maxwell3d->root_tables.loaded && offset % 4 == 0 &&
+                    offset < sizeof(tables)) {
+                    return tables[offset / 256][(offset % 256) / 4];
+                }
+                return 0;
+            }
+            return read_u32(cbufs[cbuf_index].address + offset);
+        }};
         const auto read_handle{[&](const auto& desc, u32 index) {
             if (desc.handle_program != ~0U) {
                 // Read by the shader from a storage buffer: computed for this draw.
@@ -2395,24 +2406,24 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed, std::optional<PreparedBind
                 note_computed(desc, index, value);
                 return TexturePair(value, via_header_index);
             }
-            ASSERT(cbufs[desc.cbuf_index].enabled);
+            ASSERT(cbufs[desc.cbuf_index].enabled ||
+                   (desc.cbuf_index == 17 && maxwell3d->root_tables.loaded));
             const u32 index_offset{index << desc.size_shift};
             const u32 offset{desc.cbuf_offset + index_offset};
-            const GPUVAddr addr{cbufs[desc.cbuf_index].address + offset};
             if constexpr (std::is_same_v<decltype(desc), const Shader::TextureDescriptor&> ||
                           std::is_same_v<decltype(desc), const Shader::TextureBufferDescriptor&>) {
                 if (desc.has_secondary) {
-                    ASSERT(cbufs[desc.secondary_cbuf_index].enabled);
+                    ASSERT(cbufs[desc.secondary_cbuf_index].enabled ||
+                           (desc.secondary_cbuf_index == 17 && maxwell3d->root_tables.loaded));
                     const u32 second_offset{desc.secondary_cbuf_offset};
-                    const GPUVAddr separate_addr{cbufs[desc.secondary_cbuf_index].address +
-                                                 second_offset};
-                    const u32 lhs_raw{read_u32(addr) << desc.shift_left};
-                    const u32 rhs_raw{read_u32(separate_addr) << desc.secondary_shift_left};
+                    const u32 lhs_raw{read_cbuf_word(desc.cbuf_index, offset) << desc.shift_left};
+                    const u32 rhs_raw{read_cbuf_word(desc.secondary_cbuf_index, second_offset)
+                                      << desc.secondary_shift_left};
                     const u32 raw{lhs_raw | rhs_raw};
                     return TexturePair(raw, via_header_index);
                 }
             }
-            return TexturePair(read_u32(addr), via_header_index);
+            return TexturePair(read_cbuf_word(desc.cbuf_index, offset), via_header_index);
         }};
         // A large array of handles read from a constant buffer: resolved from the per-thread
         // cache while its bytes, sampler word and sampler table are unchanged (HandleArrayEntry).

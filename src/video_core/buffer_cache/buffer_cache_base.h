@@ -1280,7 +1280,9 @@ private:
     [[nodiscard]] Binding StorageBufferBinding(GPUVAddr ssbo_addr, u32 cbuf_index, bool is_written,
                                                bool native_pointer = false,
                                                bool table_pointer = false,
-                                               bool compute = false, bool sized = false) const;
+                                               bool compute = false, bool sized = false,
+                                               std::optional<u64> resolved_addr = std::nullopt,
+                                               std::optional<u64> resolved_size = std::nullopt) const;
 
     void TraceTablePointer(bool compute, size_t stage, size_t ssbo_index, u32 cbuf_index,
                            u32 cbuf_offset, u32 indirect_offset, GPUVAddr holder,
