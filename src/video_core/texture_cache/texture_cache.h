@@ -3062,11 +3062,13 @@ Extent2D TextureCache<P>::RenderTargetsSize(bool targets_changed, u32 bounding_s
 }
 
 template <class P>
-typename P::Framebuffer* TextureCache<P>::GetFramebuffer() {
-    if (last_framebuffer_id && last_framebuffer_serial == render_targets_serial) {
+typename P::Framebuffer* TextureCache<P>::GetFramebuffer(u8 color_slots) {
+    if (last_framebuffer_id && last_framebuffer_serial == render_targets_serial &&
+        last_framebuffer_color_slots == color_slots) {
         return &slot_framebuffers[last_framebuffer_id];
     }
-    const FramebufferId framebuffer_id = GetFramebufferId(render_targets);
+    const FramebufferId framebuffer_id = GetFramebufferId(render_targets.WithColorSlots(color_slots));
+    last_framebuffer_color_slots = color_slots;
     last_framebuffer_id = framebuffer_id;
     last_framebuffer_serial = render_targets_serial;
     return &slot_framebuffers[framebuffer_id];
