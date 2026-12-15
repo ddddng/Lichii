@@ -702,6 +702,7 @@ if (ENABLE_OPENGL)
     target_sources(shader_translation_tests PRIVATE video_core/glasm_f2i_double_select.cpp)
 endif()
 
+target_sources(shader_translation_tests PRIVATE video_core/texture_handle_shift_bound.cpp)
 if (NOT ANDROID)
     target_sources(tests PRIVATE audio_core/sdl_sink_audio_ref.cpp
                                  input_common/joycon_subcommand_response.cpp
