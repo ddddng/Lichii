@@ -1474,6 +1474,9 @@ void ConfigureDialog::BuildGeneral(int general, int controls) {
                  QStringLiteral("system_title_bar|%1|%2")
                      .arg(tr("Use system title bar"),
                           tr("Your desktop draws the title bar. Restart Lichii to apply.")),
+                 QStringLiteral("show_fullscreen_hint|%1|%2")
+                     .arg(tr("Show fullscreen controls hint"),
+                          tr("How to open the in-game menu and leave fullscreen")),
                  QStringLiteral("enable_gamemode|%1|%2").arg(tr("Gamemode"), tr("Linux")),
                  QStringLiteral("gui_force_x11|%1|%2")
                      .arg(tr("Force X11"), tr("Linux, when Wayland misbehaves"))},

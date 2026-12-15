@@ -8,6 +8,7 @@ add_executable(qt_settings_tests
     ../../lichii/game/search_field.cpp
     ../../lichii/spotlight/dialog.cpp
     ../../lichii/spotlight/dither.cpp
+    ../../lichii/spotlight/fullscreen_hint.cpp
     ../../lichii/spotlight/menu.cpp
     ../../lichii/spotlight/quick_settings.cpp
     ../../lichii/spotlight/settings_page.cpp
