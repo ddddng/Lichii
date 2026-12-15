@@ -175,6 +175,7 @@ struct CooperativeHmmaTypes {
     Id matrix_c{};
     Id matrix_f32{}; ///< The fp32 accumulator of 8x8 tiles, unset for the other shapes
     Id product{};    ///< The type multiply-adds return
+    u32 rows{16};    ///< Rows of A and the accumulator (8 for the transposed 8x16x16 products)
 };
 
 class EmitContext final : public Sirit::Module {

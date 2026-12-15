@@ -9,6 +9,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
 
@@ -473,17 +474,20 @@ std::map<u32, u32> Constants(const std::vector<u32>& code) {
     return constants;
 }
 
-void RequireHmmaMatrixTypes(const std::vector<u32>& code, u32 columns = 8) {
+// Requires exactly the A (rows x 16), B (16 x columns) and accumulator (rows x columns) types.
+void RequireHmmaMatrixTypes(const std::vector<u32>& code, u32 columns = 8, u32 rows = 16) {
     const auto constants = Constants(code);
     const auto types = Instructions(code, OP_TYPE_COOPERATIVE_MATRIX);
     REQUIRE(types.size() == 3);
+    std::array<u32, 3> rows_by_use{};
     std::array<u32, 3> columns_by_use{};
     for (const auto& words : types) {
         REQUIRE(words.size() == 6);
         REQUIRE(constants.at(words[2]) == 3); // Subgroup scope
-        REQUIRE(constants.at(words[3]) == 16);
+        rows_by_use.at(constants.at(words[5])) = constants.at(words[3]);
         columns_by_use.at(constants.at(words[5])) = constants.at(words[4]);
     }
+    REQUIRE(rows_by_use == std::array<u32, 3>{rows, 16, rows});          // A, B, accumulator
     REQUIRE(columns_by_use == std::array<u32, 3>{16, columns, columns}); // A, B, accumulator
 }
 
@@ -867,6 +871,61 @@ TEST_CASE("16x16x16 cooperative HMMA runs both depths through shared memory",
         REQUIRE(Instructions(code, 57).empty());  // OpFunctionCall
         REQUIRE(Instructions(code, 345).empty()); // OpGroupNonUniformShuffle
         REQUIRE(fixture.program.shared_memory_size == 2 * 384 * 4);
+    }
+}
+
+// Intel Xe2's only fp16 shape: each HMMA is one transposed product, D^T = B^T A^T + C^T.
+TEST_CASE("8x16x16 cooperative HMMA runs each HMMA as one transposed product",
+          "[video_core][tensor][ampere]") {
+    for (const auto& [depth, version] : {std::pair{16U, 0x00010500U}, std::pair{16U, 0x00010600U},
+                                        std::pair{8U, 0x00010600U}}) {
+        TensorProgram fixture{3, depth};
+        fixture.profile.supported_spirv = version;
+        fixture.profile.support_cooperative_hmma_8x16x16 = true;
+        const auto code = fixture.Emit("cooperative-8x16x16-k" + std::to_string(depth) + "-" +
+                                       std::to_string(version));
+        REQUIRE(code[1] == version);
+        REQUIRE(HasCapability(code, CAPABILITY_COOPERATIVE_MATRIX));
+        RequireVulkanMemoryModel(code);
+        RequireHmmaMatrixTypes(code, 16, 8);
+        REQUIRE(fixture.program.info.uses_cooperative_matrix);
+        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_LOAD).size() == 9);
+        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_MUL_ADD).size() == 3);
+        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_STORE).size() == 3);
+        REQUIRE(Instructions(code, 57).empty());  // OpFunctionCall
+        REQUIRE(Instructions(code, 345).empty()); // OpGroupNonUniformShuffle
+        REQUIRE(fixture.program.shared_memory_size == 2 * 384 * 4);
+        // The access chain index of each shared-memory pointer: the A tile is the subgroup's base,
+        // B and C are OpIAdd(base, 128) and OpIAdd(base, 256).
+        std::map<u32, std::vector<u32>> definitions;
+        for (const u32 opcode : {65U, 128U}) { // OpAccessChain, OpIAdd
+            for (auto& words : Instructions(code, opcode)) {
+                definitions.emplace(words[1], std::move(words));
+            }
+        }
+        const auto constants = Constants(code);
+        const auto index = [&](u32 pointer) { return definitions.at(pointer).back(); };
+        const auto tile_offset = [&](u32 id, u32 base) {
+            const auto& add = definitions.at(id);
+            return add[2] == base ? constants.at(add[3]) : ~0U;
+        };
+        const auto loads = Instructions(code, OP_COOPERATIVE_MATRIX_LOAD);
+        const auto stores = Instructions(code, OP_COOPERATIVE_MATRIX_STORE);
+        for (size_t hmma = 0; hmma < 3; ++hmma) {
+            // B^T from the B tile (row-major), A^T from the A tile and C^T from the C tile
+            // (column-major), and D^T stored column-major over C.
+            const auto& lhs = loads[hmma * 3];
+            const auto& rhs = loads[hmma * 3 + 1];
+            const auto& accumulator = loads[hmma * 3 + 2];
+            const u32 base = index(rhs[2]);
+            REQUIRE(tile_offset(index(lhs[2]), base) == 128);
+            REQUIRE(tile_offset(index(accumulator[2]), base) == 256);
+            REQUIRE(index(stores[hmma][0]) == index(accumulator[2]));
+            REQUIRE(constants.at(lhs[3]) == 0);         // RowMajor
+            REQUIRE(constants.at(rhs[3]) == 1);         // ColumnMajor
+            REQUIRE(constants.at(accumulator[3]) == 1); // ColumnMajor
+            REQUIRE(constants.at(stores[hmma][2]) == 1);
+        }
     }
 }
 
