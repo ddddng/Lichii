@@ -19,7 +19,7 @@ add_executable(qt_settings_tests
 )
 target_include_directories(qt_settings_tests PRIVATE ../..)
 target_link_libraries(qt_settings_tests PRIVATE
-    common core qt_common frontend_common video_core Qt6::Widgets Qt6::Test ${PLATFORM_LIBRARIES}
+    common core qt_common frontend_common input_common video_core Qt6::Widgets Qt6::Test ${PLATFORM_LIBRARIES}
 )
 if(WIN32)
     target_link_libraries(qt_settings_tests PRIVATE dwmapi)

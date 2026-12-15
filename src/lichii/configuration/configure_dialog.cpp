@@ -1526,6 +1526,9 @@ void ConfigureDialog::BuildGeneral(int general, int controls) {
                  QStringLiteral("show_size|%1").arg(tr("Size column")),
                  QStringLiteral("show_types|%1").arg(tr("Format column")),
                  QStringLiteral("show_play_time|%1").arg(tr("Play time column")),
+                 QStringLiteral("show_library_banner|%1|%2")
+                     .arg(tr("Show game banner"),
+                          tr("Banner and background artwork above the library")),
                  QStringLiteral("steamgriddb_auto_art|%1|%2")
                      .arg(tr("Download artwork automatically"),
                           tr("Banners and missing icons from SteamGridDB")),
