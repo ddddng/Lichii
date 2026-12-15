@@ -669,6 +669,7 @@ endif()
 add_executable(shader_translation_tests
     video_core/sparse_gather_operands.cpp
     video_core/stage_translation.cpp
+    video_core/tcs_invocation_id.cpp
     ../video_core/shader_jobs.cpp
     video_core/storage_atomic_exchange64.cpp
     video_core/tess_indexed_attribute_load.cpp
