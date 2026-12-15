@@ -697,6 +697,7 @@ add_executable(shader_translation_tests
     video_core/constant_buffer_binding_bound.cpp
     video_core/sparse_gather_operands.cpp
     video_core/texture_gradient_1d.cpp
+    video_core/texture_bound_buffer_bank.cpp
     video_core/stage_translation.cpp
     video_core/tcs_invocation_id.cpp
     ../video_core/shader_jobs.cpp
