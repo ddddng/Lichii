@@ -76,17 +76,27 @@ bool RemoveDisposableDir(const fs::path& dir) {
 }
 
 fs::path ResolveImportTarget(const fs::path& raw_path) {
-    fs::path path = Common::FS::RemoveTrailingSeparators(raw_path);
-    while (!path.empty() && path.filename() == ".") {
-        path = Common::FS::RemoveTrailingSeparators(path.parent_path());
+    const auto is_root_or_empty = [](const fs::path& p) {
+        return p.empty() || p == p.root_path() || p == p.parent_path();
+    };
+    if (is_root_or_empty(raw_path)) {
+        return {};
     }
-    if (path.empty() || path == path.root_path() || path == path.parent_path()) {
+    fs::path path = Common::FS::RemoveTrailingSeparators(raw_path);
+    while (!is_root_or_empty(path) && path.filename() == ".") {
+        const fs::path parent = path.parent_path();
+        if (is_root_or_empty(parent)) {
+            return {};
+        }
+        path = Common::FS::RemoveTrailingSeparators(parent);
+    }
+    if (is_root_or_empty(path)) {
         return {};
     }
     std::error_code ec;
     if (path.filename() == "..") {
         path = fs::weakly_canonical(path, ec);
-        if (ec) {
+        if (ec || is_root_or_empty(path)) {
             return {};
         }
         path = Common::FS::RemoveTrailingSeparators(path);
@@ -98,8 +108,8 @@ fs::path ResolveImportTarget(const fs::path& raw_path) {
         }
         path = resolved_parent / filename;
     }
-    if (path.empty() || !path.has_filename() || path == path.root_path() ||
-        path == path.parent_path() || path.filename() == "." || path.filename() == "..") {
+    if (is_root_or_empty(path) || !path.has_filename() || path.filename() == "." ||
+        path.filename() == "..") {
         return {};
     }
     return path;
