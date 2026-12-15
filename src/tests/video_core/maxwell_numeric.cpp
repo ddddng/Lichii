@@ -235,7 +235,8 @@ struct NumericProgram {
         case Opcode::FPIsNan16:
         case Opcode::FPIsNan32:
         case Opcode::FPIsNan64: return std::isnan(f(0));
-        case Opcode::FPOrdGreaterThanEqual32: return f(0) >= f(1);
+        case Opcode::FPOrdGreaterThanEqual32:
+        case Opcode::FPOrdGreaterThanEqual64: return f(0) >= f(1);
         case Opcode::FPMul32: return fp(f(0) * f(1));
         case Opcode::FPFma32: return fp(std::fma(f32(f(0)), f32(f(1)), f32(f(2))));
         case Opcode::ConvertF16F32:
@@ -420,6 +421,126 @@ TEST_CASE("Maxwell F32 to U64 never converts an out-of-range operand", "[shader]
                         expected = static_cast<u64>(rounded);
                     }
                     REQUIRE(program.Run(bits) == expected);
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Maxwell F64 to 64-bit integers never converts an out-of-range operand",
+          "[shader][maxwell][numeric]") {
+    // u64 max and s64 max as doubles are 2^64 and 2^63, so a clamp to them converted an
+    // out-of-range value. Operands at and around both limits, and those the clamp must not see.
+    const std::array<f64, 25> inputs{
+        0.0, -0.0, 0.5, -0.5, 1.5, -1.0, 0x1p62, std::nextafter(0x1p63, 0.0), 0x1p63,
+        std::nextafter(0x1p63, 0x1p64), std::nextafter(0x1p64, 0.0), 0x1p64,
+        std::nextafter(0x1p64, 0x1p65), 0x1p65, -0x1p63, std::nextafter(-0x1p63, -0x1p64),
+        -0x1p64, std::numeric_limits<f64>::max(), -std::numeric_limits<f64>::max(),
+        std::numeric_limits<f64>::infinity(), -std::numeric_limits<f64>::infinity(),
+        std::numeric_limits<f64>::quiet_NaN(), -std::numeric_limits<f64>::quiet_NaN(),
+        std::numeric_limits<f64>::denorm_min(), 4503599627370495.5};
+    for (bool sign : {false, true}) {
+        for (u32 rounding = 0; rounding < 4; ++rounding) {
+            NumericProgram program{false, 3, rounding, sign, 3};
+            for (const f64 input : inputs) {
+                const f64 rounded = rounding == 0 ? std::nearbyint(input)
+                                    : rounding == 1 ? std::floor(input)
+                                    : rounding == 2 ? std::ceil(input) : std::trunc(input);
+                u64 expected;
+                if (std::isnan(input)) {
+                    expected = 0;
+                } else if (rounded >= (sign ? 0x1p63 : 0x1p64)) {
+                    expected = sign ? 0x7fffffffffffffffULL : ~u64{0};
+                } else if (rounded <= (sign ? -0x1p63 : 0.0)) {
+                    expected = sign ? 0x8000000000000000ULL : 0;
+                } else {
+                    expected = sign ? static_cast<u64>(static_cast<s64>(rounded))
+                                    : static_cast<u64>(rounded);
+                }
+                CAPTURE(sign, rounding, input);
+                REQUIRE(program.Run(std::bit_cast<u64>(input)) == expected);
+            }
+        }
+    }
+}
+
+TEST_CASE("Maxwell F2I from F16 and F32 never converts an out-of-range operand",
+          "[shader][maxwell][numeric]") {
+    // Around each limit of the 32-bit and 64-bit conversions, infinities, NaN, and values that
+    // round across 16-bit bounds, in every rounding mode, with and without the absolute value and
+    // negation modifiers. F32 to U64 has its own test.
+    const std::array<u32, 34> f32_inputs{
+        0x00000000U, 0x80000000U, 0x3f000000U, 0xbf000000U, 0x3fc00000U, 0xbfc00000U,
+        0x40200000U, 0xc0200000U, 0x46fffe00U, 0xc7000100U, 0x477fff80U, 0x4effffffU,
+        0x4f000000U, 0x4f000001U, 0xcf000000U, 0xcf000001U, 0x4f7fffffU, 0x4f800000U,
+        0x4f800001U, 0x5effffffU, 0x5f000000U, 0x5f000001U, 0xdf000000U, 0xdf000001U,
+        0x5f7fffffU, 0x5f800000U, 0x60000000U, 0x7f7fffffU, 0xff7fffffU, 0x7f800000U,
+        0xff800000U, 0x7fc00000U, 0xffc01234U, 0x7f801234U};
+    const std::array<u16, 17> f16_inputs{0x0000, 0x8000, 0x3800, 0xb800, 0x3e00, 0xbe00, 0x4100,
+                                         0x77ff, 0x7800, 0xf800, 0xf801, 0x7bff, 0xfbff, 0x7c00,
+                                         0xfc00, 0x7e00, 0xfe01};
+    const auto expect = [](f64 value, u32 rounding, bool is_signed, u32 width) -> u64 {
+        if (std::isnan(value)) {
+            // NaN converts to the integer minimum for 64-bit destinations and to 0 otherwise
+            return width == 64 ? 0x8000000000000000ULL : 0;
+        }
+        const f64 rounded = rounding == 0 ? std::nearbyint(value)
+                            : rounding == 1 ? std::floor(value)
+                            : rounding == 2 ? std::ceil(value) : std::trunc(value);
+        const f64 limit = std::ldexp(1.0, static_cast<int>(width - (is_signed ? 1 : 0)));
+        if (rounded >= limit) {
+            return is_signed ? (u64{1} << (width - 1)) - 1 : ~u64{0} >> (64 - width);
+        }
+        if (!is_signed) {
+            return rounded <= 0.0 ? 0 : static_cast<u64>(rounded);
+        }
+        const s64 clamped = rounded < -limit ? -static_cast<s64>((u64{1} << (width - 1)) - 1) - 1
+                                             : static_cast<s64>(rounded);
+        return static_cast<u64>(clamped) & (~u64{0} >> (64 - std::max(width, 32U)));
+    };
+    for (const u32 source_format : {1U, 2U}) {
+        for (const u32 format : {1U, 2U, 3U}) {
+            const u32 width = format == 1 ? 16 : format == 2 ? 32 : 64;
+            for (const bool is_signed : {false, true}) {
+                if (source_format == 2 && format == 3 && !is_signed) {
+                    continue;
+                }
+                for (u32 modifiers = 0; modifiers < 4 * 4; ++modifiers) {
+                    // The rounding mode, and the operand's absolute value and negation
+                    const u32 rounding = modifiers % 4;
+                    const bool negate = (modifiers & 4) != 0;
+                    const bool absolute = (modifiers & 8) != 0;
+                    NumericProgram program{
+                        false, format, rounding, is_signed, source_format, negate, absolute};
+                    const auto check = [&](u64 input, f64 value) {
+                        INFO("source " << source_format << " format " << format << " signed "
+                                       << is_signed << " rounding " << rounding << " negate "
+                                       << negate << " absolute " << absolute << " input "
+                                       << input);
+                        if (absolute) {
+                            value = std::abs(value);
+                        }
+                        if (negate) {
+                            value = -value;
+                        }
+                        const u64 result = program.Run(input);
+                        const u64 expected = expect(value, rounding, is_signed, width);
+                        if (width == 64) {
+                            REQUIRE(result == expected);
+                        } else {
+                            REQUIRE(u32(result) == u32(expected));
+                            REQUIRE(u32(result >> 32) == 0xdeadbeefU);
+                        }
+                    };
+                    if (source_format == 1) {
+                        for (const u16 bits : f16_inputs) {
+                            check(bits, HalfValue(bits));
+                        }
+                    } else {
+                        for (const u32 bits : f32_inputs) {
+                            check(bits, std::bit_cast<f32>(bits));
+                        }
+                    }
                 }
             }
         }
