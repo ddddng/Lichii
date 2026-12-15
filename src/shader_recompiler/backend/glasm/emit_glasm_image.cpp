@@ -145,9 +145,12 @@ void SwizzleOffsets(EmitContext& ctx, Register off_x, Register off_y, const IR::
 }
 
 std::string GradOffset(const IR::Value& offset) {
-    if (offset.IsImmediate()) {
-        LOG_WARNING(Shader_GLASM, "Gradient offset is a scalar immediate");
+    if (offset.IsEmpty()) {
         return "";
+    }
+    if (offset.IsImmediate()) {
+        // A 1D image's offset
+        return fmt::format(",({})", static_cast<s32>(offset.U32()));
     }
     IR::Inst* const vector{offset.InstRecursive()};
     if (!vector->AreAllArgsImmediates()) {
