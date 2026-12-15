@@ -63,6 +63,7 @@ inline constexpr u64 DkbProgramId = 0x040074A01BF12000ULL;
 inline constexpr u64 TotkNs2eProgramId = 0x0400F2C0115B6001ULL;
 inline constexpr u64 BotwNs2eProgramId = 0x04007EF00011E001ULL;
 inline constexpr u64 Mp4Ns2eProgramId = 0x040019A01E2F2001ULL;
+inline constexpr u64 PokemonScarletNs2ProgramId = 0x0400A3D008C5C000ULL;
 
 [[nodiscard]] inline bool UsesXenobladeLutLayout(u64 program_id) {
     return program_id == 0x0400E95004038001ULL || program_id == 0x0400FF500E34A001ULL ||
@@ -77,10 +78,12 @@ inline constexpr u64 Mp4Ns2eProgramId = 0x040019A01E2F2001ULL;
     return program_id == TotkNs2eProgramId || program_id == BotwNs2eProgramId;
 }
 
-/// Switch 2 Editions (TotK, BotW, Metroid Prime 4) whose hinted textures (header word 2 bit 24)
-/// upload Switch 1 texels in the Maxwell GOB order across every single-sample block-linear format.
+/// Switch 2 Editions (TotK, BotW, Metroid Prime 4, Pokemon Scarlet) whose hinted textures (header
+/// word 2 bit 24) upload Switch 1 texels in the Maxwell GOB order across every single-sample
+/// block-linear format.
 [[nodiscard]] inline bool UsesAllFormatHintedMaxwellGob(u64 program_id) {
-    return IsZeldaSwitch2Title(program_id) || program_id == Mp4Ns2eProgramId;
+    return IsZeldaSwitch2Title(program_id) || program_id == Mp4Ns2eProgramId ||
+           program_id == PokemonScarletNs2ProgramId;
 }
 
 /// Titles whose hinted textures (header word 2 bit 24) hold texels in the Maxwell GOB order.
