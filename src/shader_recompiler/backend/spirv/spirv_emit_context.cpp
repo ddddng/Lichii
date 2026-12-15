@@ -20,7 +20,6 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/backend/spirv/emit_spirv_instructions.h"
 #include "shader_recompiler/backend/spirv/spirv_emit_context.h"
-#include "shader_recompiler/typeless_read_format.h"
 
 namespace Shader::Backend::SPIRV {
 namespace {
@@ -167,9 +166,56 @@ spv::ImageFormat GetReadFormat(TexturePixelFormat format) {
     throw InvalidArgument("Invalid typeless read format {}", format);
 }
 
+spv::ImageFormat StorageFormat(const ImageDescriptor& desc) {
+    return desc.read_format ? GetReadFormat(*desc.read_format) : GetImageFormat(desc.format);
+}
+
+/// Whether declaring a storage image of this format needs StorageImageExtendedFormats: the
+/// formats the SPIR-V grammar lists under that capability. Unknown and the 13 formats the Shader
+/// capability covers need nothing more, and R64ui/R64i need Int64ImageEXT instead.
+/// For read formats this must agree with IsExtendedStorageFormat (typeless_read_format.h), which
+/// decides on TexturePixelFormat: the [typeless_read_format] test checks both on the formats it
+/// lists.
+bool NeedsExtendedFormats(spv::ImageFormat format) {
+    switch (format) {
+    case spv::ImageFormat::Rg32f:
+    case spv::ImageFormat::Rg16f:
+    case spv::ImageFormat::R11fG11fB10f:
+    case spv::ImageFormat::R16f:
+    case spv::ImageFormat::Rgba16:
+    case spv::ImageFormat::Rgb10A2:
+    case spv::ImageFormat::Rg16:
+    case spv::ImageFormat::Rg8:
+    case spv::ImageFormat::R16:
+    case spv::ImageFormat::R8:
+    case spv::ImageFormat::Rgba16Snorm:
+    case spv::ImageFormat::Rg16Snorm:
+    case spv::ImageFormat::Rg8Snorm:
+    case spv::ImageFormat::R16Snorm:
+    case spv::ImageFormat::R8Snorm:
+    case spv::ImageFormat::Rg32i:
+    case spv::ImageFormat::Rg16i:
+    case spv::ImageFormat::Rg8i:
+    case spv::ImageFormat::R16i:
+    case spv::ImageFormat::R8i:
+    case spv::ImageFormat::Rgb10a2ui:
+    case spv::ImageFormat::Rg32ui:
+    case spv::ImageFormat::Rg16ui:
+    case spv::ImageFormat::Rg8ui:
+    case spv::ImageFormat::R16ui:
+    case spv::ImageFormat::R8ui:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool Is1D(TextureType type) {
+    return type == TextureType::Color1D || type == TextureType::ColorArray1D;
+}
+
 Id ImageType(EmitContext& ctx, const ImageDescriptor& desc, Id sampled_type) {
-    const spv::ImageFormat format{desc.read_format ? GetReadFormat(*desc.read_format)
-                                                   : GetImageFormat(desc.format)};
+    const spv::ImageFormat format{StorageFormat(desc)};
     switch (desc.type) {
     case TextureType::Color1D:
         return ctx.TypeImage(sampled_type, spv::Dim::Dim1D, false, false, false, 2, format);
@@ -2120,6 +2166,11 @@ void EmitContext::DefineImageBuffers(const Info& info, u32& binding) {
         const Id sampled_type{StorageSampledType(*this, sampled)};
         const Id image_type{
             TypeImage(sampled_type, spv::Dim::Buffer, false, false, false, 2, format)};
+        // The declared type needs these whether or not an instruction still uses it.
+        AddCapability(spv::Capability::ImageBuffer);
+        if (NeedsExtendedFormats(format)) {
+            AddCapability(spv::Capability::StorageImageExtendedFormats);
+        }
         const Id pointer_type{TypePointer(spv::StorageClass::UniformConstant, image_type)};
         const Id id{AddGlobalVariable(pointer_type, spv::StorageClass::UniformConstant)};
         Decorate(id, spv::Decoration::Binding, binding);
@@ -2150,6 +2201,11 @@ void EmitContext::DefineTextures(const Info& info, u32& binding, u32& separate_b
                               stage != Stage::Mesh};
     for (const TextureDescriptor& desc : info.texture_descriptors) {
         const Id image_type{ImageType(*this, desc)};
+        // Declared from the descriptor: dead code elimination may have removed every
+        // instruction that samples it, and the info pass sets uses_sampled_1d from those.
+        if (Is1D(desc.type)) {
+            AddCapability(spv::Capability::Sampled1D);
+        }
         const Id sampled_type{TypeSampledImage(image_type)};
         const Id pointer_type{TypePointer(spv::StorageClass::UniformConstant, sampled_type)};
         const Id desc_type{DescType(*this, sampled_type, pointer_type, desc.count)};
@@ -2188,8 +2244,12 @@ void EmitContext::DefineImages(const Info& info, u32& binding, u32& scaling_inde
             StorageSampledOf(desc.format, desc.read_format, desc.is_integer)};
         const Id sampled_type{StorageSampledType(*this, sampled)};
         const Id image_type{ImageType(*this, desc, sampled_type)};
-        if (desc.read_format && IsExtendedStorageFormat(*desc.read_format)) {
+        // From the declared type, typed or with a read format, used by an instruction or not.
+        if (NeedsExtendedFormats(StorageFormat(desc))) {
             AddCapability(spv::Capability::StorageImageExtendedFormats);
+        }
+        if (Is1D(desc.type)) {
+            AddCapability(spv::Capability::Image1D);
         }
         const Id pointer_type{TypePointer(spv::StorageClass::UniformConstant, image_type)};
         const Id id{AddGlobalVariable(pointer_type, spv::StorageClass::UniformConstant)};
