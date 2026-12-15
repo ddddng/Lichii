@@ -1079,7 +1079,9 @@ void ConfigurePerGame::BuildSettings() {
           {},
           {row("cpu_backend", tr("Backend"), tr("Hypervisor requires multicore.")),
            row("cpu_accuracy", tr("Accuracy")),
-           row("cpu_ticks", tr("Custom CPU ticks"), tr("77–65535"))}}},
+           row("cpu_ticks", tr("Custom CPU ticks"), tr("77–65535")),
+           row("yield_backoff", tr("Back off spinning threads"),
+               tr("Gives the host CPU core away when a guest thread spins on empty yields"))}}},
         global_only);
     settings_page->SetAdvancedSections(
         audio,
