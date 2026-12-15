@@ -99,28 +99,6 @@ std::pair<f64, f64> ClampBounds(DestFormat format, bool is_signed) {
     throw NotImplementedException("Invalid destination format {}", format);
 }
 
-IR::F64 UnpackCbuf(TranslatorVisitor& v, u64 insn) {
-    union {
-        u64 raw;
-        BitField<20, 14, s64> offset;
-        BitField<34, 5, u64> binding;
-    } const cbuf{insn};
-    if (cbuf.binding >= 18) {
-        throw NotImplementedException("Out of bounds constant buffer binding {}", cbuf.binding);
-    }
-    if (cbuf.offset >= 0x4'000 || cbuf.offset < 0) {
-        throw NotImplementedException("Out of bounds constant buffer offset {}", cbuf.offset * 4);
-    }
-    if (cbuf.offset % 2 != 0) {
-        throw NotImplementedException("Unaligned F64 constant buffer offset {}", cbuf.offset * 4);
-    }
-    const IR::U32 binding{v.ir.Imm32(static_cast<u32>(cbuf.binding))};
-    const IR::U32 byte_offset{v.ir.Imm32(static_cast<u32>(cbuf.offset) * 4 + 4)};
-    const IR::U32 cbuf_data{v.ir.GetCbuf(binding, byte_offset)};
-    const IR::Value vector{v.ir.CompositeConstruct(v.ir.Imm32(0U), cbuf_data)};
-    return v.ir.PackDouble2x32(vector);
-}
-
 void TranslateF2I(TranslatorVisitor& v, u64 insn, const IR::F16F32F64& src_a) {
     // F2I is used to convert from a floating point value to an integer
     const F2I f2i{insn};
@@ -270,9 +248,8 @@ void TranslatorVisitor::F2I_cbuf(u64 insn) {
             return IR::F16{ir.CompositeExtract(ir.UnpackFloat2x16(GetCbuf(insn)), f2i.half)};
         case SrcFormat::F32:
             return GetFloatCbuf(insn);
-        case SrcFormat::F64: {
-            return UnpackCbuf(*this, insn);
-        }
+        case SrcFormat::F64:
+            return GetDoubleCbuf(insn);
         default:
             throw NotImplementedException("Invalid F2I source format {}", f2i.src_format.Value());
         }
