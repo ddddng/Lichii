@@ -729,3 +729,10 @@ if (NOT MSVC)
         $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unused-parameter>
         $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-missing-field-initializers>)
 endif()
+
+# MEMBAR.CTA scope per stage; the GLSL and GLASM checks need the OpenGL backends.
+target_sources(shader_translation_tests PRIVATE video_core/membar_cta_scope.cpp)
+if (ENABLE_OPENGL)
+    set_source_files_properties(video_core/membar_cta_scope.cpp
+        PROPERTIES COMPILE_DEFINITIONS LICHII_TEST_GL_BACKENDS)
+endif()
