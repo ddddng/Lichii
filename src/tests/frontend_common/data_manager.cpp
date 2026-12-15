@@ -304,7 +304,8 @@ TEST_CASE("AtomicReplaceDataDir preserves symlink resolution before parent-dir t
         return;
     }
 
-    Common::FS::SetEdenPath(EdenPath::LoadDir, link_path / ".." / "mods");
+    const fs::path configured = link_path / ".." / "mods";
+    Common::FS::SetEdenPath(EdenPath::LoadDir, configured);
     const auto res = DM::AtomicReplaceDataDirWithStatus(
         DM::DataDir::Mods, "", [](const fs::path& staging_dir) {
             SaveDirFixture::WriteFile(staging_dir / "new.txt", "new-real-mod");
@@ -313,7 +314,13 @@ TEST_CASE("AtomicReplaceDataDir preserves symlink resolution before parent-dir t
 
     REQUIRE(res.succeeded);
     CHECK(res.retained_backup_dir.empty());
+    // Must replace the same directory normal filesystem reads resolve for the configured path.
+    CHECK(SaveDirFixture::ReadFile(configured / "new.txt") == "new-real-mod");
+#ifndef _WIN32
+    // On POSIX, `link/..` resolves the symlink before traversing `..`; on Win32, `..` is collapsed
+    // lexically before reparse points by the OS itself.
     CHECK(SaveDirFixture::ReadFile(real_mods / "new.txt") == "new-real-mod");
     CHECK_FALSE(fs::exists(real_mods / "old.txt"));
     CHECK(SaveDirFixture::ReadFile(unrelated_mods / "keep.txt") == "untouched-unrelated");
+#endif
 }
