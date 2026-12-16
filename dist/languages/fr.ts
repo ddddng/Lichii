@@ -599,199 +599,6 @@ Ce logiciel ne doit pas être utilisé pour jouer à des jeux que vous n&apos;av
     </message>
 </context>
 <context>
-    <name>ArtworkDialog</name>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="146"/>
-        <source>Browse iiDB Artwork</source>
-        <translation>Parcourir les illustrations iiDB</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="161"/>
-        <source>Game title:</source>
-        <translation>Titre du jeu :</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="175"/>
-        <source>Only the title you search is sent to iiDB, never your game files or ID.</source>
-        <translation>Seul le titre recherché est envoyé à iiDB, jamais vos fichiers de jeu ni leur identifiant.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="177"/>
-        <source>Search</source>
-        <translation>Rechercher</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="181"/>
-        <source>API Key…</source>
-        <translation>Clé API…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="191"/>
-        <source>iiDB match:</source>
-        <translation>Correspondance iiDB :</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="194"/>
-        <source>Choose a search result</source>
-        <translation>Choisissez un résultat de recherche</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="229"/>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="245"/>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="251"/>
-        <source>Artwork gallery</source>
-        <translation>Galerie d&apos;illustrations</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="246"/>
-        <source>No artwork to show yet.</source>
-        <translation>Aucune illustration à afficher pour l&apos;instant.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="270"/>
-        <source>Some thumbnails could not load because iiDB asked Lichii to wait.</source>
-        <translation>Certaines miniatures n&apos;ont pas pu être chargées car iiDB a demandé à Lichii de patienter.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="277"/>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="542"/>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="598"/>
-        <source>Load More</source>
-        <translation>Charger plus</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="280"/>
-        <source>Preview Selected</source>
-        <translation>Aperçu de la sélection</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="302"/>
-        <source>Original artwork</source>
-        <translation>Illustration d&apos;origine</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="302"/>
-        <source>Icon in Lichii</source>
-        <translation>Icône dans Lichii</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="329"/>
-        <source>Lichii crops and scales the original to a 256 × 256 icon.</source>
-        <translation>Lichii recadre et redimensionne l&apos;original en une icône de 256 × 256.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="340"/>
-        <source>Cancel or a failed download leaves your artwork intact. Use Artwork stages the icon; closing Game Settings saves it.</source>
-        <translation>Annuler ou un échec de téléchargement laisse vos illustrations intactes. « Utiliser l&apos;illustration » prépare l&apos;icône ; elle est enregistrée à la fermeture des Paramètres du jeu.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="344"/>
-        <source>Catalog data from iiDB, adapted from the Libretro Database and its upstream sources (No-Intro and Redump).</source>
-        <translation>Données du catalogue fournies par iiDB, adaptées de la Libretro Database et de ses sources d&apos;origine (No-Intro et Redump).</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="349"/>
-        <source>iiDB</source>
-        <translation>iiDB</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="350"/>
-        <source>Libretro Database</source>
-        <translation>Libretro Database</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="351"/>
-        <source>CC BY-SA 4.0</source>
-        <translation>CC BY-SA 4.0</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="352"/>
-        <source>Artwork and catalog licensing</source>
-        <translation>Licences des illustrations et du catalogue</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="376"/>
-        <source>Use Artwork</source>
-        <translation>Utiliser l&apos;illustration</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="489"/>
-        <source>Search for the game by title.</source>
-        <translation>Recherchez le jeu par son titre.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="497"/>
-        <source>Searching iiDB…</source>
-        <translation>Recherche sur iiDB…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="519"/>
-        <source>No matching games with artwork. Try another title.</source>
-        <translation>Aucun jeu correspondant avec des illustrations. Essayez un autre titre.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="520"/>
-        <source>Choose the matching iiDB game to see its artwork.</source>
-        <translation>Choisissez le jeu iiDB correspondant pour voir ses illustrations.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="556"/>
-        <source>Loading %1…</source>
-        <translation>Chargement de %1…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="564"/>
-        <source>Retry Gallery</source>
-        <translation>Recharger la galerie</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="590"/>
-        <source>Artwork %1</source>
-        <translation>Illustration %1</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="602"/>
-        <source>iiDB repeated a gallery page. No more pages were loaded.</source>
-        <translation>iiDB a renvoyé une page de galerie en double. Aucune autre page n&apos;a été chargée.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="604"/>
-        <source>Showing up to %1 pages in this category.</source>
-        <translation>Affichage de %1 pages maximum dans cette catégorie.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="606"/>
-        <source>No usable images in this category.</source>
-        <translation>Aucune image utilisable dans cette catégorie.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="607"/>
-        <source>No artwork in this category.</source>
-        <translation>Aucune illustration dans cette catégorie.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="610"/>
-        <source>Select an image to preview the original.</source>
-        <translation>Sélectionnez une image pour afficher l&apos;original.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="674"/>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="675"/>
-        <source>No preview</source>
-        <translation>Aucun aperçu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="690"/>
-        <source>Downloading original…</source>
-        <translation>Téléchargement de l&apos;original…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="706"/>
-        <source>Original: %1 × %2</source>
-        <translation>Original : %1 × %2</translation>
-    </message>
-</context>
-<context>
     <name>BugReportDialog</name>
     <message>
         <location filename="../../src/lichii/bug_report_dialog.cpp" line="24"/>
@@ -11867,14 +11674,6 @@ Faites glisser les points pour modifier la position ou double-cliquez sur les ce
     </message>
 </context>
 <context>
-    <name>ConfirmDialog</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/confirm.cpp" line="49"/>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
-    </message>
-</context>
-<context>
     <name>ControllerDialog</name>
     <message>
         <location filename="../../src/lichii/debugger/controller.cpp" line="23"/>
@@ -12356,45 +12155,6 @@ Connectez-vous à un réseau et réessayez.</translation>
     </message>
 </context>
 <context>
-    <name>FullscreenHint</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="68"/>
-        <source>Building 1 shader</source>
-        <translation>Compilation d&apos;1 shader</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="68"/>
-        <source>Building %1 shaders</source>
-        <translation>Compilation de %1 shaders</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="110"/>
-        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="185"/>
-        <source>Got it</source>
-        <translation>Compris</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="142"/>
-        <source>Open the in-game menu</source>
-        <translation>Ouvrir le menu en jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="169"/>
-        <source>or</source>
-        <translation>ou</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="174"/>
-        <source>Leave fullscreen</source>
-        <translation>Quitter le plein écran</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="175"/>
-        <source>· leave fullscreen</source>
-        <translation>· quitter le plein écran</translation>
-    </message>
-</context>
-<context>
     <name>GRenderWindow</name>
     <message>
         <location filename="../../src/lichii/bootmanager.cpp" line="909"/>
@@ -12851,339 +12611,11 @@ Connectez-vous à un réseau et réessayez.</translation>
     </message>
 </context>
 <context>
-    <name>GetStarted</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="406"/>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="431"/>
-        <source>Get Started</source>
-        <translation>Premiers pas</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="433"/>
-        <source>Keys</source>
-        <translation>Clés</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="433"/>
-        <source>Firmware</source>
-        <translation>Firmware</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="433"/>
-        <source>Game folders</source>
-        <translation>Dossiers de jeux</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="433"/>
-        <source>Controller</source>
-        <translation>Manette</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="434"/>
-        <source>Preset</source>
-        <translation>Préréglage</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="442"/>
-        <source>You can change all of this later in Settings.</source>
-        <translation>Vous pourrez tout modifier plus tard dans les Paramètres.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="511"/>
-        <source>While playing, open the in-game menu with</source>
-        <translation>En jeu, ouvrez le menu en jeu avec</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="514"/>
-        <source>or</source>
-        <translation>ou</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="518"/>
-        <source>· change it in Shortcuts</source>
-        <translation>· modifiable dans Raccourcis</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="526"/>
-        <source>Back</source>
-        <translation>Retour</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="541"/>
-        <source>Skip</source>
-        <translation>Ignorer</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="571"/>
-        <source>Add your keys</source>
-        <translation>Ajoutez vos clés</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="571"/>
-        <source>Lichii needs the keys from your own Switch to read games. They stay on this computer.</source>
-        <translation>Lichii a besoin des clés de votre propre Switch pour lire les jeux. Elles restent sur cet ordinateur.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="573"/>
-        <source>Add firmware</source>
-        <translation>Ajoutez le firmware</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="573"/>
-        <source>Some games need the system files from your own Switch. Choose the folder or ZIP you dumped.</source>
-        <translation>Certains jeux ont besoin des fichiers système de votre propre Switch. Choisissez le dossier ou le ZIP que vous avez dumpé.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="575"/>
-        <source>Add game folders</source>
-        <translation>Ajoutez des dossiers de jeux</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="576"/>
-        <source>Lichii looks for games in these folders and shows them in your library.</source>
-        <translation>Lichii recherche des jeux dans ces dossiers et les affiche dans votre bibliothèque.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="577"/>
-        <source>Check your controller</source>
-        <translation>Vérifiez votre manette</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="578"/>
-        <source>Player 1 plays with this controller. Map its buttons if they don&apos;t match.</source>
-        <translation>Le joueur 1 joue avec cette manette. Assignez ses boutons s&apos;ils ne correspondent pas.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="579"/>
-        <source>Pick a preset</source>
-        <translation>Choisissez un préréglage</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="579"/>
-        <source>Sets resolution, scaling and anti-aliasing for this computer. Game overrides stay.</source>
-        <translation>Règle la résolution, la mise à l&apos;échelle et l&apos;anticrénelage pour cet ordinateur. Les réglages propres aux jeux sont conservés.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="584"/>
-        <source>Step %1 of %2</source>
-        <translation>Étape %1 sur %2</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="588"/>
-        <source>Finish</source>
-        <translation>Terminer</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="588"/>
-        <source>Continue</source>
-        <translation>Continuer</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="616"/>
-        <source>Stop the game to change keys</source>
-        <translation>Arrêtez le jeu pour changer les clés</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="618"/>
-        <source>Choose prod.keys</source>
-        <translation>Choisir prod.keys</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="619"/>
-        <source>Found in the switch folder after you dump them from your console</source>
-        <translation>Se trouve dans le dossier switch après les avoir dumpées depuis votre console</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="621"/>
-        <source>prod.keys · installed</source>
-        <translation>prod.keys · installé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="624"/>
-        <source>Add title.keys (optional)</source>
-        <translation>Ajouter title.keys (facultatif)</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="625"/>
-        <source>Needed for some updates and DLC</source>
-        <translation>Nécessaire pour certaines mises à jour et certains DLC</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="627"/>
-        <source>title.keys · installed</source>
-        <translation>title.keys · installé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="628"/>
-        <source>Put it next to prod.keys, then choose prod.keys again</source>
-        <translation>Placez-le à côté de prod.keys, puis choisissez à nouveau prod.keys</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="649"/>
-        <source>Stop the game to change firmware</source>
-        <translation>Arrêtez le jeu pour changer le firmware</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="650"/>
-        <source>Firmware %1 installed</source>
-        <translation>Firmware %1 installé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="651"/>
-        <source>Add your keys first</source>
-        <translation>Ajoutez d&apos;abord vos clés</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="654"/>
-        <source>Choose a firmware folder</source>
-        <translation>Choisir un dossier de firmware</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="655"/>
-        <source>The folder of .nca files you dumped from your console</source>
-        <translation>Le dossier de fichiers .nca que vous avez dumpé depuis votre console</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="659"/>
-        <source>Choose a firmware ZIP</source>
-        <translation>Choisir un ZIP de firmware</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="660"/>
-        <source>The same files packed in a .zip archive</source>
-        <translation>Les mêmes fichiers regroupés dans une archive .zip</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="684"/>
-        <source>Add a game folder</source>
-        <translation>Ajouter un dossier de jeux</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="685"/>
-        <source>Lichii scans it and lists its games in your library</source>
-        <translation>Lichii l&apos;analyse et affiche ses jeux dans votre bibliothèque</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="701"/>
-        <source>Player 1 · connected</source>
-        <translation>Joueur 1 · connecté</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="702"/>
-        <source>Player 1 · not connected</source>
-        <translation>Joueur 1 · non connecté</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="704"/>
-        <source>Input: %1</source>
-        <translation>Entrée : %1</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="708"/>
-        <source>Map buttons</source>
-        <translation>Assigner les boutons</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="709"/>
-        <source>Opens player 1&apos;s buttons in Controls when you finish</source>
-        <translation>Ouvre les boutons du joueur 1 dans Contrôles une fois terminé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="710"/>
-        <source>Opens after Finish</source>
-        <translation>S&apos;ouvre après Terminer</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="735"/>
-        <source>Now</source>
-        <translation>Maintenant</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="736"/>
-        <source>Done</source>
-        <translation>Terminé</translation>
-    </message>
-</context>
-<context>
     <name>GraphicsPanel::RuntimeProgress</name>
     <message>
         <location filename="../../src/lichii/configuration/graphics_panel_widgets.h" line="306"/>
         <source>%1%</source>
         <translation>%1 %</translation>
-    </message>
-</context>
-<context>
-    <name>Hero</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="91"/>
-        <source>Play</source>
-        <translation>Jouer</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="94"/>
-        <source>Add game folder</source>
-        <translation>Ajouter un dossier de jeux</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="142"/>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="143"/>
-        <source>Selected game actions</source>
-        <translation>Actions pour le jeu sélectionné</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="148"/>
-        <source>Resize banner</source>
-        <translation>Redimensionner la bannière</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="149"/>
-        <source>Drag to resize the banner. Double-click to reset it.</source>
-        <translation>Faites glisser pour redimensionner la bannière. Double-cliquez pour la réinitialiser.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="157"/>
-        <source>Switch 2</source>
-        <translation>Switch 2</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="157"/>
-        <source>Switch 1</source>
-        <translation>Switch 1</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="160"/>
-        <source>Not played yet</source>
-        <translation>Pas encore joué</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="162"/>
-        <source>%1h %2m played</source>
-        <translation>%1 h %2 min de jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="164"/>
-        <source>%1m played</source>
-        <translation>%1 min de jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="167"/>
-        <source>Version %1</source>
-        <translation>Version %1</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="187"/>
-        <source>Add your games</source>
-        <translation>Ajoutez vos jeux</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="188"/>
-        <source>No games found</source>
-        <translation>Aucun jeu trouvé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/hero.cpp" line="189"/>
-        <source>Select a game</source>
-        <translation>Sélectionnez un jeu</translation>
     </message>
 </context>
 <context>
@@ -13691,6 +13123,196 @@ Message de débogage : </translation>
         <source>Icons</source>
         <translation>Icônes</translation>
     </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="146"/>
+        <source>Browse iiDB Artwork</source>
+        <translation>Parcourir les illustrations iiDB</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="161"/>
+        <source>Game title:</source>
+        <translation>Titre du jeu :</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="175"/>
+        <source>Only the title you search is sent to iiDB, never your game files or ID.</source>
+        <translation>Seul le titre recherché est envoyé à iiDB, jamais vos fichiers de jeu ni leur identifiant.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="177"/>
+        <source>Search</source>
+        <translation>Rechercher</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="181"/>
+        <source>API Key…</source>
+        <translation>Clé API…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="191"/>
+        <source>iiDB match:</source>
+        <translation>Correspondance iiDB :</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="194"/>
+        <source>Choose a search result</source>
+        <translation>Choisissez un résultat de recherche</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="229"/>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="245"/>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="251"/>
+        <source>Artwork gallery</source>
+        <translation>Galerie d&apos;illustrations</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="246"/>
+        <source>No artwork to show yet.</source>
+        <translation>Aucune illustration à afficher pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="270"/>
+        <source>Some thumbnails could not load because iiDB asked Lichii to wait.</source>
+        <translation>Certaines miniatures n&apos;ont pas pu être chargées car iiDB a demandé à Lichii de patienter.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="277"/>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="542"/>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="598"/>
+        <source>Load More</source>
+        <translation>Charger plus</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="280"/>
+        <source>Preview Selected</source>
+        <translation>Aperçu de la sélection</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="302"/>
+        <source>Original artwork</source>
+        <translation>Illustration d&apos;origine</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="302"/>
+        <source>Icon in Lichii</source>
+        <translation>Icône dans Lichii</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="329"/>
+        <source>Lichii crops and scales the original to a 256 × 256 icon.</source>
+        <translation>Lichii recadre et redimensionne l&apos;original en une icône de 256 × 256.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="340"/>
+        <source>Cancel or a failed download leaves your artwork intact. Use Artwork stages the icon; closing Game Settings saves it.</source>
+        <translation>Annuler ou un échec de téléchargement laisse vos illustrations intactes. « Utiliser l&apos;illustration » prépare l&apos;icône ; elle est enregistrée à la fermeture des Paramètres du jeu.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="344"/>
+        <source>Catalog data from iiDB, adapted from the Libretro Database and its upstream sources (No-Intro and Redump).</source>
+        <translation>Données du catalogue fournies par iiDB, adaptées de la Libretro Database et de ses sources d&apos;origine (No-Intro et Redump).</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="349"/>
+        <source>iiDB</source>
+        <translation>iiDB</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="350"/>
+        <source>Libretro Database</source>
+        <translation>Libretro Database</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="351"/>
+        <source>CC BY-SA 4.0</source>
+        <translation>CC BY-SA 4.0</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="352"/>
+        <source>Artwork and catalog licensing</source>
+        <translation>Licences des illustrations et du catalogue</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="376"/>
+        <source>Use Artwork</source>
+        <translation>Utiliser l&apos;illustration</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="489"/>
+        <source>Search for the game by title.</source>
+        <translation>Recherchez le jeu par son titre.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="497"/>
+        <source>Searching iiDB…</source>
+        <translation>Recherche sur iiDB…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="519"/>
+        <source>No matching games with artwork. Try another title.</source>
+        <translation>Aucun jeu correspondant avec des illustrations. Essayez un autre titre.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="520"/>
+        <source>Choose the matching iiDB game to see its artwork.</source>
+        <translation>Choisissez le jeu iiDB correspondant pour voir ses illustrations.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="556"/>
+        <source>Loading %1…</source>
+        <translation>Chargement de %1…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="564"/>
+        <source>Retry Gallery</source>
+        <translation>Recharger la galerie</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="590"/>
+        <source>Artwork %1</source>
+        <translation>Illustration %1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="602"/>
+        <source>iiDB repeated a gallery page. No more pages were loaded.</source>
+        <translation>iiDB a renvoyé une page de galerie en double. Aucune autre page n&apos;a été chargée.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="604"/>
+        <source>Showing up to %1 pages in this category.</source>
+        <translation>Affichage de %1 pages maximum dans cette catégorie.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="606"/>
+        <source>No usable images in this category.</source>
+        <translation>Aucune image utilisable dans cette catégorie.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="607"/>
+        <source>No artwork in this category.</source>
+        <translation>Aucune illustration dans cette catégorie.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="610"/>
+        <source>Select an image to preview the original.</source>
+        <translation>Sélectionnez une image pour afficher l&apos;original.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="674"/>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="675"/>
+        <source>No preview</source>
+        <translation>Aucun aperçu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="690"/>
+        <source>Downloading original…</source>
+        <translation>Téléchargement de l&apos;original…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/configuration/iidb_artwork_dialog.cpp" line="706"/>
+        <source>Original: %1 × %2</source>
+        <translation>Original : %1 × %2</translation>
+    </message>
 </context>
 <context>
     <name>IiDB::KeyDialog</name>
@@ -13801,240 +13423,6 @@ Message de débogage : </translation>
     </message>
 </context>
 <context>
-    <name>InGameBar</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="119"/>
-        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="123"/>
-        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="136"/>
-        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="140"/>
-        <source>%1 FPS</source>
-        <translation>%1 FPS</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="188"/>
-        <source>%1 · %2</source>
-        <translation>%1 · %2</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="196"/>
-        <source>%1 ms</source>
-        <translation>%1 ms</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="217"/>
-        <source>Show the bar</source>
-        <translation>Afficher la barre</translation>
-    </message>
-</context>
-<context>
-    <name>InGameMenu</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="181"/>
-        <source>Close</source>
-        <translation>Fermer</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="193"/>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="215"/>
-        <source>Esc</source>
-        <translation>Échap</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="311"/>
-        <source>All game settings</source>
-        <translation>Tous les paramètres du jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="389"/>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="681"/>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="840"/>
-        <source>Volume</source>
-        <translation>Volume</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="483"/>
-        <source>Volume down</source>
-        <translation>Baisser le volume</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="487"/>
-        <source>Volume up</source>
-        <translation>Monter le volume</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="499"/>
-        <source>Muted</source>
-        <translation>Son coupé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="499"/>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="685"/>
-        <source>%1%</source>
-        <translation>%1 %</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="600"/>
-        <source>Back</source>
-        <translation>Retour</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="758"/>
-        <source>Pause</source>
-        <translation>Pause</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="759"/>
-        <source>Restart</source>
-        <translation>Redémarrer</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="760"/>
-        <source>Stop</source>
-        <translation>Arrêter</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="761"/>
-        <source>Capture</source>
-        <translation>Capture</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="762"/>
-        <source>Fullscreen</source>
-        <translation>Plein écran</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="768"/>
-        <source>On now</source>
-        <translation>Activé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="788"/>
-        <source>Frame gen</source>
-        <translation>Génération d&apos;images</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="789"/>
-        <source>FX</source>
-        <translation>Effets</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="790"/>
-        <source>Turbo</source>
-        <translation>Turbo</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="825"/>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="825"/>
-        <source>Low</source>
-        <translation>Bas</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="825"/>
-        <source>Mid</source>
-        <translation>Moyen</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="825"/>
-        <source>High</source>
-        <translation>Élevé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="828"/>
-        <source>Presets change resolution, which applies from the next launch. Change them in Settings while no game runs.</source>
-        <translation>Les préréglages changent la résolution, ce qui s&apos;applique au prochain lancement. Modifiez-les dans les Paramètres quand aucun jeu ne tourne.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="830"/>
-        <source>Preset</source>
-        <translation>Préréglage</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="831"/>
-        <source>Resolution</source>
-        <translation>Résolution</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="832"/>
-        <source>Frame generation</source>
-        <translation>Génération d&apos;images</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="833"/>
-        <source>Docked</source>
-        <translation>Mode TV</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="833"/>
-        <source>Handheld</source>
-        <translation>Mode Portable</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="835"/>
-        <source>Console mode</source>
-        <translation>Mode de la console</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="844"/>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="968"/>
-        <source>More controls</source>
-        <translation>Plus de contrôles</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="905"/>
-        <source>%1 · %2</source>
-        <translation>%1 · %2</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="907"/>
-        <source>Global</source>
-        <translation>Global</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="907"/>
-        <source>This game</source>
-        <translation>Ce jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="908"/>
-        <source>%1 · Custom</source>
-        <translation>%1 · Personnalisé</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="988"/>
-        <source>GPU accuracy</source>
-        <translation>Précision du GPU</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="989"/>
-        <source>Anti-aliasing</source>
-        <translation>Anticrénelage</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="1019"/>
-        <source>Post-processing</source>
-        <translation>Post-traitement</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="1020"/>
-        <source>Audio</source>
-        <translation>Audio</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="1021"/>
-        <source>Emulation speed</source>
-        <translation>Vitesse d&apos;émulation</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="1024"/>
-        <source>Session status</source>
-        <translation>État de la session</translation>
-    </message>
-</context>
-<context>
     <name>InstallDialog</name>
     <message>
         <location filename="../../src/lichii/install_dialog.cpp" line="96"/>
@@ -14075,116 +13463,6 @@ Message de débogage : </translation>
         <location filename="../../src/lichii/install_dialog.cpp" line="208"/>
         <source>%1 of %2 selected · %3</source>
         <translation>%1 sur %2 sélectionnés · %3</translation>
-    </message>
-</context>
-<context>
-    <name>Launcher</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/launcher.cpp" line="61"/>
-        <source>Show menu bar	Alt</source>
-        <translation>Afficher la barre de menus	Alt</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/launcher.cpp" line="68"/>
-        <source>Add game folder…</source>
-        <translation>Ajouter un dossier de jeux…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/launcher.cpp" line="82"/>
-        <source>Load file…</source>
-        <translation>Charger un fichier…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/launcher.cpp" line="83"/>
-        <source>Load folder…</source>
-        <translation>Charger un dossier…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/launcher.cpp" line="84"/>
-        <source>Install files to NAND…</source>
-        <translation>Installer des fichiers sur la NAND…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/launcher.cpp" line="86"/>
-        <source>Rescan library</source>
-        <translation>Réanalyser la bibliothèque</translation>
-    </message>
-</context>
-<context>
-    <name>LibraryHeader</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="145"/>
-        <source>Library</source>
-        <translation>Bibliothèque</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="154"/>
-        <source>Sort library</source>
-        <translation>Trier la bibliothèque</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="155"/>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="163"/>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="163"/>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="192"/>
-        <source>Recently played</source>
-        <translation>Joués récemment</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="160"/>
-        <source>Sort by</source>
-        <translation>Trier par</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="164"/>
-        <source>Name</source>
-        <translation>Nom</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="164"/>
-        <source>Name (A–Z)</source>
-        <translation>Nom (A–Z)</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="165"/>
-        <source>Play time</source>
-        <translation>Temps de jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="165"/>
-        <source>Play time (most first)</source>
-        <translation>Temps de jeu (le plus élevé d&apos;abord)</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="166"/>
-        <source>Size</source>
-        <translation>Taille</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="166"/>
-        <source>Size (largest first)</source>
-        <translation>Taille (la plus grande d&apos;abord)</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="179"/>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="180"/>
-        <source>Artwork size</source>
-        <translation>Taille des illustrations</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="181"/>
-        <source>Change artwork size for this library view</source>
-        <translation>Changer la taille des illustrations pour cette vue de la bibliothèque</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="188"/>
-        <source>1 game</source>
-        <translation>1 jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="188"/>
-        <source>%1 games</source>
-        <translation>%1 jeux</translation>
     </message>
 </context>
 <context>
@@ -18082,179 +17360,6 @@ Continuer quand même ?</translation>
     </message>
 </context>
 <context>
-    <name>NextendoBar</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="855"/>
-        <source>%1 online</source>
-        <translation>%1 en ligne</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="856"/>
-        <source>1 game with servers</source>
-        <translation>1 jeu avec des serveurs</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="857"/>
-        <source>%1 games with servers</source>
-        <translation>%1 jeux avec des serveurs</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="858"/>
-        <source>Games on Nextendo, %1 of them with players right now</source>
-        <translation>Jeux sur Nextendo, dont %1 avec des joueurs en ce moment</translation>
-    </message>
-</context>
-<context>
-    <name>NextendoGameChip</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="812"/>
-        <source>Nobody else online in this game</source>
-        <translation>Personne d&apos;autre en ligne dans ce jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="813"/>
-        <source>%1 online in this game</source>
-        <translation>%1 en ligne dans ce jeu</translation>
-    </message>
-</context>
-<context>
-    <name>NextendoGameLine</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="726"/>
-        <source>Nobody playing online</source>
-        <translation>Personne ne joue en ligne</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="727"/>
-        <source>1 playing online</source>
-        <translation>1 joueur en ligne</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="728"/>
-        <source>%1 playing online</source>
-        <translation>%1 joueurs en ligne</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="730"/>
-        <source>No lobbies open</source>
-        <translation>Aucun salon ouvert</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="738"/>
-        <source>Sign in again to allow NextRupees</source>
-        <translation>Reconnectez-vous pour autoriser NextRupees</translation>
-    </message>
-</context>
-<context>
-    <name>NextendoLive</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="70"/>
-        <source>1 lobby</source>
-        <translation>1 salon</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="71"/>
-        <source>%1 lobbies</source>
-        <translation>%1 salons</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="75"/>
-        <source>1 friend</source>
-        <translation>1 ami</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="76"/>
-        <source>%1 friends</source>
-        <translation>%1 amis</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="221"/>
-        <source>None of your games has Nextendo servers</source>
-        <translation>Aucun de vos jeux n&apos;a de serveurs Nextendo</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="224"/>
-        <source>In library</source>
-        <translation>Dans la bibliothèque</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="287"/>
-        <source>No lobbies open</source>
-        <translation>Aucun salon ouvert</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="289"/>
-        <source>Lobbies not shown</source>
-        <translation>Salons non affichés</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="292"/>
-        <source>Not in your library</source>
-        <translation>Pas dans votre bibliothèque</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="293"/>
-        <source>not in your library</source>
-        <translation>pas dans votre bibliothèque</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="313"/>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="702"/>
-        <source>Friends playing: %1</source>
-        <translation>Amis en train de jouer : %1</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="346"/>
-        <source>Open status page</source>
-        <translation>Ouvrir la page d&apos;état</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="400"/>
-        <source>Games online now</source>
-        <translation>Jeux en ligne en ce moment</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="405"/>
-        <source>%1 players · %2 games with servers · sorted by players</source>
-        <translation>%1 joueurs · %2 jeux avec des serveurs · triés par joueurs</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="414"/>
-        <source>All</source>
-        <translation>Tout</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="414"/>
-        <source>My library</source>
-        <translation>Ma bibliothèque</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="444"/>
-        <source>Updated just now</source>
-        <translation>Mis à jour à l&apos;instant</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="445"/>
-        <source>Updated %1 s ago</source>
-        <translation>Mis à jour il y a %1 s</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="694"/>
-        <source>Nobody is playing on Nextendo now</source>
-        <translation>Personne ne joue sur Nextendo en ce moment</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="696"/>
-        <source>1 player online on Nextendo</source>
-        <translation>1 joueur en ligne sur Nextendo</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="697"/>
-        <source>%1 players online on Nextendo</source>
-        <translation>%1 joueurs en ligne sur Nextendo</translation>
-    </message>
-</context>
-<context>
     <name>NupConvertDialog</name>
     <message>
         <location filename="../../src/lichii/nup_dialogs.cpp" line="1168"/>
@@ -21150,7 +20255,1162 @@ Veuillez essayer à nouveau ou contactez le développeur du logiciel.</translati
     </message>
 </context>
 <context>
-    <name>SettingsPage</name>
+    <name>SettingsTransferDialog</name>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="300"/>
+        <source>Not included: saves, keys, firmware, installed games, NAND and SD card contents, mods, shader caches, logs, and sign-ins, tokens and API keys.</source>
+        <translation>Non inclus : sauvegardes, clés, firmware, jeux installés, contenu de la NAND et de la carte SD, mods, caches de shaders, journaux, ainsi que les connexions, jetons et clés API.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="309"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="336"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="342"/>
+        <source>Export settings</source>
+        <translation>Exporter les paramètres</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="311"/>
+        <source>Export...</source>
+        <translation>Exporter...</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="312"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="370"/>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="315"/>
+        <source>Save your settings to one file, then import it into a new Lichii install or on another PC.</source>
+        <translation>Enregistrez vos paramètres dans un seul fichier, puis importez-le dans une nouvelle installation de Lichii ou sur un autre PC.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="324"/>
+        <source>Settings exported</source>
+        <translation>Paramètres exportés</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="328"/>
+        <source>Your settings are saved in this file:</source>
+        <translation>Vos paramètres sont enregistrés dans ce fichier :</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="329"/>
+        <source>To use them, open Tools › Import Settings... in the other Lichii and pick this file.</source>
+        <translation>Pour les utiliser, ouvrez Outils › Importer les paramètres... dans l&apos;autre Lichii et choisissez ce fichier.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="337"/>
+        <source>A settings file can&apos;t be read, so nothing was exported. The log names the file.</source>
+        <translation>Un fichier de paramètres ne peut pas être lu, rien n&apos;a donc été exporté. Le journal indique le nom du fichier.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="343"/>
+        <source>The settings could not be saved to %1. Pick another folder.</source>
+        <translation>Impossible d&apos;enregistrer les paramètres dans %1. Choisissez un autre dossier.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="350"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="359"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="367"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="412"/>
+        <source>Import settings</source>
+        <translation>Importer les paramètres</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="351"/>
+        <source>This file comes from a newer Lichii (%1) and uses a settings format this build can&apos;t read (format %2; this build reads up to format %3). Update Lichii, then import it again.
+
+Your settings did not change.</source>
+        <translation>Ce fichier provient d&apos;une version plus récente de Lichii (%1) et utilise un format de paramètres que cette version ne peut pas lire (format %2 ; cette version lit jusqu&apos;au format %3). Mettez Lichii à jour, puis importez-le à nouveau.
+
+Vos paramètres n&apos;ont pas changé.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="360"/>
+        <source>This file is not a Lichii settings file, or it is damaged.
+
+Your settings did not change.</source>
+        <translation>Ce fichier n&apos;est pas un fichier de paramètres Lichii, ou il est endommagé.
+
+Vos paramètres n&apos;ont pas changé.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="369"/>
+        <source>Import</source>
+        <translation>Importer</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="378"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="400"/>
+        <source>Folders this PC doesn&apos;t have</source>
+        <translation>Dossiers absents de ce PC</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="381"/>
+        <source>Lichii keeps a copy of your current settings: Tools › Undo Settings Import puts them back.</source>
+        <translation>Lichii conserve une copie de vos paramètres actuels : Outils › Annuler l&apos;importation des paramètres les rétablit.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="384"/>
+        <source>Folders inside the other install&apos;s Lichii folders use this install&apos;s instead. </source>
+        <translation>Les dossiers situés dans les dossiers Lichii de l&apos;autre installation sont remplacés par ceux de cette installation. </translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="394"/>
+        <source>Settings imported</source>
+        <translation>Paramètres importés</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="403"/>
+        <source>A few settings, such as the language, apply the next time Lichii starts. To go back, use Tools › Undo Settings Import.</source>
+        <translation>Quelques paramètres, comme la langue, s&apos;appliquent au prochain démarrage de Lichii. Pour revenir en arrière, utilisez Outils › Annuler l&apos;importation des paramètres.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="407"/>
+        <source>Lichii now uses the imported settings.</source>
+        <translation>Lichii utilise désormais les paramètres importés.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="413"/>
+        <source>The settings could not be imported: a current settings file can&apos;t be copied, or the new ones can&apos;t be written. Your settings are as they were; the log has the details.</source>
+        <translation>Impossible d&apos;importer les paramètres : un fichier de paramètres actuel ne peut pas être copié, ou les nouveaux ne peuvent pas être écrits. Vos paramètres sont inchangés ; le journal contient les détails.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="420"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="428"/>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="431"/>
+        <source>Undo settings import</source>
+        <translation>Annuler l&apos;importation des paramètres</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="421"/>
+        <source>Put back the settings you had before the last import? Changes made since the import are lost.</source>
+        <translation>Rétablir les paramètres que vous aviez avant la dernière importation ? Les modifications faites depuis l&apos;importation seront perdues.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="429"/>
+        <source>Your settings from before the import are back.</source>
+        <translation>Vos paramètres d&apos;avant l&apos;importation ont été rétablis.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="432"/>
+        <source>The previous settings could not be put back; the log has the details.</source>
+        <translation>Impossible de rétablir les paramètres précédents ; le journal contient les détails.</translation>
+    </message>
+</context>
+<context>
+    <name>ShaderWarmDialog</name>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="62"/>
+        <source>Reading game files</source>
+        <translation>Lecture des fichiers du jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="63"/>
+        <source>Extracting shaders</source>
+        <translation>Extraction des shaders</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="64"/>
+        <source>Converting shaders</source>
+        <translation>Conversion des shaders</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="65"/>
+        <source>Reading asset packs</source>
+        <translation>Lecture des packs de ressources</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="66"/>
+        <source>Writing the precache file</source>
+        <translation>Écriture du fichier de précache</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="117"/>
+        <source>Preparing shaders</source>
+        <translation>Préparation des shaders</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="118"/>
+        <source>%1 · fewer hitches the first time you play</source>
+        <translation>%1 · moins d&apos;à-coups lors de la première partie</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="159"/>
+        <source>Closing this stops the build</source>
+        <translation>Fermer arrête la compilation</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="164"/>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="260"/>
+        <source>Stopping…</source>
+        <translation>Arrêt…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="273"/>
+        <source>%1%</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="277"/>
+        <source>%L1</source>
+        <translation>%L1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="299"/>
+        <source>Shader precache is ready.</source>
+        <translation>Le précache des shaders est prêt.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="302"/>
+        <source>This game keeps its shaders in a format Lichii can&apos;t read, so none are prepared from the game files.</source>
+        <translation>Ce jeu stocke ses shaders dans un format que Lichii ne peut pas lire, aucun n&apos;est donc préparé à partir des fichiers du jeu.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="304"/>
+        <source>The game files have no compute shaders to prepare.</source>
+        <translation>Les fichiers du jeu ne contiennent aucun compute shader à préparer.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="307"/>
+        <source>Compute programs: %L1</source>
+        <translation>Programmes de calcul : %L1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="311"/>
+        <source>Skipped (could not be read or converted): %L1</source>
+        <translation>Ignorés (impossibles à lire ou à convertir) : %L1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="316"/>
+        <source>They are compiled on the loading screen the next time you start the game, on every CPU thread, with every pipeline your earlier sessions saved. Skip stops it; the next start goes on from there.</source>
+        <translation>Ils sont compilés pendant l&apos;écran de chargement au prochain lancement du jeu, sur tous les threads CPU, avec tous les pipelines enregistrés lors de vos sessions précédentes. Passer arrête la compilation ; le lancement suivant reprend là où elle s&apos;est arrêtée.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="319"/>
+        <source>It is built on the loading screen when Precache shaders before game start is on.</source>
+        <translation>Il est créé pendant l&apos;écran de chargement quand Précompiler les shaders avant le lancement du jeu est activé.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="323"/>
+        <source>Shader precache stopped.</source>
+        <translation>Précompilation des shaders arrêtée.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="326"/>
+        <source>Shader precache could not be built.</source>
+        <translation>Impossible de créer le précache des shaders.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="327"/>
+        <source>No details were given.</source>
+        <translation>Aucun détail n&apos;a été fourni.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="333"/>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::ConfirmDialog</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/confirm.cpp" line="49"/>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::FullscreenHint</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="68"/>
+        <source>Building 1 shader</source>
+        <translation>Compilation d&apos;1 shader</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="68"/>
+        <source>Building %1 shaders</source>
+        <translation>Compilation de %1 shaders</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="110"/>
+        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="185"/>
+        <source>Got it</source>
+        <translation>Compris</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="142"/>
+        <source>Open the in-game menu</source>
+        <translation>Ouvrir le menu en jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="169"/>
+        <source>or</source>
+        <translation>ou</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="174"/>
+        <source>Leave fullscreen</source>
+        <translation>Quitter le plein écran</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/fullscreen_hint.cpp" line="175"/>
+        <source>· leave fullscreen</source>
+        <translation>· quitter le plein écran</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::GetStarted</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="406"/>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="431"/>
+        <source>Get Started</source>
+        <translation>Premiers pas</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="433"/>
+        <source>Keys</source>
+        <translation>Clés</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="433"/>
+        <source>Firmware</source>
+        <translation>Firmware</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="433"/>
+        <source>Game folders</source>
+        <translation>Dossiers de jeux</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="433"/>
+        <source>Controller</source>
+        <translation>Manette</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="434"/>
+        <source>Preset</source>
+        <translation>Préréglage</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="442"/>
+        <source>You can change all of this later in Settings.</source>
+        <translation>Vous pourrez tout modifier plus tard dans les Paramètres.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="511"/>
+        <source>While playing, open the in-game menu with</source>
+        <translation>En jeu, ouvrez le menu en jeu avec</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="514"/>
+        <source>or</source>
+        <translation>ou</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="518"/>
+        <source>· change it in Shortcuts</source>
+        <translation>· modifiable dans Raccourcis</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="526"/>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="541"/>
+        <source>Skip</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="571"/>
+        <source>Add your keys</source>
+        <translation>Ajoutez vos clés</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="571"/>
+        <source>Lichii needs the keys from your own Switch to read games. They stay on this computer.</source>
+        <translation>Lichii a besoin des clés de votre propre Switch pour lire les jeux. Elles restent sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="573"/>
+        <source>Add firmware</source>
+        <translation>Ajoutez le firmware</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="573"/>
+        <source>Some games need the system files from your own Switch. Choose the folder or ZIP you dumped.</source>
+        <translation>Certains jeux ont besoin des fichiers système de votre propre Switch. Choisissez le dossier ou le ZIP que vous avez dumpé.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="575"/>
+        <source>Add game folders</source>
+        <translation>Ajoutez des dossiers de jeux</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="576"/>
+        <source>Lichii looks for games in these folders and shows them in your library.</source>
+        <translation>Lichii recherche des jeux dans ces dossiers et les affiche dans votre bibliothèque.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="577"/>
+        <source>Check your controller</source>
+        <translation>Vérifiez votre manette</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="578"/>
+        <source>Player 1 plays with this controller. Map its buttons if they don&apos;t match.</source>
+        <translation>Le joueur 1 joue avec cette manette. Assignez ses boutons s&apos;ils ne correspondent pas.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="579"/>
+        <source>Pick a preset</source>
+        <translation>Choisissez un préréglage</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="579"/>
+        <source>Sets resolution, scaling and anti-aliasing for this computer. Game overrides stay.</source>
+        <translation>Règle la résolution, la mise à l&apos;échelle et l&apos;anticrénelage pour cet ordinateur. Les réglages propres aux jeux sont conservés.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="584"/>
+        <source>Step %1 of %2</source>
+        <translation>Étape %1 sur %2</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="588"/>
+        <source>Finish</source>
+        <translation>Terminer</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="588"/>
+        <source>Continue</source>
+        <translation>Continuer</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="616"/>
+        <source>Stop the game to change keys</source>
+        <translation>Arrêtez le jeu pour changer les clés</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="618"/>
+        <source>Choose prod.keys</source>
+        <translation>Choisir prod.keys</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="619"/>
+        <source>Found in the switch folder after you dump them from your console</source>
+        <translation>Se trouve dans le dossier switch après les avoir dumpées depuis votre console</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="621"/>
+        <source>prod.keys · installed</source>
+        <translation>prod.keys · installé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="624"/>
+        <source>Add title.keys (optional)</source>
+        <translation>Ajouter title.keys (facultatif)</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="625"/>
+        <source>Needed for some updates and DLC</source>
+        <translation>Nécessaire pour certaines mises à jour et certains DLC</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="627"/>
+        <source>title.keys · installed</source>
+        <translation>title.keys · installé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="628"/>
+        <source>Put it next to prod.keys, then choose prod.keys again</source>
+        <translation>Placez-le à côté de prod.keys, puis choisissez à nouveau prod.keys</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="649"/>
+        <source>Stop the game to change firmware</source>
+        <translation>Arrêtez le jeu pour changer le firmware</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="650"/>
+        <source>Firmware %1 installed</source>
+        <translation>Firmware %1 installé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="651"/>
+        <source>Add your keys first</source>
+        <translation>Ajoutez d&apos;abord vos clés</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="654"/>
+        <source>Choose a firmware folder</source>
+        <translation>Choisir un dossier de firmware</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="655"/>
+        <source>The folder of .nca files you dumped from your console</source>
+        <translation>Le dossier de fichiers .nca que vous avez dumpé depuis votre console</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="659"/>
+        <source>Choose a firmware ZIP</source>
+        <translation>Choisir un ZIP de firmware</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="660"/>
+        <source>The same files packed in a .zip archive</source>
+        <translation>Les mêmes fichiers regroupés dans une archive .zip</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="684"/>
+        <source>Add a game folder</source>
+        <translation>Ajouter un dossier de jeux</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="685"/>
+        <source>Lichii scans it and lists its games in your library</source>
+        <translation>Lichii l&apos;analyse et affiche ses jeux dans votre bibliothèque</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="701"/>
+        <source>Player 1 · connected</source>
+        <translation>Joueur 1 · connecté</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="702"/>
+        <source>Player 1 · not connected</source>
+        <translation>Joueur 1 · non connecté</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="704"/>
+        <source>Input: %1</source>
+        <translation>Entrée : %1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="708"/>
+        <source>Map buttons</source>
+        <translation>Assigner les boutons</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="709"/>
+        <source>Opens player 1&apos;s buttons in Controls when you finish</source>
+        <translation>Ouvre les boutons du joueur 1 dans Contrôles une fois terminé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="710"/>
+        <source>Opens after Finish</source>
+        <translation>S&apos;ouvre après Terminer</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="735"/>
+        <source>Now</source>
+        <translation>Maintenant</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/settings_get_started.cpp" line="736"/>
+        <source>Done</source>
+        <translation>Terminé</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::Hero</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="91"/>
+        <source>Play</source>
+        <translation>Jouer</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="94"/>
+        <source>Add game folder</source>
+        <translation>Ajouter un dossier de jeux</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="142"/>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="143"/>
+        <source>Selected game actions</source>
+        <translation>Actions pour le jeu sélectionné</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="148"/>
+        <source>Resize banner</source>
+        <translation>Redimensionner la bannière</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="149"/>
+        <source>Drag to resize the banner. Double-click to reset it.</source>
+        <translation>Faites glisser pour redimensionner la bannière. Double-cliquez pour la réinitialiser.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="157"/>
+        <source>Switch 2</source>
+        <translation>Switch 2</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="157"/>
+        <source>Switch 1</source>
+        <translation>Switch 1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="160"/>
+        <source>Not played yet</source>
+        <translation>Pas encore joué</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="162"/>
+        <source>%1h %2m played</source>
+        <translation>%1 h %2 min de jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="164"/>
+        <source>%1m played</source>
+        <translation>%1 min de jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="167"/>
+        <source>Version %1</source>
+        <translation>Version %1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="187"/>
+        <source>Add your games</source>
+        <translation>Ajoutez vos jeux</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="188"/>
+        <source>No games found</source>
+        <translation>Aucun jeu trouvé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/hero.cpp" line="189"/>
+        <source>Select a game</source>
+        <translation>Sélectionnez un jeu</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::InGameBar</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="119"/>
+        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="123"/>
+        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="136"/>
+        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="140"/>
+        <source>%1 FPS</source>
+        <translation>%1 FPS</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="188"/>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="196"/>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_bar.cpp" line="217"/>
+        <source>Show the bar</source>
+        <translation>Afficher la barre</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::InGameMenu</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="181"/>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="193"/>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="215"/>
+        <source>Esc</source>
+        <translation>Échap</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="311"/>
+        <source>All game settings</source>
+        <translation>Tous les paramètres du jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="389"/>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="681"/>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="840"/>
+        <source>Volume</source>
+        <translation>Volume</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="483"/>
+        <source>Volume down</source>
+        <translation>Baisser le volume</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="487"/>
+        <source>Volume up</source>
+        <translation>Monter le volume</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="499"/>
+        <source>Muted</source>
+        <translation>Son coupé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="499"/>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="685"/>
+        <source>%1%</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="600"/>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="758"/>
+        <source>Pause</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="759"/>
+        <source>Restart</source>
+        <translation>Redémarrer</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="760"/>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="761"/>
+        <source>Capture</source>
+        <translation>Capture</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="762"/>
+        <source>Fullscreen</source>
+        <translation>Plein écran</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="768"/>
+        <source>On now</source>
+        <translation>Activé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="788"/>
+        <source>Frame gen</source>
+        <translation>Génération d&apos;images</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="789"/>
+        <source>FX</source>
+        <translation>Effets</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="790"/>
+        <source>Turbo</source>
+        <translation>Turbo</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="825"/>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="825"/>
+        <source>Low</source>
+        <translation>Bas</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="825"/>
+        <source>Mid</source>
+        <translation>Moyen</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="825"/>
+        <source>High</source>
+        <translation>Élevé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="828"/>
+        <source>Presets change resolution, which applies from the next launch. Change them in Settings while no game runs.</source>
+        <translation>Les préréglages changent la résolution, ce qui s&apos;applique au prochain lancement. Modifiez-les dans les Paramètres quand aucun jeu ne tourne.</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="830"/>
+        <source>Preset</source>
+        <translation>Préréglage</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="831"/>
+        <source>Resolution</source>
+        <translation>Résolution</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="832"/>
+        <source>Frame generation</source>
+        <translation>Génération d&apos;images</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="833"/>
+        <source>Docked</source>
+        <translation>Mode TV</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="833"/>
+        <source>Handheld</source>
+        <translation>Mode Portable</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="835"/>
+        <source>Console mode</source>
+        <translation>Mode de la console</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="844"/>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="968"/>
+        <source>More controls</source>
+        <translation>Plus de contrôles</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="905"/>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="907"/>
+        <source>Global</source>
+        <translation>Global</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="907"/>
+        <source>This game</source>
+        <translation>Ce jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="908"/>
+        <source>%1 · Custom</source>
+        <translation>%1 · Personnalisé</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="988"/>
+        <source>GPU accuracy</source>
+        <translation>Précision du GPU</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="989"/>
+        <source>Anti-aliasing</source>
+        <translation>Anticrénelage</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="1019"/>
+        <source>Post-processing</source>
+        <translation>Post-traitement</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="1020"/>
+        <source>Audio</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="1021"/>
+        <source>Emulation speed</source>
+        <translation>Vitesse d&apos;émulation</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/ingame_menu.cpp" line="1024"/>
+        <source>Session status</source>
+        <translation>État de la session</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::Launcher</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/launcher.cpp" line="61"/>
+        <source>Show menu bar	Alt</source>
+        <translation>Afficher la barre de menus	Alt</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/launcher.cpp" line="68"/>
+        <source>Add game folder…</source>
+        <translation>Ajouter un dossier de jeux…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/launcher.cpp" line="82"/>
+        <source>Load file…</source>
+        <translation>Charger un fichier…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/launcher.cpp" line="83"/>
+        <source>Load folder…</source>
+        <translation>Charger un dossier…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/launcher.cpp" line="84"/>
+        <source>Install files to NAND…</source>
+        <translation>Installer des fichiers sur la NAND…</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/launcher.cpp" line="86"/>
+        <source>Rescan library</source>
+        <translation>Réanalyser la bibliothèque</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::LibraryHeader</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="145"/>
+        <source>Library</source>
+        <translation>Bibliothèque</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="154"/>
+        <source>Sort library</source>
+        <translation>Trier la bibliothèque</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="155"/>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="163"/>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="163"/>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="192"/>
+        <source>Recently played</source>
+        <translation>Joués récemment</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="160"/>
+        <source>Sort by</source>
+        <translation>Trier par</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="164"/>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="164"/>
+        <source>Name (A–Z)</source>
+        <translation>Nom (A–Z)</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="165"/>
+        <source>Play time</source>
+        <translation>Temps de jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="165"/>
+        <source>Play time (most first)</source>
+        <translation>Temps de jeu (le plus élevé d&apos;abord)</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="166"/>
+        <source>Size</source>
+        <translation>Taille</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="166"/>
+        <source>Size (largest first)</source>
+        <translation>Taille (la plus grande d&apos;abord)</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="179"/>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="180"/>
+        <source>Artwork size</source>
+        <translation>Taille des illustrations</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="181"/>
+        <source>Change artwork size for this library view</source>
+        <translation>Changer la taille des illustrations pour cette vue de la bibliothèque</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="188"/>
+        <source>1 game</source>
+        <translation>1 jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="188"/>
+        <source>%1 games</source>
+        <translation>%1 jeux</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::NextendoBar</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="855"/>
+        <source>%1 online</source>
+        <translation>%1 en ligne</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="856"/>
+        <source>1 game with servers</source>
+        <translation>1 jeu avec des serveurs</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="857"/>
+        <source>%1 games with servers</source>
+        <translation>%1 jeux avec des serveurs</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="858"/>
+        <source>Games on Nextendo, %1 of them with players right now</source>
+        <translation>Jeux sur Nextendo, dont %1 avec des joueurs en ce moment</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::NextendoGameChip</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="812"/>
+        <source>Nobody else online in this game</source>
+        <translation>Personne d&apos;autre en ligne dans ce jeu</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="813"/>
+        <source>%1 online in this game</source>
+        <translation>%1 en ligne dans ce jeu</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::NextendoGameLine</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="726"/>
+        <source>Nobody playing online</source>
+        <translation>Personne ne joue en ligne</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="727"/>
+        <source>1 playing online</source>
+        <translation>1 joueur en ligne</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="728"/>
+        <source>%1 playing online</source>
+        <translation>%1 joueurs en ligne</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="730"/>
+        <source>No lobbies open</source>
+        <translation>Aucun salon ouvert</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="738"/>
+        <source>Sign in again to allow NextRupees</source>
+        <translation>Reconnectez-vous pour autoriser NextRupees</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::NextendoLive</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="70"/>
+        <source>1 lobby</source>
+        <translation>1 salon</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="71"/>
+        <source>%1 lobbies</source>
+        <translation>%1 salons</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="75"/>
+        <source>1 friend</source>
+        <translation>1 ami</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="76"/>
+        <source>%1 friends</source>
+        <translation>%1 amis</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="221"/>
+        <source>None of your games has Nextendo servers</source>
+        <translation>Aucun de vos jeux n&apos;a de serveurs Nextendo</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="224"/>
+        <source>In library</source>
+        <translation>Dans la bibliothèque</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="287"/>
+        <source>No lobbies open</source>
+        <translation>Aucun salon ouvert</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="289"/>
+        <source>Lobbies not shown</source>
+        <translation>Salons non affichés</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="292"/>
+        <source>Not in your library</source>
+        <translation>Pas dans votre bibliothèque</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="293"/>
+        <source>not in your library</source>
+        <translation>pas dans votre bibliothèque</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="313"/>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="702"/>
+        <source>Friends playing: %1</source>
+        <translation>Amis en train de jouer : %1</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="346"/>
+        <source>Open status page</source>
+        <translation>Ouvrir la page d&apos;état</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="400"/>
+        <source>Games online now</source>
+        <translation>Jeux en ligne en ce moment</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="405"/>
+        <source>%1 players · %2 games with servers · sorted by players</source>
+        <translation>%1 joueurs · %2 jeux avec des serveurs · triés par joueurs</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="414"/>
+        <source>All</source>
+        <translation>Tout</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="414"/>
+        <source>My library</source>
+        <translation>Ma bibliothèque</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="444"/>
+        <source>Updated just now</source>
+        <translation>Mis à jour à l&apos;instant</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="445"/>
+        <source>Updated %1 s ago</source>
+        <translation>Mis à jour il y a %1 s</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="694"/>
+        <source>Nobody is playing on Nextendo now</source>
+        <translation>Personne ne joue sur Nextendo en ce moment</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="696"/>
+        <source>1 player online on Nextendo</source>
+        <translation>1 joueur en ligne sur Nextendo</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/nextendo_live.cpp" line="697"/>
+        <source>%1 players online on Nextendo</source>
+        <translation>%1 joueurs en ligne sur Nextendo</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::SettingsPage</name>
     <message>
         <location filename="../../src/lichii/spotlight/quick_settings.cpp" line="167"/>
         <source>%1%</source>
@@ -21483,152 +21743,7 @@ Veuillez essayer à nouveau ou contactez le développeur du logiciel.</translati
     </message>
 </context>
 <context>
-    <name>SettingsTransferDialog</name>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="300"/>
-        <source>Not included: saves, keys, firmware, installed games, NAND and SD card contents, mods, shader caches, logs, and sign-ins, tokens and API keys.</source>
-        <translation>Non inclus : sauvegardes, clés, firmware, jeux installés, contenu de la NAND et de la carte SD, mods, caches de shaders, journaux, ainsi que les connexions, jetons et clés API.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="309"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="336"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="342"/>
-        <source>Export settings</source>
-        <translation>Exporter les paramètres</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="311"/>
-        <source>Export...</source>
-        <translation>Exporter...</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="312"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="370"/>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="315"/>
-        <source>Save your settings to one file, then import it into a new Lichii install or on another PC.</source>
-        <translation>Enregistrez vos paramètres dans un seul fichier, puis importez-le dans une nouvelle installation de Lichii ou sur un autre PC.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="324"/>
-        <source>Settings exported</source>
-        <translation>Paramètres exportés</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="328"/>
-        <source>Your settings are saved in this file:</source>
-        <translation>Vos paramètres sont enregistrés dans ce fichier :</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="329"/>
-        <source>To use them, open Tools › Import Settings... in the other Lichii and pick this file.</source>
-        <translation>Pour les utiliser, ouvrez Outils › Importer les paramètres... dans l&apos;autre Lichii et choisissez ce fichier.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="337"/>
-        <source>A settings file can&apos;t be read, so nothing was exported. The log names the file.</source>
-        <translation>Un fichier de paramètres ne peut pas être lu, rien n&apos;a donc été exporté. Le journal indique le nom du fichier.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="343"/>
-        <source>The settings could not be saved to %1. Pick another folder.</source>
-        <translation>Impossible d&apos;enregistrer les paramètres dans %1. Choisissez un autre dossier.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="350"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="359"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="367"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="412"/>
-        <source>Import settings</source>
-        <translation>Importer les paramètres</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="351"/>
-        <source>This file comes from a newer Lichii (%1) and uses a settings format this build can&apos;t read (format %2; this build reads up to format %3). Update Lichii, then import it again.
-
-Your settings did not change.</source>
-        <translation>Ce fichier provient d&apos;une version plus récente de Lichii (%1) et utilise un format de paramètres que cette version ne peut pas lire (format %2 ; cette version lit jusqu&apos;au format %3). Mettez Lichii à jour, puis importez-le à nouveau.
-
-Vos paramètres n&apos;ont pas changé.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="360"/>
-        <source>This file is not a Lichii settings file, or it is damaged.
-
-Your settings did not change.</source>
-        <translation>Ce fichier n&apos;est pas un fichier de paramètres Lichii, ou il est endommagé.
-
-Vos paramètres n&apos;ont pas changé.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="369"/>
-        <source>Import</source>
-        <translation>Importer</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="378"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="400"/>
-        <source>Folders this PC doesn&apos;t have</source>
-        <translation>Dossiers absents de ce PC</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="381"/>
-        <source>Lichii keeps a copy of your current settings: Tools › Undo Settings Import puts them back.</source>
-        <translation>Lichii conserve une copie de vos paramètres actuels : Outils › Annuler l&apos;importation des paramètres les rétablit.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="384"/>
-        <source>Folders inside the other install&apos;s Lichii folders use this install&apos;s instead. </source>
-        <translation>Les dossiers situés dans les dossiers Lichii de l&apos;autre installation sont remplacés par ceux de cette installation. </translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="394"/>
-        <source>Settings imported</source>
-        <translation>Paramètres importés</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="403"/>
-        <source>A few settings, such as the language, apply the next time Lichii starts. To go back, use Tools › Undo Settings Import.</source>
-        <translation>Quelques paramètres, comme la langue, s&apos;appliquent au prochain démarrage de Lichii. Pour revenir en arrière, utilisez Outils › Annuler l&apos;importation des paramètres.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="407"/>
-        <source>Lichii now uses the imported settings.</source>
-        <translation>Lichii utilise désormais les paramètres importés.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="413"/>
-        <source>The settings could not be imported: a current settings file can&apos;t be copied, or the new ones can&apos;t be written. Your settings are as they were; the log has the details.</source>
-        <translation>Impossible d&apos;importer les paramètres : un fichier de paramètres actuel ne peut pas être copié, ou les nouveaux ne peuvent pas être écrits. Vos paramètres sont inchangés ; le journal contient les détails.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="420"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="428"/>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="431"/>
-        <source>Undo settings import</source>
-        <translation>Annuler l&apos;importation des paramètres</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="421"/>
-        <source>Put back the settings you had before the last import? Changes made since the import are lost.</source>
-        <translation>Rétablir les paramètres que vous aviez avant la dernière importation ? Les modifications faites depuis l&apos;importation seront perdues.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="429"/>
-        <source>Your settings from before the import are back.</source>
-        <translation>Vos paramètres d&apos;avant l&apos;importation ont été rétablis.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/settings_transfer_dialog.cpp" line="432"/>
-        <source>The previous settings could not be put back; the log has the details.</source>
-        <translation>Impossible de rétablir les paramètres précédents ; le journal contient les détails.</translation>
-    </message>
-</context>
-<context>
-    <name>ShaderChip</name>
+    <name>Spotlight::ShaderChip</name>
     <message>
         <location filename="../../src/lichii/spotlight/shader_chip.cpp" line="116"/>
         <source>Short stutters are normal while this runs. The next launch precaches them.</source>
@@ -21666,138 +21781,7 @@ Vos paramètres n&apos;ont pas changé.</translation>
     </message>
 </context>
 <context>
-    <name>ShaderWarmDialog</name>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="62"/>
-        <source>Reading game files</source>
-        <translation>Lecture des fichiers du jeu</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="63"/>
-        <source>Extracting shaders</source>
-        <translation>Extraction des shaders</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="64"/>
-        <source>Converting shaders</source>
-        <translation>Conversion des shaders</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="65"/>
-        <source>Reading asset packs</source>
-        <translation>Lecture des packs de ressources</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="66"/>
-        <source>Writing the precache file</source>
-        <translation>Écriture du fichier de précache</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="117"/>
-        <source>Preparing shaders</source>
-        <translation>Préparation des shaders</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="118"/>
-        <source>%1 · fewer hitches the first time you play</source>
-        <translation>%1 · moins d&apos;à-coups lors de la première partie</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="159"/>
-        <source>Closing this stops the build</source>
-        <translation>Fermer arrête la compilation</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="164"/>
-        <source>Stop</source>
-        <translation>Arrêter</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="260"/>
-        <source>Stopping…</source>
-        <translation>Arrêt…</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="273"/>
-        <source>%1%</source>
-        <translation>%1 %</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="277"/>
-        <source>%L1</source>
-        <translation>%L1</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="299"/>
-        <source>Shader precache is ready.</source>
-        <translation>Le précache des shaders est prêt.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="302"/>
-        <source>This game keeps its shaders in a format Lichii can&apos;t read, so none are prepared from the game files.</source>
-        <translation>Ce jeu stocke ses shaders dans un format que Lichii ne peut pas lire, aucun n&apos;est donc préparé à partir des fichiers du jeu.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="304"/>
-        <source>The game files have no compute shaders to prepare.</source>
-        <translation>Les fichiers du jeu ne contiennent aucun compute shader à préparer.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="307"/>
-        <source>Compute programs: %L1</source>
-        <translation>Programmes de calcul : %L1</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="311"/>
-        <source>Skipped (could not be read or converted): %L1</source>
-        <translation>Ignorés (impossibles à lire ou à convertir) : %L1</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="316"/>
-        <source>They are compiled on the loading screen the next time you start the game, on every CPU thread, with every pipeline your earlier sessions saved. Skip stops it; the next start goes on from there.</source>
-        <translation>Ils sont compilés pendant l&apos;écran de chargement au prochain lancement du jeu, sur tous les threads CPU, avec tous les pipelines enregistrés lors de vos sessions précédentes. Passer arrête la compilation ; le lancement suivant reprend là où elle s&apos;est arrêtée.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="319"/>
-        <source>It is built on the loading screen when Precache shaders before game start is on.</source>
-        <translation>Il est créé pendant l&apos;écran de chargement quand Précompiler les shaders avant le lancement du jeu est activé.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="323"/>
-        <source>Shader precache stopped.</source>
-        <translation>Précompilation des shaders arrêtée.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="326"/>
-        <source>Shader precache could not be built.</source>
-        <translation>Impossible de créer le précache des shaders.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="327"/>
-        <source>No details were given.</source>
-        <translation>Aucun détail n&apos;a été fourni.</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/shader_warm_dialog.cpp" line="333"/>
-        <source>Close</source>
-        <translation>Fermer</translation>
-    </message>
-</context>
-<context>
-    <name>Spotlight::ViewButtons</name>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="121"/>
-        <source>Grid view</source>
-        <translation>Vue en grille</translation>
-    </message>
-    <message>
-        <location filename="../../src/lichii/spotlight/library_header.cpp" line="122"/>
-        <source>List view</source>
-        <translation>Vue en liste</translation>
-    </message>
-</context>
-<context>
-    <name>StartupPrompt</name>
+    <name>Spotlight::StartupPrompt</name>
     <message>
         <location filename="../../src/lichii/spotlight/startup_prompt.cpp" line="209"/>
         <source>OK</source>
@@ -21805,7 +21789,7 @@ Vos paramètres n&apos;ont pas changé.</translation>
     </message>
 </context>
 <context>
-    <name>StoppingOverlay</name>
+    <name>Spotlight::StoppingOverlay</name>
     <message>
         <location filename="../../src/lichii/spotlight/stopping_overlay.cpp" line="91"/>
         <source>Closing software…</source>
@@ -21813,7 +21797,7 @@ Vos paramètres n&apos;ont pas changé.</translation>
     </message>
 </context>
 <context>
-    <name>TopBar</name>
+    <name>Spotlight::TopBar</name>
     <message>
         <location filename="../../src/lichii/spotlight/top_bar.cpp" line="677"/>
         <source>All</source>
@@ -21864,6 +21848,19 @@ Vos paramètres n&apos;ont pas changé.</translation>
         <location filename="../../src/lichii/spotlight/top_bar.cpp" line="756"/>
         <source>Tools &amp; help</source>
         <translation>Outils et aide</translation>
+    </message>
+</context>
+<context>
+    <name>Spotlight::ViewButtons</name>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="121"/>
+        <source>Grid view</source>
+        <translation>Vue en grille</translation>
+    </message>
+    <message>
+        <location filename="../../src/lichii/spotlight/library_header.cpp" line="122"/>
+        <source>List view</source>
+        <translation>Vue en liste</translation>
     </message>
 </context>
 <context>
