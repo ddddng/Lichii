@@ -286,8 +286,6 @@ void nvhost_as_gpu::Nx2Map(u64 gpu_address, u64 cpu_address, u64 size, bool imag
     // nx2:gpu locks that the GPU thread takes under that lock (sparse blocks backed on write).
     // A reused range is checked there too, before the GMMU map, against the pages the CPU range
     // has now (Nx2RefreshBacking).
-    // Outside `mutex`: MapInOrder waits for the GPU thread, which reaches back into this address
-    // space (Nx2BackSparse) and would wait for `mutex`.
     auto process = fresh ? nullptr
                          : std::make_shared<Kernel::KScopedAutoObject<Kernel::KProcess>>(
                                system.Kernel(), process_owner);
@@ -308,7 +306,7 @@ void nvhost_as_gpu::Nx2Map(u64 gpu_address, u64 cpu_address, u64 size, bool imag
 void nvhost_as_gpu::Nx2Unmap(u64 gpu_address, u64 size) {
     DAddr sparse_device{};
     {
-        std::scoped_lock lock(mutex);
+        std::scoped_lock lock(sparse_mutex);
         if (!gmmu) {
             return;
         }
@@ -324,8 +322,8 @@ void nvhost_as_gpu::Nx2Unmap(u64 gpu_address, u64 size) {
             }
         }
     }
-    // The GPU thread may still be running command lists that use the range. Outside `mutex`, as
-    // Nx2Map's GPU-thread work. If the unmapped range lies inside an active sparse region (for
+    // The GPU thread may still be running command lists that use the range.
+    // If the unmapped range lies inside an active sparse region (for
     // example an unmapped 216 tile over a lazily-backed GPU-only region), restore the sparse
     // region's zero-reading device mapping instead of leaving an unmapped GMMU hole.
     if (sparse_device != 0) {
@@ -362,9 +360,7 @@ void nvhost_as_gpu::Nx2Release(u64 cpu_address, u64 size) {
             released.emplace_back(std::make_pair(range_cpu, range_size), range);
         });
     }
-    // Queued after the GPU unmaps of the range, so the GPU thread is done with it. Outside
-    // `mutex`, as Nx2Map's GPU-thread work: the GPU thread reaches back into this address space
-    // (Nx2BackSparse) and would wait for `mutex`.
+    // Queued after the GPU unmaps of the range, so the GPU thread is done with it.
     auto& smmu = system.Host1x().MemoryManager();
     for (auto& [cpu_range, range] : released) {
         const auto [range_cpu, range_size] = cpu_range;
@@ -388,7 +384,7 @@ void nvhost_as_gpu::Nx2Sparse(u64 gpu_address, u64 size, bool create) {
         DAddr device_address{};
         u64 device_size{};
         {
-            std::scoped_lock lock(mutex);
+            std::scoped_lock lock(sparse_mutex);
             if (!gmmu) {
                 return;
             }
@@ -400,7 +396,7 @@ void nvhost_as_gpu::Nx2Sparse(u64 gpu_address, u64 size, bool create) {
             device_size = Common::AlignUp(size, 0x20000);
             nx2_sparse_ranges.erase(it);
         }
-        // After the command lists that may still use it. Outside `mutex`, as Nx2Map.
+        // After the command lists that may still use it.
         auto& smmu = system.Host1x().MemoryManager();
         system.GPU().RunInOrder([gmmu = gmmu.get(), &smmu, gpu_address, size, device_address,
                                  device_size] {
@@ -412,7 +408,7 @@ void nvhost_as_gpu::Nx2Sparse(u64 gpu_address, u64 size, bool create) {
     }
     DAddr device_address{};
     {
-        std::scoped_lock lock(mutex);
+        std::scoped_lock lock(sparse_mutex);
         if (!gmmu) {
             return;
         }
@@ -425,7 +421,7 @@ void nvhost_as_gpu::Nx2Sparse(u64 gpu_address, u64 size, bool create) {
         }
         nx2_sparse_ranges[gpu_address] = {size, device_address};
     }
-    // On the GPU thread, as in Nx2Map. Outside `mutex`, as Nx2Map.
+    // On the GPU thread, as in Nx2Map.
     system.GPU().MapInOrder(
         gpu_address, size, [gmmu = gmmu.get(), gpu_address, device_address, size] {
             gmmu->Map(gpu_address, device_address, size, Tegra::PTEKind::PITCH, false);
@@ -435,7 +431,7 @@ void nvhost_as_gpu::Nx2Sparse(u64 gpu_address, u64 size, bool create) {
 }
 
 void nvhost_as_gpu::Nx2BackSparse(u64 gpu_address, u64 cpu_address, u64 size) {
-    std::scoped_lock lock(mutex);
+    std::scoped_lock lock(sparse_mutex);
     auto it = nx2_sparse_ranges.upper_bound(gpu_address);
     auto* session = container.GetSession(nx2_session);
     if (it == nx2_sparse_ranges.begin() || session == nullptr) {
@@ -460,7 +456,7 @@ void nvhost_as_gpu::Nx2SparseTile(u64 gpu_address, u64 cpu_address, u64 size, bo
     DAddr device{};
     std::optional<Core::Asid> asid{};
     {
-        std::scoped_lock lock(mutex);
+        std::scoped_lock lock(sparse_mutex);
         auto it = nx2_sparse_ranges.upper_bound(gpu_address);
         auto* session = container.GetSession(nx2_session);
         if (it == nx2_sparse_ranges.begin() || session == nullptr) {
