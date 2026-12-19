@@ -332,6 +332,9 @@ private:
     /// Finalizes a ready `AsyncRuntimeBuild` into `graphics_cache` and queues disk serialization.
     GraphicsPipeline* HarvestAsyncRuntimeBuild(AsyncRuntimeBuild& entry);
 
+    /// Harvests every completed entry in `async_runtime_builds`.
+    void HarvestReadyAsyncGraphicsBuilds();
+
     /// Completes and harvests all pending async runtime builds before shutting down `shader_jobs`.
     void DrainAsyncRuntimeBuilds();
 

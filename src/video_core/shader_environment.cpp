@@ -1129,7 +1129,9 @@ bool GraphicsEnvironment::DetachFromLiveState(
         dst.offset = 0;
         if (src.enabled && src.size > 0) {
             dst.offset = static_cast<u32>(cursor);
-            gpu_memory->ReadBlock(dst.address, detached_cbuf_data.data() + cursor, dst.size);
+            // Match the synchronous Read<u32> path, which reads guest memory without flushing
+            // unrelated GPU-written constant buffers.
+            gpu_memory->ReadBlockUnsafe(dst.address, detached_cbuf_data.data() + cursor, dst.size);
             cursor += dst.size;
         }
     }

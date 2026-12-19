@@ -3257,24 +3257,7 @@ void PipelineCache::TickFrame(bool allow_evict) {
     if (fragment_library_workers) {
         graphics_libraries.Report();
     }
-    if (!async_runtime_builds.empty()) {
-        std::vector<GraphicsPipelineCacheKey> ready_keys;
-        for (const auto& [key, entry] : async_runtime_builds) {
-            if (entry->job.Ready()) {
-                ready_keys.push_back(key);
-            }
-        }
-        for (const GraphicsPipelineCacheKey& key : ready_keys) {
-            const auto it = async_runtime_builds.find(key);
-            if (it == async_runtime_builds.end()) {
-                continue;
-            }
-            auto entry = std::move(it->second);
-            pending_async_snapshot_bytes -= entry->snapshot_bytes;
-            async_runtime_builds.erase(it);
-            HarvestAsyncRuntimeBuild(*entry);
-        }
-    }
+    HarvestReadyAsyncGraphicsBuilds();
     while (!evicted_pipelines.empty() && scheduler.IsFree(evicted_pipelines.front().first) &&
            (!evicted_pipelines.front().second || evicted_pipelines.front().second->IsBuilt())) {
         evicted_pipelines.pop_front();
@@ -4684,6 +4667,7 @@ PipelineCache::AsyncSubmitResult PipelineCache::StartAsyncGraphicsPipeline(
     if (!shader_jobs) {
         return AsyncSubmitResult::Unsupported;
     }
+    HarvestReadyAsyncGraphicsBuilds();
     if (async_runtime_builds.size() >= MaxPendingBuilds ||
         pending_async_snapshot_bytes >= MaxPendingSnapshotBytes) {
         return AsyncSubmitResult::DeferredQueueFull;
@@ -4873,6 +4857,28 @@ GraphicsPipeline* PipelineCache::HarvestAsyncRuntimeBuild(AsyncRuntimeBuild& ent
         FinalizeGraphicsSerialization(entry.key, built_ptr, *entry.environments);
     }
     return built_ptr;
+}
+
+void PipelineCache::HarvestReadyAsyncGraphicsBuilds() {
+    if (async_runtime_builds.empty()) {
+        return;
+    }
+    std::vector<GraphicsPipelineCacheKey> ready_keys;
+    for (const auto& [key, entry] : async_runtime_builds) {
+        if (entry->job.Ready()) {
+            ready_keys.push_back(key);
+        }
+    }
+    for (const GraphicsPipelineCacheKey& key : ready_keys) {
+        const auto it = async_runtime_builds.find(key);
+        if (it == async_runtime_builds.end()) {
+            continue;
+        }
+        auto entry = std::move(it->second);
+        pending_async_snapshot_bytes -= entry->snapshot_bytes;
+        async_runtime_builds.erase(it);
+        HarvestAsyncRuntimeBuild(*entry);
+    }
 }
 
 void PipelineCache::DrainAsyncRuntimeBuilds() {
