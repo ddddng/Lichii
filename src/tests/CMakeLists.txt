@@ -419,6 +419,8 @@ add_executable(tests
     video_core/usage_tracker.cpp
     video_core/nx2_backx.cpp
     video_core/vertex_input_cache.cpp
+    video_core/detached_graphics_environment.cpp
+    video_core/graphics_pipeline_library_policy.cpp
     video_core/shader_invalidation.cpp
     video_core/descriptor_table.cpp
     video_core/descriptor_payload_growth.cpp
@@ -718,7 +720,8 @@ add_executable(shader_translation_tests
     video_core/tess_indexed_attribute_load.cpp
     video_core/indexed_stores_direct_outputs.cpp
     video_core/spirv_declared_image_capabilities.cpp
-    ../video_core/shader_stage_translation.cpp)
+    ../video_core/shader_stage_translation.cpp
+    ../video_core/stage_cache.cpp)
 target_sources(shader_translation_tests PRIVATE video_core/unreachable_software_hmma.cpp)
 target_link_libraries(shader_translation_tests PRIVATE common shader_recompiler
     Catch2::Catch2WithMain Threads::Threads)
