@@ -1,10 +1,20 @@
 {
-  "summary": "Faster shader compilation and CPU startup, Pokémon Legends: Z-A, Scarlet, Mario Kart 8 Deluxe, Super Mario Odyssey, Mario Kart World, Xenoblade, and Splatoon Raiders fixes, plus JoyCon2Link Direct support.",
+  "summary": "Faster shader compilation and CPU startup, Mario Kart 8 Deluxe 8-player 60 FPS, Metroid Prime 4 120 FPS Performance mode, Pokémon Legends: Z-A & Scarlet, Super Mario Odyssey, Splatoon Raiders, Mario Kart World, and JoyCon2Link Direct support.",
   "changes": [
     {
       "icon": "clock",
       "title": "Faster shader compilation, caching, and CPU startup",
-      "body": "Reworks shader compilation with asynchronous stage translation, stage reuse across pipelines, cached Graphics Pipeline Libraries, boot compute filtering, and a 10x speedup in GlobalMemoryToStorageBufferPass. Adds an opt-in Compile CPU code at startup setting for multicore x64 Dynarmic and reduces A64 JIT cache clears."
+      "body": "Reworks shader compilation with asynchronous stage translation, stage reuse across pipelines, cached Graphics Pipeline Libraries, boot compute filtering, and a 10x speedup in GlobalMemoryToStorageBufferPass. Adds an opt-in Compile CPU code at startup setting for multicore x64 Dynarmic (very experimental — only enable if you know what you're doing) and reduces A64 JIT cache clears."
+    },
+    {
+      "icon": "gamepad",
+      "title": "Mario Kart 8 Deluxe and Super Mario Odyssey (Switch 2)",
+      "body": "Mario Kart 8 Deluxe runs at 60 FPS (including 8-player races), fixes corrupted Switch 1-style GOB textures alongside Super Mario Odyssey, adds Switch 2 MiiModel archive support (adapting installed Switch 1 firmware or showing a stand-in head), and fixes the Create a Mii applet."
+    },
+    {
+      "icon": "gamepad",
+      "title": "Metroid Prime 4: Beyond (Switch 2 Edition)",
+      "body": "120 FPS Performance mode works, and audio burst refills are spaced for smoother playback pacing."
     },
     {
       "icon": "gamepad",
@@ -13,13 +23,8 @@
     },
     {
       "icon": "gamepad",
-      "title": "Mario Kart 8 Deluxe and Super Mario Odyssey (Switch 2)",
-      "body": "Fixes corrupted Switch 1-style GOB textures in both Mario Kart 8 Deluxe and Super Mario Odyssey on Switch 2. Adds Switch 2 MiiModel archive support (adapting installed Switch 1 firmware or showing a stand-in head) and fixes the Create a Mii applet in Mario Kart 8 Deluxe."
-    },
-    {
-      "icon": "gamepad",
-      "title": "Mario Kart World, Xenoblade, Splatoon Raiders, and Metroid Prime 4",
-      "body": "Fixes Mario Kart World map terrain and GPU-accelerates MaxwellDMA depth-stencil downloads, preserves native GOB provenance in Xenoblade Switch 2 textures, keeps opaque depth for Splatoon Raiders water refraction, and smooths Metroid Prime 4 Switch 2 audio burst refills."
+      "title": "Splatoon Raiders, Mario Kart World, and Xenoblade",
+      "body": "Fixes flickering water in Splatoon Raiders by preserving opaque depth for refraction, fixes Mario Kart World map terrain with GPU-accelerated MaxwellDMA depth-stencil downloads, and preserves native GOB provenance in Xenoblade Switch 2 textures."
     },
     {
       "icon": "cpu",

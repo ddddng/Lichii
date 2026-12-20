@@ -523,12 +523,13 @@ Result FSP_SRV::OpenDataStorageByDataId(OutInterface<IStorage> out_interface,
                 if (auto sw1_dir = FileSys::ExtractRomFS(std::move(sw1_data))) {
                     if (auto adapted =
                             FileSys::SystemArchive::AdaptSwitch1MiiModelForSwitch2(sw1_dir)) {
-                        if (auto romfs = FileSys::CreateRomFS(std::move(adapted))) {
+                        if (auto adapted_romfs = FileSys::CreateRomFS(std::move(adapted))) {
                             LOG_INFO(Service_FS,
                                      "Serving Switch 1 MiiModel archive for Switch 2 system data "
                                      "{:016X}",
                                      title_id);
-                            *out_interface = std::make_shared<IStorage>(system, std::move(romfs));
+                            *out_interface =
+                                std::make_shared<IStorage>(system, std::move(adapted_romfs));
                             R_SUCCEED();
                         }
                     }
