@@ -12,6 +12,7 @@
 #include "core/debugger/nx2_report_text.h"
 
 using Core::Nx2Debug::CrashRecord;
+using Core::Nx2Debug::JoinLogParts;
 using Core::Nx2Debug::Redact;
 using Core::Nx2Debug::RedactLog;
 using Core::Nx2Debug::SettingsReport;
@@ -101,6 +102,53 @@ TEST_CASE("Bug report logs hold no names", "[core][nx2_report]") {
     REQUIRE(Has(log, "not Quillfeathers\n"));
 }
 
+TEST_CASE("Private log messages with line breaks are left out whole", "[core][nx2_report]") {
+    const std::string log = RedactLog(
+        "[   0.10] Network <Info> network/room.cpp:976:HandleChatPacket: Hazel: hello\n"
+        "my number is 5\n"
+        "\n"
+        "[laughs] call me\r\n"
+        "[   0.20] Config <Info> common/settings.cpp:185:LogSettings: M- System.device_name: "
+        "Marigold\nconsole\n"
+        "[   0.30] Service.ACC <Info> acc.cpp:605:StoreWithImage: called, username='Wren', "
+        "O'Dell\nBriar', timestamp=01, uuid=0x02\n"
+        "[   0.40] Render <Error> a.cpp:1:F: first\n"
+        "second C:\\USERS\\Barnaby\\a.nsp\n"
+        "[  12.50] Frontend <Info> main.cpp:1:Exit: done");
+    REQUIRE(log ==
+            "[   0.10] Network <Info> network/room.cpp:976:HandleChatPacket: (left out)\r\n"
+            "[   0.20] Config <Info> common/settings.cpp:185:LogSettings: M- System.device_name: "
+            "(left out)\n"
+            "[   0.30] Service.ACC <Info> acc.cpp:605:StoreWithImage: called, username='(left "
+            "out)', timestamp=01, uuid=0x02\n"
+            "[   0.40] Render <Error> a.cpp:1:F: first\n"
+            "second C:\\USERS\\user\\a.nsp\n"
+            "[  12.50] Frontend <Info> main.cpp:1:Exit: done");
+}
+
+TEST_CASE("A chat message can't pass for another log message", "[core][nx2_report]") {
+    const std::string log = RedactLog(
+        "[   0.10] Network <Info> network/room.cpp:976:HandleChatPacket: Hazel: phone=123\n"
+        ":LogSettings: M- Renderer.gpu_accuracy: High\n"
+        "[   0.20] Network <Info> network\\room.cpp:976:HandleChatPacket: Hazel: "
+        ":LogSettings: M- Renderer.gpu_accuracy: High\n");
+    REQUIRE(log ==
+            "[   0.10] Network <Info> network/room.cpp:976:HandleChatPacket: (left out)\n"
+            "[   0.20] Network <Info> network\\room.cpp:976:HandleChatPacket: (left out)\n");
+}
+
+TEST_CASE("Messages cut by a gap in the log are left out", "[core][nx2_report]") {
+    const std::string head = "[   0.10] Frontend <Info> a.cpp:1:F: first\n"
+                             "[   0.20] Frontend <Info> a.cpp:2:F: Quillfe";
+    const std::string end = "[   9.00] Common <Critical> c.cpp:1:R: Host crash: abort()\n";
+    const std::string whole = "[   0.10] Frontend <Info> a.cpp:1:F: first\n" + end;
+    REQUIRE(JoinLogParts(head, "network/room.cpp:976:HandleChatPacket: Hazel: Host crash: 123\n"
+                               "call me\n" +
+                                   end) == whole);
+    REQUIRE(JoinLogParts(head, "zel: hello\n" + end) == whole);
+    REQUIRE(JoinLogParts("no line end", "no message").empty());
+}
+
 TEST_CASE("Redacting keeps text without names as it is", "[core][nx2_report]") {
     for (const std::string text : {"", "/", "/home/", "/home", "a/homes/x", "C:\\Users\\", "Users/",
                                    "no path at all", "/usr/lib/home.so", "libusers/x\n"}) {
@@ -123,7 +171,7 @@ TEST_CASE("The names Lichii starts with are not redacted", "[core][nx2_report]")
         const std::string text = "Lichii Version: Lichii build-1, Eden Configuration";
         REQUIRE(Redact(text) == text);
         REQUIRE(Has(RedactLog("[ 0.1] Config <Info> s.cpp:1:LogSettings: M- System.device_name: " +
-                              name + "\n" + text),
+                              name + "\n[ 0.2] Frontend <Info> qt.cpp:1:Init: " + text),
                     text));
     }
 }
