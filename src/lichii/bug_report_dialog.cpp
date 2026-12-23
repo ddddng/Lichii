@@ -38,8 +38,8 @@ BugReportDialog::BugReportDialog(Core::System& system, QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(14);
     auto* const intro = new QLabel(
-        tr("Describe what went wrong and what you expected. Lichii saves the log, settings, a "
-           "screenshot and the next frame with its shaders to a local ZIP."));
+        tr("Describe what went wrong and what you expected. Lichii saves a ZIP on this PC with the "
+           "logs, settings, a screenshot, the game's next frame and what Lichii was doing."));
     intro->setWordWrap(true);
     intro->setFont(Spotlight::Font(13, 400));
     Spotlight::SetTextColor(intro, Spotlight::Color::TextSecondary());
@@ -54,8 +54,8 @@ BugReportDialog::BugReportDialog(Core::System& system, QWidget* parent)
 
     auto* const privacy = new Spotlight::Notice;
     privacy->setText(tr("Send the report privately to the Lichii maintainers. It includes a "
-                        "frame's game textures and shaders. User names in paths and online service "
-                        "settings are left out."));
+                        "screenshot, logs with folder and mod names, and the game's textures and "
+                        "shaders. Your user names and online service settings are left out."));
     layout->addWidget(privacy);
 
     status = new Spotlight::Notice;
@@ -123,7 +123,7 @@ void BugReportDialog::Save() {
     description->setReadOnly(true);
     buttons->button(QDialogButtonBox::Cancel)->setEnabled(false);
     status->SetTone(Spotlight::Notice::Tone::Neutral);
-    status->setText(tr("Writing the report. The frame capture can take a minute in a busy scene."));
+    status->setText(tr("Writing the report. This can take a minute in a busy scene."));
     status->show();
     FitHeight();
     writer.setFuture(QtConcurrent::run([bundle = bundle, capture = capture,
