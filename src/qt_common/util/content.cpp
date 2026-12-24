@@ -9,7 +9,6 @@
 #include "common/fs/fs.h"
 #include "common/fs/fs_util.h"
 #include "common/fs/path_util.h"
-#include "core/hle/service/acc/profile_manager.h"
 #include "frontend_common/content_manager.h"
 #include "frontend_common/data_manager.h"
 #include "frontend_common/firmware_manager.h"
@@ -370,53 +369,6 @@ void VerifyInstalledContents() {
             QGuiApplication::clipboard()->setText(
                 QString::fromStdString(fmt::format("{}", fmt::join(result, "\n"))));
         }
-    }
-}
-
-void FixProfiles() {
-    // Reset user save files after config is initialized and migration is done.
-    // Doing it at init time causes profiles to read from the wrong place entirely if NAND dir is
-    // not default
-    // TODO: better solution
-    system->GetProfileManager().ResetUserSaveFile();
-    std::vector<std::string> orphaned = system->GetProfileManager().FindOrphanedProfiles();
-    const std::vector<std::string> users = system->GetProfileManager().FindExistingProfileStrings();
-
-    // no orphaned dirs--all good :)
-    if (orphaned.empty())
-        return;
-
-    // otherwise, let the user know
-    QString qorphaned;
-
-    // max. of 8 orphaned profiles is fair, I think
-    // 36 = 32 (UUID) + 4 (<br>)
-    qorphaned.reserve(8 * 36);
-
-    for (const std::string& s : orphaned) {
-        qorphaned = qorphaned % QStringLiteral("<br>") % QString::fromStdString(s);
-    }
-
-    QString qusers;
-
-    for (const std::string& s : users) {
-        qusers = qusers % QStringLiteral("<br>") % QString::fromStdString(s);
-    }
-
-    if (QtCommon::Frontend::ShowChoice(
-            QtCommon::Frontend::Icon::Warning, tr("Some saves aren't linked to a user"),
-            tr("Lichii found save folders that belong to none of your users:%1<br><br>"
-               "<b>They may hold your game progress, so don't delete them.</b> It's safe to leave "
-               "them where they are, but games can't find the saves in them.<br><br>"
-               "The save folders of your users are:%2<br><br>"
-               "To get a save back, close Lichii and first copy the whole save folder to a safe "
-               "place. Then copy the game's folder into your user's folder, but only if there is "
-               "no folder for that game yet. The <a "
-               "href='https://github.com/zortos293/Lichii/blob/nx2/docs/user/Orphaned.md'>help "
-               "page</a> has the steps.")
-                .arg(qorphaned, qusers),
-            tr("Open save folder"), tr("Not now"), QtCommon::Frontend::ChoiceKind::Outlined)) {
-        QtCommon::Game::OpenSaveFolder();
     }
 }
 

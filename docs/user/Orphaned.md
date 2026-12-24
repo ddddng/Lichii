@@ -6,22 +6,22 @@ At start, Lichii can say that some saves aren't linked to a user. It found save 
 
 This can happen when the list of users was lost or replaced, or when your NAND folder comes from another install. Earlier versions of Eden and yuzu could also read the users from the wrong place if the NAND folder wasn't the default one.
 
-## Which folder is which?
+## Getting your saves back
 
-Every user has a folder with a 32-character name in `nand/user/save/0000000000000000`. The message shows the names of the folders without a user, and those of your users. Inside each folder, every game has its own folder, named after its title ID.
+Close any other emulator that uses the same folder. Select a folder in the message to see the games it holds and when their saves last changed. A game without available name information is shown by its title ID. Then choose what to do:
 
-The dates of the files show which save is the most recent one.
+- **Restore as a user** adds a user for the folder and leaves the save files where they are. Select the new user in your profile settings before you start a game.
+- **Merge into a profile** adds the saves to a user you already have, but only for games that user has no save for. If both have a save for the same game, your user's save stays in use and the other one is in the backup. Your user doesn't need a save folder yet: Lichii makes it if it's missing. Lichii recommends a user when exactly one has no save for any of these games.
+- **Back up and hide** moves the whole folder out of the active saves without linking it to a user.
+- **Not now** changes nothing. Lichii can ask again at the next start.
 
-## Getting a save back
+Merging and backing up first make a checked copy of the whole folder under `save-recovery` in Lichii's user directory. The original folder is then renamed, not deleted, in case another program wrote to it in the meantime. Lichii shows both locations when it's done. If something fails, the original folder stays in place. On systems where Lichii can't move folders without the risk of replacing one, it offers only **Restore as a user** and **Not now**.
+
+## Using the other save after a merge
+
+If both had a save for the same game and you want the one from the backup:
 
 1. Close Lichii and any other emulator that uses the same folder.
-2. Copy the whole `nand/user/save` folder to a safe place outside the Lichii folder. Keep this copy until your games load the right saves.
-3. Open the folder without a user, and copy the folder of the game you want back.
-4. Paste it into your user's folder, but only if that folder has no folder for the game yet.
-5. Start Lichii and check the save in the game.
-
-If your user already has a folder for that game, it holds a different save. Don't merge the two folders or replace files. To use the older save, first move your user's folder for that game to a safe place, then paste the other one. You can swap them back later.
-
-To keep both sets of saves, create a new user in the profile settings and start a game with it once. Lichii then makes a folder for that user, and you can copy the saves into it.
-
-The message stays until no folder without a user is left. Once your games load the right saves, move the old folder out of `nand/user/save/0000000000000000` to a safe place.
+2. Move your user's folder for that game to a safe place outside the Lichii folder. The folder is named after the game's title ID, in `nand/user/save/0000000000000000` under your user's 32-character folder. If you changed the Save Data Directory, look there instead of in `nand`.
+3. Copy the game's folder from the backup to the same place. Don't merge the two folders or replace files.
+4. Start Lichii and check the save in the game. You can swap them back later.
