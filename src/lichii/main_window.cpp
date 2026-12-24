@@ -927,16 +927,16 @@ MainWindow::MainWindow(bool has_broken_vulkan)
 
         if (!lp.filepath.empty()) {
             BootGame(QString::fromStdString(lp.filepath), ApplicationAppletParameters(),
-                     StartGameType::Normal, BootScanWait::FullScan);
+                     StartGameType::Normal, BootScanWait::FullScan, true);
         } else if (lp.launch_setup) {
             LaunchFirmwareApplet(u64(Service::AM::AppletProgramId::Starter), std::nullopt);
         } else if (!launch_home && lp.launch_hlaunch) {
             std::filesystem::path const sd_dir =
                 Common::FS::GetEdenPathString(Common::FS::EdenPath::SDMCDir);
             auto const hbl_path = (sd_dir / "atmosphere" / "hbl.nsp").string();
-            BootGame(
-                QString::fromStdString(hbl_path),
-                LibraryAppletParameters(0x010000000000100Dull, Service::AM::AppletId::QLaunch));
+            BootGame(QString::fromStdString(hbl_path),
+                     LibraryAppletParameters(0x010000000000100Dull, Service::AM::AppletId::QLaunch),
+                     StartGameType::Normal, BootScanWait::VisibleRows, true);
         }
     }
 
@@ -3353,7 +3353,7 @@ u64 FirmwareAppletAt(const QString& filename) {
 } // namespace
 
 void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletParameters params,
-                          StartGameType type, BootScanWait scan_wait) {
+                          StartGameType type, BootScanWait scan_wait, bool from_command_line) {
     if (shutdown_game_in_progress) {
         return;
     }
@@ -3385,7 +3385,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
         LOG_INFO(Frontend, "Waiting for the game list scan before booting {}",
                  filename.toStdString());
         const auto boot_token = std::make_shared<bool>(false);
-        const auto boot_once = [this, filename, params, type, boot_token] {
+        const auto boot_once = [this, filename, params, type, from_command_line, boot_token] {
             if (*boot_token) {
                 return;
             }
@@ -3397,7 +3397,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
                             "The game list scan is still running; booting without waiting for "
                             "its update and DLC entries");
             }
-            BootGame(filename, params, type, BootScanWait::None);
+            BootGame(filename, params, type, BootScanWait::None, from_command_line);
         };
         library_launch_connection = connect(game_list, &GameList::PopulatingCompleted, this,
                                             boot_once, Qt::SingleShotConnection);
@@ -3408,12 +3408,14 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
 
 #ifdef HAS_FLYHIGH
     // Frame generation was turned on in the settings, where nothing offers the model: offer it
-    // once before the first game.
+    // once before the first game started from the window. A command-line boot doesn't wait on
+    // the offer, which the player may not see.
     static bool flyhigh_offered = false;
     if (!flyhigh_offered && Settings::values.frame_gen.GetValue() &&
         Settings::values.frame_gen_type.GetValue() == Settings::FrameGenType::FlyHigh) {
-        flyhigh_offered = true;
-        OfferFlyHighModel(this);
+        const bool can_ask = !from_command_line && isVisible();
+        flyhigh_offered = can_ask;
+        OfferFlyHighModel(this, can_ask);
     }
 #endif
 #ifdef LICHII_NX_TOOLS
