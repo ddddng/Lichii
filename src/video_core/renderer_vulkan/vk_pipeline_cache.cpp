@@ -56,6 +56,7 @@
 #include "video_core/memory_manager.h"
 #include "video_core/nx2_perf.h"
 #include "video_core/nx2_profile.h"
+#include "video_core/nx2_refused_shaders.h"
 #include "video_core/nx2_stutter_trace.h"
 #include "video_core/pipeline_cache_files.h"
 #include "video_core/renderer_vulkan/async_draw_policy.h"
@@ -3803,10 +3804,21 @@ std::unique_ptr<GraphicsPipeline> PipelineCache::CreateGraphicsPipeline(
         }
 
         const auto translate = [&] {
-            if (translated[index]) {
-                return translated[index]->Take();
+            try {
+                if (translated[index]) {
+                    return translated[index]->Take();
+                }
+                return translate_stage_direct(index);
+            } catch (const VideoCommon::MissingRecordedValue&) {
+                throw;
+            } catch (const Shader::Exception& exception) {
+                if (retryable_failure == nullptr) {
+                    VideoCore::Nx2RefusedShaders::Get().Note(
+                        {.shader_hash = key.unique_hashes[index], .stage = env.ShaderStage()},
+                        exception.what());
+                }
+                throw;
             }
-            return translate_stage_direct(index);
         };
         if (from_cache) {
             // programs[index] is already the stage's emitted summary
@@ -5142,11 +5154,18 @@ ComputePipelineCacheEntry PipelineCache::CreateComputePipeline(
     LOG_ERROR(Render_Vulkan,
               "Compute pipeline compilation failed shader={:#016x} pipeline={:#016x}: {}",
               lookup.key.unique_hash, lookup.key.Hash(), exception.what());
-    return {.failure = exception.what(),
-            .refused_bound_buffer = VideoCommon::RetryableComputeHandleBank(env, exception.bank)};
+    const auto retryable = VideoCommon::RetryableComputeHandleBank(env, exception.bank);
+    if (!retryable) {
+        VideoCore::Nx2RefusedShaders::Get().Note(
+            {.shader_hash = lookup.key.unique_hash, .stage = Shader::Stage::Compute},
+            exception.what());
+    }
+    return {.failure = exception.what(), .refused_bound_buffer = retryable};
 } catch (const Shader::Exception& exception) {
     LOG_ERROR(Render_Vulkan, "Compute pipeline compilation failed shader={:#016x} pipeline={:#016x}: {}",
               lookup.key.unique_hash, lookup.key.Hash(), exception.what());
+    VideoCore::Nx2RefusedShaders::Get().Note(
+        {.shader_hash = lookup.key.unique_hash, .stage = Shader::Stage::Compute}, exception.what());
     return {.failure = exception.what()};
 }
 
