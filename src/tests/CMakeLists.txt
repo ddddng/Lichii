@@ -188,6 +188,7 @@ add_executable(tests
     core/parcel_bounds.cpp
     core/vfs_file_flush.cpp
     core/kip_ini.cpp
+    core/sf_path_terminated.cpp
     core/add_on_application_id.cpp
     core/ncz_cache.cpp
     core/kip_truncated.cpp
