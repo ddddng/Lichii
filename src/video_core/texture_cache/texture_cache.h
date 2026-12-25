@@ -1265,10 +1265,13 @@ void TextureCache<P>::CancelAsyncOverlapDownloadsGpu(size_t as_id, GPUVAddr gpu_
 
 template <class P>
 u32 TextureCache<P>::PixelShaderOutputs() const {
+    using ShaderType = Tegra::Engines::Maxwell3D::Regs::ShaderType;
     constexpr u64 outputs_offset = 0x48;
     const auto& regs = maxwell3d->regs;
-    const auto& shader = regs.pipelines[static_cast<size_t>(
-        Tegra::Engines::Maxwell3D::Regs::ShaderType::Pixel)];
+    if (!regs.IsShaderConfigEnabled(ShaderType::Pixel)) {
+        return 0;
+    }
+    const auto& shader = regs.pipelines[static_cast<size_t>(ShaderType::Pixel)];
     const GPUVAddr address = maxwell3d->GetNativeMacroEngine().native_turing
                                  ? (u64{shader.reserved[0] & 0xff} << 32) | shader.reserved[1]
                                  : regs.program_region.Address() + shader.offset;

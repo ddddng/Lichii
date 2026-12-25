@@ -2817,6 +2817,7 @@ TEST_CASE("A render target made again at another size", "[video_core][texture_ca
     const auto shader_outputs = [&](u32 outputs) {
         std::memcpy(f.bytes + 0x10000 + 0x48, &outputs, sizeof(outputs));
     };
+    regs.pipelines[5].enable.Assign(1);
     regs.pipelines[5].offset = static_cast<u32>(shader_addr);
     shader_outputs(0xF);
     const auto draw = [&](u32 width, u32 height) {
@@ -2901,6 +2902,9 @@ TEST_CASE("A render target made again at another size", "[video_core][texture_ca
         }
         SECTION("By its shader") {
             shader_outputs(0x7);
+        }
+        SECTION("By having no pixel shader") {
+            regs.pipelines[5].enable.Assign(0);
         }
         SECTION("By its blending") {
             using Blend = Tegra::Engines::Maxwell3D::Regs::Blend;

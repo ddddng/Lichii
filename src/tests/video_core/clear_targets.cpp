@@ -242,6 +242,14 @@ TEST_CASE("A draw writes a target only with every channel on", "[video_core][tex
     CHECK(DrawWritesTarget(*regs, Color, OtherColorAddress, 0xF7));
     CHECK_FALSE(DrawWritesTarget(*regs, Color, OtherColorAddress, 0x7F));
 
+    // Each target takes the output mapped to it
+    regs->rt_control.target0.Assign(1);
+    regs->rt_control.target1.Assign(0);
+    CHECK(DrawWritesTarget(*regs, Color, ColorAddress, 0xF7));
+    CHECK_FALSE(DrawWritesTarget(*regs, Color, OtherColorAddress, 0xF7));
+    regs->rt_control.target0.Assign(0);
+    regs->rt_control.target1.Assign(1);
+
     // Only the channels the format has count
     CHECK(DrawWritesTarget(*regs, PixelFormat::R8_UNORM, ColorAddress, 0x1));
     CHECK_FALSE(DrawWritesTarget(*regs, PixelFormat::R8_UNORM, ColorAddress, 0xE));

@@ -117,7 +117,7 @@ inline constexpr u32 ClearAnySlot = ~0U;
 
 /// Whether the draw set up in `regs` can write every channel or aspect of the bound target at
 /// `gpu_addr`, of `format`. `pixel_outputs` holds the components the pixel shader outputs, four
-/// bits per target as in its header. The stencil of a combined target counts as not written. It
+/// bits per output as in its header. The stencil of a combined target counts as not written. It
 /// says nothing about the area the draw covers.
 [[nodiscard]] inline bool DrawWritesTarget(const Tegra::Engines::Maxwell3D::Regs& regs,
                                            VideoCore::Surface::PixelFormat format,
@@ -125,7 +125,8 @@ inline constexpr u32 ClearAnySlot = ~0U;
     switch (VideoCore::Surface::GetFormatType(format)) {
     case VideoCore::Surface::SurfaceType::ColorTexture: {
         const u32 needed = FormatComponents(format);
-        for (u32 index = 0; index < regs.rt_control.count && index < regs.rt.size(); ++index) {
+        for (u32 output = 0; output < regs.rt_control.count && output < regs.rt.size(); ++output) {
+            const u32 index = regs.rt_control.Map(output);
             if (regs.rt[index].Address() != gpu_addr) {
                 continue;
             }
@@ -133,7 +134,7 @@ inline constexpr u32 ClearAnySlot = ~0U;
             const u32 enabled = (mask.R ? 1u : 0u) | (mask.G ? 2u : 0u) | (mask.B ? 4u : 0u) |
                                 (mask.A ? 8u : 0u);
             const u32 written =
-                enabled & (pixel_outputs >> (index * 4)) & ~BlendKeptComponents(regs, index);
+                enabled & (pixel_outputs >> (output * 4)) & ~BlendKeptComponents(regs, index);
             if ((written & needed) == needed) {
                 return true;
             }
