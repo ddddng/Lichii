@@ -275,9 +275,10 @@ void Layer::RefreshResources(const Device& device, const Tegra::FramebufferConfi
     raw_height = framebuffer.height;
     raw_stride = framebuffer.stride;
     pixel_format = framebuffer.pixel_format;
-    anti_alias.emplace<std::monostate>();
 
+    // This waits for earlier frames, which may still use the anti-aliasing pass.
     ReleaseRawImages();
+    anti_alias.emplace<std::monostate>();
     CreateStagingBuffer(device, framebuffer);
     CreateRawImages(device, framebuffer);
 }
