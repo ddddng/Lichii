@@ -21,6 +21,7 @@ add_executable(tests
     video_core/buffer_cache_ports.cpp
     video_core/astc_decompress.cpp
     video_core/bcn_compress.cpp
+    video_core/decode_etc.cpp
     video_core/unswizzle_workers.cpp
     video_core/block_linear_swizzle.cpp
     video_core/download_landing_sources.cpp

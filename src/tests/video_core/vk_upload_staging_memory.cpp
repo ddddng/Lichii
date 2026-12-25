@@ -35,6 +35,7 @@
 #include "video_core/memory_manager.h"
 #include "video_core/renderer_null/null_rasterizer.h"
 #include "video_core/texture_cache/image_info.h"
+#include "video_core/texture_cache/image_view_info.h"
 #include "video_core/texture_cache/util.h"
 
 #include "tests/common/test_log.h"
@@ -67,6 +68,9 @@ struct UploadMemoryTestAccess {
     }
     static u64 Uploads(const Vulkan::TextureCache& cache) {
         return cache.images_uploaded;
+    }
+    static u64 ImageBytes(Vulkan::TextureCache& cache, ImageId id) {
+        return cache.ImageMemoryBytes(cache.slot_images[id]);
     }
 };
 
@@ -187,11 +191,12 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyBufferToImage(VkCommandBuffer cmdbuf, VkBuffer
     copy_buffer_to_image(cmdbuf, buffer, image, layout, num_regions, regions);
 }
 
-// A device that can't sample ASTC, like most desktop ones.
+// A device that can't sample ASTC or ETC2, like most desktop ones.
 VKAPI_ATTR void VKAPI_CALL GetFeaturesWithoutAstc(VkPhysicalDevice physical,
                                                   VkPhysicalDeviceFeatures2* features) {
     get_features(physical, features);
     features->features.textureCompressionASTC_LDR = VK_FALSE;
+    features->features.textureCompressionETC2 = VK_FALSE;
 }
 
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL GetDeviceProcAddr(VkDevice device, const char* name) {
@@ -736,4 +741,65 @@ TEST_CASE("An ASTC upload without memory leaves an earlier one's decode image al
 
     array->Upload(second, VK_WHOLE_SIZE);
     CHECK(array->Download(second) == expected);
+}
+
+TEST_CASE("ETC2 and EAC images hold decoded texels on a device that can't sample them",
+          "[video_core][vulkan][upload_staging_memory]") {
+    using VideoCore::Surface::PixelFormat;
+    struct Case {
+        PixelFormat guest;
+        PixelFormat host;
+    };
+    const auto [guest_format, host_format] = GENERATE(
+        Case{PixelFormat::ETC2_RGB_UNORM, PixelFormat::A8B8G8R8_UNORM},
+        Case{PixelFormat::ETC2_RGB_PTA_UNORM, PixelFormat::A8B8G8R8_UNORM},
+        Case{PixelFormat::ETC2_RGBA_UNORM, PixelFormat::A8B8G8R8_UNORM},
+        Case{PixelFormat::ETC2_RGB_SRGB, PixelFormat::A8B8G8R8_SRGB},
+        Case{PixelFormat::ETC2_RGB_PTA_SRGB, PixelFormat::A8B8G8R8_SRGB},
+        Case{PixelFormat::ETC2_RGBA_SRGB, PixelFormat::A8B8G8R8_SRGB},
+        Case{PixelFormat::EAC_R11_UNORM, PixelFormat::R16_UNORM},
+        Case{PixelFormat::EAC_R11_SNORM, PixelFormat::R16_SNORM},
+        Case{PixelFormat::EAC_R11G11_UNORM, PixelFormat::R16G16_UNORM},
+        Case{PixelFormat::EAC_R11G11_SNORM, PixelFormat::R16G16_SNORM});
+    CAPTURE(guest_format);
+    const auto h = std::make_unique<Harness>(false);
+    REQUIRE_FALSE(h->device->IsOptimalEtc2Supported());
+
+    VideoCommon::ImageInfo info;
+    info.format = guest_format;
+    info.type = VideoCommon::ImageType::e2D;
+    info.size = {150, 93, 1};
+    info.block = {0, 2, 0};
+    info.resources = {3, 2};
+    info.layer_stride = VideoCommon::CalculateLayerStride(info);
+    info.maybe_unaligned_layer_stride = VideoCommon::CalculateLayerSize(info);
+    std::vector<u8> guest(VideoCommon::CalculateGuestSizeInBytes(info));
+    std::mt19937 rng{2};
+    std::ranges::generate(guest, [&] { return static_cast<u8>(rng()); });
+    const auto textures = std::make_unique<GuestTextures>(*h, guest);
+
+    std::vector<u8> blocks(VideoCommon::CalculateUnswizzledSizeBytes(info));
+    auto copies = VideoCommon::UnswizzleImage(*textures->memory, GuestTextures::GpuAddr, info,
+                                              guest, blocks);
+    std::vector<u8> expected(VideoCommon::CalculateConvertedSizeBytes(info));
+    VideoCommon::ConvertImage(blocks, info, expected, copies);
+
+    using Access = VideoCommon::UploadMemoryTestAccess;
+    auto& cache = *textures->cache;
+    const auto id = Access::Insert(cache, info, GuestTextures::GpuAddr, GuestTextures::CpuAddr);
+    Access::Refresh(cache, id);
+    CHECK(Access::Uploads(cache) == 1);
+    Vulkan::Image& image = Access::Get(cache, id);
+    CHECK(image.HostFormat() == host_format);
+    CHECK(Access::ImageBytes(cache, id) == Common::AlignUp(expected.size(), 1024));
+    const VideoCommon::ImageViewInfo view_info(VideoCommon::ImageViewType::e2DArray, guest_format,
+                                               {{0, 0}, {3, 2}});
+    const Vulkan::ImageView view(*h->runtime, view_info, id, image);
+    CHECK(view.Handle(Shader::TextureType::ColorArray2D) != VK_NULL_HANDLE);
+
+    auto map = h->runtime->DownloadStagingBuffer(expected.size(), true);
+    image.DownloadMemory(map.buffer, map.offset, copies);
+    h->scheduler->Finish();
+    CHECK(std::memcmp(map.mapped_span.data(), expected.data(), expected.size()) == 0);
+    h->runtime->FreeDeferredStagingBuffer(map);
 }
