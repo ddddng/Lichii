@@ -170,6 +170,7 @@ add_executable(tests
     core/multi_wait_bounds.cpp
     core/placeholder_cache_write.cpp
     core/lm_log_reader.cpp
+    core/parcel_bounds.cpp
     core/vfs_file_flush.cpp
     core/kip_ini.cpp
     core/add_on_application_id.cpp
