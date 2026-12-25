@@ -921,6 +921,9 @@ private:
     /// Drops a view, its bindings, its descriptor references and its framebuffers.
     void DropImageView(ImageViewId image_view_id);
 
+    /// One pass of UpdateRenderTargets.
+    void PrepareRenderTargets(bool is_clear, u32 clear_layers, u32 bounding_scissors);
+
     /// Drops and binds again every render target whose host view creation failed.
     void RetryFailedRenderTargets();
 
@@ -960,21 +963,6 @@ private:
                                                       bool mark_as_modified);
 
     bool ImageCanRescale(ImageBase& image);
-    /// Refuses `image` and every image reachable from it through aliases (scale_refused, and the
-    /// yes ImageCanRescale cached cleared), so that the whole alias group stays at its own size.
-    void RefuseScaleGroup(ImageBase& image) noexcept;
-    /// Scales up the images of a set that is to be scaled together (CORRUPT_ID entries are
-    /// skipped), in order, stopping at the first one refused: the caller then takes the set back
-    /// down, and the images after it are never given a scaled copy. False if one was refused.
-    bool ScaleUpTogether(std::span<const ImageId> image_ids);
-    /// Whether ScaleUp left `image` unscaled because it refused it (its scaled copy could not be
-    /// allocated or is over the dense image limit). The paths that scale a set together take the
-    /// set back down only then: an image a backend leaves unscaled for another reason (OpenGL's
-    /// compressed images, a format Vulkan's scale helper cannot scale) is handled as before. A
-    /// refusal is sticky, so it ends a retry.
-    static bool ScaleRefused(const ImageBase& image) noexcept {
-        return image.scale_refused && False(image.flags & ImageFlagBits::Rescaled);
-    }
     void InvalidateScale(Image& image);
     bool ScaleUp(Image& image);
     bool ScaleDown(Image& image);
@@ -1008,6 +996,9 @@ private:
     std::array<ImageId, 8> rt_image_id{};
     ImageId rt_depth_image_id{};
     bool has_failed_render_target = false;
+    /// SynchronizeAliases took an image back to its own size because an alias's scaled copy got no
+    /// memory. If it is a render target, the others have to follow (UpdateRenderTargets).
+    bool alias_refused_scale = false;
     Churn churn;
     u64 image_view_removal_serial = 0;
     u64 image_structure_serial = 0;

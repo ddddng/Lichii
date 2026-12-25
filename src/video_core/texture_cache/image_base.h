@@ -73,9 +73,6 @@ enum class ImageFlagBits : u32 {
     StreamedLayers = 1 << 27,
     /// Some refused_layers are due: the next refresh uploads them, unless the GPU writes first.
     RefusedLayersDue = 1 << 28,
-    /// Temporary: reached by RefuseScaleGroup's walk, cleared before it returns. Separate from
-    /// CheckingRescalable, which a caller's ImageCanRescale walk may still hold.
-    RefusingScale = 1 << 29,
 };
 DECLARE_ENUM_FLAG_OPERATORS(ImageFlagBits)
 
@@ -156,9 +153,7 @@ struct ImageBase {
     std::vector<std::pair<u64, u64>> cpu_replaced_ranges;
     u64 scale_tick = 0;
     bool has_scaled = false;
-    /// Its scaled copy could not be allocated (or is over the dense image limit): it is never
-    /// scaled again.
-    /// Kept apart from info.rescaleable, which a resolving blit sets again.
+    /// Its scaled copy got no memory: the image stays at its own size and never asks again.
     bool scale_refused = false;
 
     /// The channel and GPU address space whose page table RegisterImage put the image in.
