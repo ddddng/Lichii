@@ -99,7 +99,9 @@ Result OpusDecoder::Initialize(const OpusMultiStreamParametersEx& params, Kernel
     R_UNLESS(params.channel_count > 0 && params.channel_count <= OpusStreamCountMax,
              ResultInvalidOpusChannelCount);
     R_UNLESS(IsValidSampleRate(params.sample_rate), ResultInvalidOpusSampleRate);
+    // Bounded first, so that the sum below can't wrap.
     R_UNLESS(params.total_stream_count > 0 &&
+                 params.total_stream_count <= params.channel_count &&
                  params.stereo_stream_count <= params.total_stream_count &&
                  params.total_stream_count + params.stereo_stream_count <= params.channel_count,
              ResultInvalidOpusSampleRate);

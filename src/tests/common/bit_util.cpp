@@ -37,3 +37,9 @@ TEST_CASE("NextPow2 of zero is one", "[common][bit_util]") {
     REQUIRE(Common::NextPow2<size_t>(0) == 1);
     REQUIRE(Common::NextPow2<u32>(0) == 1);
 }
+
+TEST_CASE("NextPow2 rounds signed values up", "[common][bit_util]") {
+    REQUIRE(Common::NextPow2<int>(1) == 1);
+    REQUIRE(Common::NextPow2<int>(3) == 4);
+    REQUIRE(Common::NextPow2<int>(1 << 30) == 1 << 30);
+}

@@ -803,9 +803,14 @@ u32 System::DropVoices(CommandBuffer& command_buffer, u32 estimated_process_time
 
         // The voice index within the node id originates from the guest's voice
         // parameters; bound it before indexing the voice context, whose getter
-        // only logs on overflow.
+        // only logs on overflow. The voices after it can still be dropped.
         if (node_id_base >= voice_context.GetCount()) {
-            break;
+            while (i < command_buffer.count && cmd->node_id == node_id) {
+                command_list += cmd->size;
+                cmd = reinterpret_cast<ICommand*>(command_list);
+                i++;
+            }
+            continue;
         }
 
         // Don't drop voices marked with the highest priority.

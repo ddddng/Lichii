@@ -8,6 +8,7 @@
 #include <bit>
 #include <climits>
 #include <cstddef>
+#include <limits>
 #include <type_traits>
 
 #include "common/common_types.h"
@@ -56,7 +57,7 @@ template <typename T>
     }
     // A value above the highest representable power of two has no representable result;
     // its shift exponent below would be the full width of the type, which is UB. Wrap to 0.
-    if (value > T(1ULL) << (sizeof(T) * CHAR_BIT - 1)) {
+    if (value > T(T(1) << (std::numeric_limits<T>::digits - 1))) {
         return T(0);
     }
     return T(1ULL << (sizeof(T) * CHAR_BIT - std::countl_zero(value - 1U)));

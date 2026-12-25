@@ -210,8 +210,10 @@ constexpr FixedPoint<I, F> multiply(
 
     // Multiply in the unsigned type: a signed overflow here is UB, while the unsigned
     // wrap is defined and produces the same bit pattern for every in-range result.
-    unsigned_next_type t(static_cast<unsigned_next_type>(lhs.to_raw()) *
-                         static_cast<unsigned_next_type>(rhs.to_raw()));
+    // Types narrower than int would be promoted back to signed, so use at least unsigned int.
+    using product_type = std::common_type_t<unsigned_next_type, unsigned int>;
+    unsigned_next_type t = static_cast<unsigned_next_type>(
+        static_cast<product_type>(lhs.to_raw()) * static_cast<product_type>(rhs.to_raw()));
     t >>= fractional_bits;
 
     return FixedPoint<I, F>::from_base(next_to_base<base_type>(static_cast<next_type>(t)));

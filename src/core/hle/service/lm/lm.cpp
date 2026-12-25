@@ -124,7 +124,14 @@ private:
         };
 
         if (True(header.flags & LogPacketFlags::Head)) {
-            if (entries.size() >= MaxPendingEntries && !entries.contains(entry)) {
+            if (data.size() - sizeof(LogPacketHeader) > MaxEntrySize) {
+                LOG_ERROR(Service_LM, "Log entry is too large, dropping it");
+                entries.erase(entry);
+                return;
+            }
+            // A complete message is parsed and removed below, so only others count.
+            if (False(header.flags & LogPacketFlags::Tail) &&
+                entries.size() >= MaxPendingEntries && !entries.contains(entry)) {
                 LOG_ERROR(Service_LM, "Too many unfinished log entries, dropping this one");
                 return;
             }
@@ -209,8 +216,11 @@ private:
                 text_log = LogReader::ReadString(log_data, offset, chunk_size);
                 break;
             case LogDataChunkKey::LineNumber:
-                line_number = LogReader::ReadInteger<u32>(log_data, offset, chunk_size);
-                fits = line_number.has_value();
+                if (const auto line = LogReader::ReadInteger<u32>(log_data, offset, chunk_size)) {
+                    line_number = *line;
+                } else {
+                    fits = false;
+                }
                 break;
             case LogDataChunkKey::FileName:
                 file_name = LogReader::ReadString(log_data, offset, chunk_size);
@@ -225,8 +235,11 @@ private:
                 thread_name = LogReader::ReadString(log_data, offset, chunk_size);
                 break;
             case LogDataChunkKey::LogPacketDropCount:
-                log_pack_drop_count = LogReader::ReadInteger<u64>(log_data, offset, chunk_size);
-                fits = log_pack_drop_count.has_value();
+                if (const auto count = LogReader::ReadInteger<u64>(log_data, offset, chunk_size)) {
+                    log_pack_drop_count = *count;
+                } else {
+                    fits = false;
+                }
                 break;
             case LogDataChunkKey::UserSystemClock:
                 if (const auto clock = LogReader::ReadInteger<u64>(log_data, offset, chunk_size)) {

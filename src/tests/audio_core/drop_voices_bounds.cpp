@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -74,24 +75,28 @@ struct DropVoicesFixture {
                                          dsp_states, VoiceCount);
     }
 
-    // Run DropVoices over a single data-source command carrying the given node id.
-    u32 Run(u32 node_id) {
+    // Run DropVoices over one data-source command for each of the given node ids.
+    u32 Run(std::initializer_list<u32> node_ids) {
         command_storage = {};
         auto* header{reinterpret_cast<CommandListHeader*>(command_storage.data())};
         header->buffer_size = command_storage.size();
-        header->command_count = 1;
+        header->command_count = static_cast<u32>(node_ids.size());
 
-        auto* cmd{new (command_storage.data() + sizeof(CommandListHeader)) FakeCommand()};
-        cmd->magic = AudioCore::Renderer::CommandMagic;
-        cmd->enabled = true;
-        cmd->type = CommandId::DataSourcePcmInt16Version1;
-        cmd->size = sizeof(FakeCommand);
-        cmd->estimated_process_time = 100;
-        cmd->node_id = node_id;
+        u8* next{command_storage.data() + sizeof(CommandListHeader)};
+        for (const u32 node_id : node_ids) {
+            auto* cmd{new (next) FakeCommand()};
+            cmd->magic = AudioCore::Renderer::CommandMagic;
+            cmd->enabled = true;
+            cmd->type = CommandId::DataSourcePcmInt16Version1;
+            cmd->size = sizeof(FakeCommand);
+            cmd->estimated_process_time = 100;
+            cmd->node_id = node_id;
+            next += sizeof(FakeCommand);
+        }
 
         CommandBuffer command_buffer{};
         command_buffer.command_list = std::span<u8>{command_storage};
-        command_buffer.count = 1;
+        command_buffer.count = static_cast<u32>(node_ids.size());
 
         return system->DropVoices(command_buffer, 100, 1);
     }
@@ -104,7 +109,8 @@ struct DropVoicesFixture {
         VoiceChannelResource{0}, VoiceChannelResource{1}};
     std::array<VoiceState, VoiceCount> cpu_states{};
     std::array<VoiceState, VoiceCount> dsp_states{};
-    alignas(8) std::array<u8, sizeof(CommandListHeader) + sizeof(FakeCommand)> command_storage{};
+    alignas(8) std::array<u8, sizeof(CommandListHeader) + 4 * sizeof(FakeCommand)>
+        command_storage{};
 };
 
 // Node id encoding: type nibble in bits 28-31 (1 == voice), index in bits 16-27.
@@ -119,16 +125,24 @@ TEST_CASE("DropVoices ignores a command with an out-of-range voice node id", "[a
 
     // 0xFFF is the largest index the node id field can hold, far past the voice array.
     // Without the bounds check this reads and writes far out of bounds.
-    REQUIRE(fixture.Run(VoiceNodeId(0xFFF)) == 0);
+    REQUIRE(fixture.Run({VoiceNodeId(0xFFF)}) == 0);
 
     // One past the end must not index either.
-    REQUIRE(fixture.Run(VoiceNodeId(VoiceCount)) == 0);
+    REQUIRE(fixture.Run({VoiceNodeId(VoiceCount)}) == 0);
 }
 
 TEST_CASE("DropVoices still drops an in-range voice", "[audio_core]") {
     DropVoicesFixture fixture;
     fixture.voices[1].priority = 100;
 
-    REQUIRE(fixture.Run(VoiceNodeId(1)) == 1);
+    REQUIRE(fixture.Run({VoiceNodeId(1)}) == 1);
+    REQUIRE(fixture.voices[1].voice_dropped);
+}
+
+TEST_CASE("DropVoices still drops the voices after an out-of-range one", "[audio_core]") {
+    DropVoicesFixture fixture;
+    fixture.voices[1].priority = 100;
+
+    REQUIRE(fixture.Run({VoiceNodeId(VoiceCount), VoiceNodeId(VoiceCount), VoiceNodeId(1)}) == 1);
     REQUIRE(fixture.voices[1].voice_dropped);
 }
