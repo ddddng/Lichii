@@ -3022,6 +3022,76 @@ TEST_CASE("Skyrim's textures are read in the order its headers ask for",
     CHECK(std::ranges::equal(sampled, texels));
 }
 
+TEST_CASE("Animal Crossing's Switch 2 Edition reads its files' textures in the Switch 1 order",
+          "[video_core][texture_cache][gob_layout]") {
+    using namespace Tegra::Texture;
+    const u64 saved_program_id = Settings::GetCurrentProgramID();
+    const bool saved_ampere = Tegra::g_nx2_ampere;
+    SCOPE_EXIT {
+        Settings::SetCurrentProgramID(saved_program_id);
+        Tegra::g_nx2_ampere = saved_ampere;
+    };
+    Tegra::g_nx2_ampere = true;
+    constexpr u64 program_id = 0x04006F8002326000ULL;
+    Settings::SetCurrentProgramID(program_id);
+
+    Fixture f;
+    f.runtime.allow_cpu_uploads = true;
+    Tegra::Control::ChannelState channel{1};
+    channel.memory_manager = f.memory.get();
+    channel.Init(f.system, program_id);
+
+    const auto [format, block_bytes] =
+        GENERATE(std::pair{TextureFormat::DXT1, 8U}, std::pair{TextureFormat::DXN1, 8U},
+                 std::pair{TextureFormat::DXN2, 16U}, std::pair{TextureFormat::BC7U, 16U});
+    CAPTURE(format);
+    constexpr GPUVAddr gpu_addr = 0x200000;
+    constexpr DAddr cpu_addr = 0x10000;
+    constexpr u32 size = 128;
+    constexpr u32 blocks = size / 4;
+    constexpr u32 block_height = 2;
+    TICEntry tic{};
+    tic.address_low = static_cast<u32>(gpu_addr);
+    tic.format.Assign(format);
+    tic.r_type.Assign(ComponentType::UNORM);
+    tic.g_type.Assign(ComponentType::UNORM);
+    tic.b_type.Assign(ComponentType::UNORM);
+    tic.a_type.Assign(ComponentType::UNORM);
+    tic.texture_type.Assign(TextureType::Texture2D);
+    tic.header_version.Assign(TICHeaderVersion::BlockLinear);
+    tic.block_height.Assign(block_height);
+    tic.load_store_hint.Assign(1);
+    tic.width_minus_one.Assign(size - 1);
+    tic.height_minus_1.Assign(size - 1);
+
+    std::vector<u8> texels(size_t{blocks} * blocks * block_bytes);
+    for (size_t i = 0; i < texels.size(); ++i) {
+        texels[i] = static_cast<u8>(i * 7 + (i >> 8));
+    }
+    const size_t guest_size = CalculateGuestSizeInBytes(VideoCommon::ImageInfo{tic});
+    f.memory->Map(gpu_addr, cpu_addr, 0x10000, Tegra::PTEKind::PITCH, true);
+    SwizzleTexture(std::span<u8>{f.bytes, guest_size}, texels, block_bytes, blocks, blocks, 1,
+                   block_height, 0, 1, false);
+
+    std::vector<u8> sampled(texels.size());
+    f.runtime.inspect_upload = [&](std::span<const u8> data, auto copies) {
+        for (const auto& copy : copies) {
+            const size_t row_bytes = size_t{copy.image_extent.width} / 4 * block_bytes;
+            for (u32 y = 0; y < copy.image_extent.height / 4; ++y) {
+                const auto row = data.subspan(
+                    copy.buffer_offset + size_t{y} * copy.buffer_row_length / 4 * block_bytes,
+                    row_bytes);
+                const size_t block =
+                    size_t{copy.image_offset.y / 4 + y} * blocks + copy.image_offset.x / 4;
+                std::ranges::copy(row, sampled.begin() + block * block_bytes);
+            }
+        }
+    };
+    REQUIRE(Access::ImageForView(*f.cache, tic));
+    REQUIRE(f.runtime.uploaded.size() == 1);
+    CHECK(std::ranges::equal(sampled, texels));
+}
+
 TEST_CASE("A Xenoblade Switch 2 render target reads back in the order its saves are read in",
           "[video_core][texture_cache][gob_layout]") {
     using namespace Tegra::Texture;
@@ -3032,10 +3102,11 @@ TEST_CASE("A Xenoblade Switch 2 render target reads back in the order its saves 
         Tegra::g_nx2_ampere = saved_ampere;
     };
     Tegra::g_nx2_ampere = true;
-    // Xenoblade Chronicles 3 and, with the console's own order, Mario Kart World.
-    const bool native = GENERATE(false, true);
-    CAPTURE(native);
-    const u64 program_id = native ? 0x0400C3F00006E000ULL : 0x040074F013262001ULL;
+    // Xenoblade Chronicles 3, Animal Crossing and, with the console's own order, Mario Kart World.
+    const u64 program_id =
+        GENERATE(0x040074F013262001ULL, 0x04006F8002326000ULL, 0x0400C3F00006E000ULL);
+    const bool native = program_id == 0x0400C3F00006E000ULL;
+    CAPTURE(program_id, native);
     Settings::SetCurrentProgramID(program_id);
 
     Fixture f;
