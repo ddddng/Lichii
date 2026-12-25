@@ -12,7 +12,7 @@ void guest_main(volatile struct Report* r) {
   for (u64 c = 0; c < r->cycles; ++c) {
     held = 0;
     for (u64 i = 1; i <= r->steps; ++i) {
-      u64 t = Ticks(); u32 result = SetHeap(&base, i * r->step); t = Ticks() - t;
+      u64 t = Ticks(); u64 got = 0; u32 result = SetHeap(&got, i * r->step); if (!result) base = got; t = Ticks() - t;
       r->heap_ticks += t; if (t > r->worst_heap_ticks) r->worst_heap_ticks = t;
       if (result) { r->result = result; break; }
       t = Ticks();
