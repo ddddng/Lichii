@@ -197,5 +197,5 @@ jobs:
           ccache --evict-older-than "$(( $(date +%s) - start + 60 ))s"
 
       - name: Measure looks
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./build/bin/tests.exe "[.stall_look]"

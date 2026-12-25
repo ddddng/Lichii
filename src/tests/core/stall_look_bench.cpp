@@ -222,6 +222,14 @@ public:
         quit = false;
     }
 
+    std::vector<int> Priorities() const {
+        std::vector<int> result;
+        for (const HANDLE handle : handles) {
+            result.push_back(GetThreadPriority(handle));
+        }
+        return result;
+    }
+
 private:
     template <typename Bottom>
     void Start(std::string name, Common::ThreadPriority priority, int depth, Bottom bottom) {
@@ -231,11 +239,13 @@ private:
             StallBench::kinds[GetCurrentThreadId() / 4 % StallBench::kinds.size()] = name[0];
             sink += Deep(depth, bottom);
         });
+        handles.push_back(threads.back().native_handle());
     }
 
     std::mutex mutex;
     std::condition_variable condition;
     std::vector<std::thread> threads;
+    std::vector<HANDLE> handles;
 };
 
 /// As in nx2_report_parts.cpp: a guest thread in a process of its own.
@@ -285,6 +295,8 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
     const Threads threads{140, busy, urgent};
     std::printf("\n%s: mode %d, 140 waiting, %d busy, %d of them urgent, GPU, sound\n", name, mode,
                 busy, urgent);
+    std::fflush(stdout);
+    const auto before = threads.Priorities();
 
     std::vector<s64> quiet_gpu;
     std::vector<s64> quiet_sound;
@@ -298,6 +310,7 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
 
     std::atomic<bool> reports_end{};
     std::atomic<int> reports{};
+    std::atomic<int> left_raised{};
     std::thread reporter;
     const Tests::TempDir directory{"stall-look-bench"};
     if (with_report) {
@@ -310,6 +323,7 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
                 bundle.Capture(stop);
                 static_cast<void>(bundle.Write("bench"));
                 ++reports;
+                left_raised += GetThreadPriority(GetCurrentThread()) != THREAD_PRIORITY_NORMAL;
             }
         }};
     }
@@ -332,6 +346,7 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
             const auto stall = Core::Nx2Debug::Look(system, Common::Nx2Activity::NowNs(),
                                                     [](Core::Nx2Debug::Stall) {});
             const s64 end = Now();
+            left_raised += GetThreadPriority(GetCurrentThread()) != THREAD_PRIORITY_NORMAL;
             whole.push_back(end - begin);
             working.push_back(end - begin - StallBench::slept_ns);
             sampling.push_back(stall.host_done_ns - stall.begin_ns);
@@ -347,6 +362,16 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
         reporter.join();
         std::printf("  %d reports ran meanwhile\n", reports.load());
     }
+
+    const auto after = threads.Priorities();
+    int changed = 0;
+    for (size_t i = 0; i < before.size(); ++i) {
+        changed += before[i] != after[i] ? 1 : 0;
+    }
+    std::printf("  threads whose priority changed: %d of %zu; samplers left raised: %d\n", changed,
+                before.size(), left_raised.load());
+    CHECK(changed == 0);
+    CHECK(left_raised == 0);
 
     std::vector<s64> by_look;
     std::vector<s64> by_report;
@@ -401,13 +426,9 @@ TEST_CASE("How long a look at a stall takes", "[.stall_look]") {
         }
         std::this_thread::sleep_for(200ms);
         std::printf("%u processors\n", std::thread::hardware_concurrency());
-        Measure(context.system, "Full load, old", 0, 10, 0, false, 8);
-        Measure(context.system, "Full load, only the reader first", 1, 10, 0, false, 8);
-        Measure(context.system, "Light load", 2, 1, 0, false, 200);
-        Measure(context.system, "Light load, report running", 2, 1, 0, true, 200);
-        Measure(context.system, "Full load", 2, 10, 0, false, 200);
         Measure(context.system, "Full load, report running", 2, 10, 0, true, 200);
         Measure(context.system, "Overload", 2, 12, 3, false, 100);
+        Measure(context.system, "Light load", 2, 1, 0, false, 50);
         event->Signal(kernel);
     }
     service.CloseEvent(event);

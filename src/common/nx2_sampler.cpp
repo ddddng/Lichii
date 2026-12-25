@@ -520,7 +520,6 @@ double ThreadCpuMs(HANDLE handle) {
 std::string SnapshotThreads(unsigned samples, unsigned interval_ms,
                             const std::function<void(const std::string&)>& unnamed) {
     const HANDLE self = GetCurrentThread();
-    const int own_priority = GetThreadPriority(self);
     const std::vector<Target> targets = FindThreads({"*"});
     const Modules modules = LoadedModules();
     std::vector<Sample> taken;
@@ -537,7 +536,11 @@ std::string SnapshotThreads(unsigned samples, unsigned interval_ms,
         // A thread only stops once it gets a CPU. With every CPU busy that took over a second, and
         // this thread could lose its own while the other was paused. So both go first until the
         // registers are read. Threads above the normal range, as for sound, get one at once.
-        SetThreadPriority(self, THREAD_PRIORITY_TIME_CRITICAL);
+        // Read under the lock: another sampler may have raised this thread for a moment.
+        const int own_priority = GetThreadPriority(self);
+        if (own_priority != THREAD_PRIORITY_ERROR_RETURN) {
+            SetThreadPriority(self, THREAD_PRIORITY_TIME_CRITICAL);
+        }
         for (unsigned i = 0; i < targets.size(); ++i) {
             const HANDLE handle = targets[i].handle;
             const int priority = GetThreadPriority(handle);
@@ -569,7 +572,9 @@ std::string SnapshotThreads(unsigned samples, unsigned interval_ms,
             ResumeThread(handle);
 #endif
         }
-        SetThreadPriority(self, own_priority);
+        if (own_priority != THREAD_PRIORITY_ERROR_RETURN) {
+            SetThreadPriority(self, own_priority);
+        }
     }
     const double window_ms = static_cast<double>((samples - 1) * interval_ms);
     for (size_t i = 0; i < targets.size(); ++i) {
