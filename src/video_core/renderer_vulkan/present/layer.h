@@ -84,7 +84,8 @@ private:
     void CreateRawImage(const Device& device, const Tegra::FramebufferConfig& framebuffer,
                         size_t image_index);
 
-    void RefreshResources(const Device& device, const Tegra::FramebufferConfig& framebuffer);
+    void RefreshResources(const Device& device, const Tegra::FramebufferConfig& framebuffer,
+                          bool needs_upload);
     void SetAntiAliasPass(const Device& device);
 #ifdef HAS_RESHADE
     void SetPostProcessPass(const Device& device, bool is_applet);

@@ -98,7 +98,7 @@ Layer::DirectSource Layer::PrepareDirectSource(const Device& device,
     const u32 texture_width = texture_info ? texture_info->width : framebuffer.width;
     const u32 texture_height = texture_info ? texture_info->height : framebuffer.height;
 
-    RefreshResources(device, framebuffer);
+    RefreshResources(device, framebuffer, !texture_info);
     scheduler.RequestOutsideRenderPassOperationContext();
     scheduler.Wait(resource_ticks[image_index]);
     // The caller records its draw before anything flushes the scheduler.
@@ -133,7 +133,7 @@ void Layer::ConfigureDraw(const Device& device, PresentPushConstants* out_push_c
         (framebuffer.layer_stack_mask & Service::Nvnflinger::LayerStackBit(
                                             Service::Nvnflinger::LayerStackId::Recording)) == 0;
 
-    RefreshResources(device, framebuffer);
+    RefreshResources(device, framebuffer, !texture_info);
     if (!hdr_output) {
         SetAntiAliasPass(device);
     }
@@ -263,11 +263,18 @@ void Layer::CreateRawImage(const Device& device, const Tegra::FramebufferConfig&
     raw_image_views[image_index] = std::move(view);
 }
 
-void Layer::RefreshResources(const Device& device, const Tegra::FramebufferConfig& framebuffer) {
-    // The staging buffer is sized from stride * height, so a new stride needs a new buffer too.
+void Layer::RefreshResources(const Device& device, const Tegra::FramebufferConfig& framebuffer,
+                             bool needs_upload) {
     if (framebuffer.width == raw_width && framebuffer.height == raw_height &&
-        framebuffer.stride == raw_stride && framebuffer.pixel_format == pixel_format &&
-        !raw_images.empty()) {
+        framebuffer.pixel_format == pixel_format && !raw_images.empty()) {
+        // The staging buffer is sized from stride * height. Only an upload uses it.
+        if (needs_upload && framebuffer.stride != raw_stride) {
+            for (const u64 tick : resource_ticks) {
+                scheduler.Wait(tick);
+            }
+            raw_stride = framebuffer.stride;
+            CreateStagingBuffer(device, framebuffer);
+        }
         return;
     }
 
@@ -275,10 +282,9 @@ void Layer::RefreshResources(const Device& device, const Tegra::FramebufferConfi
     raw_height = framebuffer.height;
     raw_stride = framebuffer.stride;
     pixel_format = framebuffer.pixel_format;
-
-    // This waits for earlier frames, which may still use the anti-aliasing pass.
-    ReleaseRawImages();
     anti_alias.emplace<std::monostate>();
+
+    ReleaseRawImages();
     CreateStagingBuffer(device, framebuffer);
     CreateRawImages(device, framebuffer);
 }
