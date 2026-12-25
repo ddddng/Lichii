@@ -2,6 +2,9 @@
 
 #pragma once
 
+#include <chrono>
+#include <memory>
+
 #include "common/common_types.h"
 #include "common/thread_worker.h"
 
@@ -21,11 +24,15 @@ public:
 
     static void AddTask(KernelCore& kernel, WorkerType type, KWorkerTask* task);
 
+    /// Waits for the tasks for at most `limit`. If one doesn't finish, returns false: the tasks
+    /// behind it never run, and later ones get a thread of their own.
+    bool WaitForTasks(std::chrono::nanoseconds limit);
+
 private:
     void AddTask(KernelCore& kernel, KWorkerTask* task);
 
 private:
-    Common::ThreadWorker m_waiting_thread;
+    std::unique_ptr<Common::ThreadWorker> m_waiting_thread;
 };
 
 } // namespace Kernel

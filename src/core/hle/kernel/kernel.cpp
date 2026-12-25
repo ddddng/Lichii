@@ -157,12 +157,19 @@ struct KernelCore::Impl {
     }
 
     void Shutdown(KernelCore& kernel) {
+        using namespace std::chrono_literals;
         is_shutting_down.store(true, std::memory_order_relaxed);
         SCOPE_EXIT {
             is_shutting_down.store(false, std::memory_order_relaxed);
         };
 
         CloseServices();
+
+        // Threads that exited finish their termination on the worker thread, which uses all that is
+        // freed below. The cores have stopped, so no thread can exit from here on.
+        if (!worker_task_manager.WaitForTasks(5s)) {
+            LOG_ERROR(Kernel, "Exited threads did not finish at shutdown, going on without them");
+        }
 
         if (application_process) {
             // A process still referenced here is never finalized, so its memory stays mapped in

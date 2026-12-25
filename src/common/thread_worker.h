@@ -6,6 +6,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <mutex>
@@ -132,6 +133,24 @@ public:
         wait_condition.wait(lock, [this] {
             return workers_stopped >= workers_queued || work_done >= work_scheduled;
         });
+    }
+
+    /// Waits for the requests for at most `limit`. If they aren't done by then, returns false and
+    /// drops those not started; one that runs is left to it. No requests may be queued after that.
+    bool WaitForRequestsOrDrop(std::chrono::nanoseconds limit) {
+        {
+            std::unique_lock lock{queue_mutex};
+            if (wait_condition.wait_for(lock, limit, [this] {
+                    return workers_stopped >= workers_queued || work_done >= work_scheduled;
+                })) {
+                return true;
+            }
+            requests = {};
+        }
+        for (auto& thread : threads) {
+            thread.request_stop();
+        }
+        return false;
     }
 
 private:
