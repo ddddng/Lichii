@@ -111,6 +111,7 @@ Users report game bugs with Lichii logs (`eden_log.txt`, `eden_log.txt.old`). Ea
 | 01005AC025FDC000 | 70s-style Robot Anime Geppy-X (Switch 1) |
 | 0400DCD01F306000 | Mina the Hollower - Nintendo Switch 2 Edition |
 | 01002C9022770000 | Trails in the Sky 1st Chapter (Switch 1) |
+| 0400A00019DE0000 | Hades II |
 | 0100000000001000 | HOME Menu |
 | 0100000000001009 | Mii editor applet |
 | 01008EC006BE2000 | Art of Balance (Switch 1) |
