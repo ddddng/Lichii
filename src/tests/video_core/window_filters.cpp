@@ -28,11 +28,13 @@
 #include "video_core/gpu.h"
 #include "video_core/host1x/gpu_device_memory_manager.h"
 #include "video_core/host1x/host1x.h"
+#include "video_core/nx2_fast_draw.h"
 #include "video_core/renderer_base.h"
 #include "video_core/textures/decoders.h"
 
 namespace {
 
+namespace FastDraw = VideoCommon::Nx2FastDraw;
 using Service::android::BufferTransformFlags;
 using Settings::ScalingFilter;
 
@@ -58,17 +60,24 @@ struct Picture {
     std::vector<u8> pixels; ///< Four bytes a pixel
 };
 
-struct RestoreSettings {
-    ~RestoreSettings() {
+/// The settings the tests change, and the device features the renderer leaves for fast draws.
+struct RestoreGlobals {
+    ~RestoreGlobals() {
         Settings::values.renderer_backend.SetValue(backend);
         Settings::values.use_asynchronous_gpu_emulation.SetValue(async);
         Settings::values.anti_aliasing.SetValue(anti_aliasing);
         Settings::values.scaling_filter.SetValue(filter);
+        FastDraw::g_dynamic_vertex_input.store(vertex_input);
+        FastDraw::g_dynamic_vertex_streams.store(vertex_streams);
+        FastDraw::g_dynamic_state_mask.store(state_mask);
     }
     const Settings::RendererBackend backend = Settings::values.renderer_backend.GetValue();
     const bool async = Settings::values.use_asynchronous_gpu_emulation.GetValue();
     const Settings::AntiAliasing anti_aliasing = Settings::values.anti_aliasing.GetValue();
     const ScalingFilter filter = Settings::values.scaling_filter.GetValue();
+    const bool vertex_input = FastDraw::g_dynamic_vertex_input.load();
+    const bool vertex_streams = FastDraw::g_dynamic_vertex_streams.load();
+    const u8 state_mask = FastDraw::g_dynamic_state_mask.load();
 };
 
 /// Shows pictures from guest memory in a window of any size through the Vulkan renderer.
@@ -144,7 +153,7 @@ private:
     static constexpr u64 MemorySize = 0x4000000;
     static constexpr u32 BlockHeight = 4;
 
-    const RestoreSettings restore;
+    const RestoreGlobals restore;
     ScopedSystemTestContext context;
     Core::System system;
     HeadlessWindow window;
