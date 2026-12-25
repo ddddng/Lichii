@@ -321,7 +321,7 @@ void WallClock::SetGuestCNTFRQ(u64 frequency) {
 
 s64 WallClock::GetGPUTick() const {
     if (!invariant)
-        return GetUptime() * NsToGPUTickRatio::num / NsToGPUTickRatio::den;
+        return MultiplyAndDivide64(GetUptime(), NsToGPUTickRatio::num, NsToGPUTickRatio::den);
     return MultiplyHigh(GetUptime(), gputick_rdtsc_factor);
 }
 

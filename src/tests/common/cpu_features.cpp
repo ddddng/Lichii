@@ -26,6 +26,16 @@ TEST_CASE("The TSC is not usable once Linux took it off the list", "[common][clo
     CHECK_FALSE(Common::ListsTsc(""));
 }
 
+TEST_CASE("The GPU tick follows the system clock however long the host has been up",
+          "[common][clock]") {
+    const Common::WallClock clock{false, 0};
+    const s64 before = clock.GetTimeNS().count();
+    const s64 tick = clock.GetGPUTick();
+    const s64 after = clock.GetTimeNS().count();
+    CHECK(tick >= before / 625 * 384);
+    CHECK(tick <= (after / 625 + 1) * 384);
+}
+
 #ifdef __linux__
 TEST_CASE("The host clock leaves a TSC that this Linux rejected", "[common][clock]") {
     std::ifstream file{"/sys/devices/system/clocksource/clocksource0/available_clocksource"};
