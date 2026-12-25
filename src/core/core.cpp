@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <chrono>
 #include <atomic>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -652,6 +653,19 @@ struct System::Impl {
         if (kernel_result != SystemResultStatus::Success) {
             return kernel_result;
         }
+        // Left running by an exception, the kernel crashes when the System is destroyed. The
+        // process below is freed first, as everywhere else.
+        const int exceptions = std::uncaught_exceptions();
+        auto shut_down_on_throw = SCOPE_GUARD {
+            if (std::uncaught_exceptions() > exceptions) {
+                // A second exception leaving here would end the program before the first is shown.
+                try {
+                    ShutdownMainProcess();
+                } catch (...) {
+                    LOG_CRITICAL(Core, "Shutting down after the failed load failed too");
+                }
+            }
+        };
 
         if (params.applet_type == Service::AM::AppletType::Application) {
             current_application_filepath = filepath;
@@ -686,6 +700,7 @@ struct System::Impl {
             LOG_WARNING(Core, "Hypervisor vCPU setup failed; reloading the guest with Dynarmic");
             process.reset();
             ShutdownMainProcess();
+            shut_down_on_throw.Cancel();
             SetShuttingDown(false);
             allow_hypervisor_for_load = false;
             SCOPE_EXIT {

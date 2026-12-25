@@ -7,6 +7,7 @@
 #include <atomic>
 #include <bitset>
 #include <condition_variable>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <thread>
@@ -100,6 +101,18 @@ struct KernelCore::Impl {
         global_object_list_container.emplace(kernel);
         global_scheduler_context.emplace(kernel);
 
+        const int exceptions = std::uncaught_exceptions();
+        SCOPE_EXIT {
+            if (std::uncaught_exceptions() > exceptions) {
+                // A second exception leaving here would end the program before the first is shown.
+                try {
+                    AbortInitialization(kernel);
+                } catch (...) {
+                    LOG_CRITICAL(Kernel, "Undoing the failed kernel start failed too");
+                }
+            }
+        };
+
         // Derive the initial memory layout from the emulated board
         Init::InitializeSlabResourceCounts(kernel);
         DeriveInitialMemoryLayout();
@@ -147,7 +160,9 @@ struct KernelCore::Impl {
     }
 
     void AbortInitialization(KernelCore& kernel) {
-        system.CoreTiming().UnscheduleEvent(preemption_event);
+        if (preemption_event) {
+            system.CoreTiming().UnscheduleEvent(preemption_event);
+        }
         // Shutdown closes each core's main and idle thread (main_threads, idle_threads).
         Shutdown(kernel);
         global_scheduler_context.reset();

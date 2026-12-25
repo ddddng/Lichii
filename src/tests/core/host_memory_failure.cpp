@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <chrono>
+#include <functional>
+#include <memory>
+#include <new>
+#include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -12,6 +17,7 @@
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/device_memory.h"
+#include "core/file_sys/vfs/vfs_vector.h"
 #include "core/frontend/emu_window.h"
 #include "core/frontend/graphics_context.h"
 #include "core/hle/kernel/k_memory_manager.h"
@@ -56,6 +62,25 @@ public:
     bool IsShown() const override {
         return false;
     }
+};
+
+/// A game file whose reads run out of memory once `fails` returns true.
+class FailingFile final : public FileSys::VectorVfsFile {
+public:
+    explicit FailingFile(std::function<bool()> fails_)
+        : VectorVfsFile{std::vector<u8>(0x1000), "game.bin",
+                        std::make_shared<FileSys::VectorVfsDirectory>()},
+          fails{std::move(fails_)} {}
+
+    std::size_t Read(u8* data, std::size_t length, std::size_t offset) const override {
+        if (fails()) {
+            throw std::bad_alloc{};
+        }
+        return VectorVfsFile::Read(data, length, offset);
+    }
+
+private:
+    std::function<bool()> fails;
 };
 } // namespace
 
@@ -221,4 +246,32 @@ TEST_CASE("System reports a commit refused at any position of the kernel's start
         CHECK_FALSE(system.IsPoweredOn());
     }
     CHECK(starts == Tests::ExpectedKernelStarts(commits, true));
+}
+
+TEST_CASE("An exception while a game loads shuts the kernel down", "[host_memory_failure]") {
+    ScopedSystemTestContext context;
+    const bool previous_switch2 = Settings::CurrentProgramIsSwitch2();
+    const auto previous_frequency = Common::g_wall_clock.GetGuestCNTFRQ();
+    SCOPE_EXIT {
+        Settings::SetCurrentProgramIsSwitch2(previous_switch2);
+        Common::g_wall_clock.SetGuestCNTFRQ(previous_frequency);
+    };
+
+    std::optional<Core::System> system{std::in_place};
+    REQUIRE(system->Initialize());
+    auto& kernel = system->Kernel();
+    const auto file = std::make_shared<FailingFile>(
+        [&kernel] { return kernel.GetSystemResourceLimit() != nullptr; });
+    system->SetFilesystem(std::make_shared<FileSys::VfsFilesystem>(
+        std::make_shared<FileSys::VectorVfsDirectory>(std::vector<FileSys::VirtualFile>{file})));
+
+    MemoryFailureWindow window;
+    Service::AM::FrontendAppletParameters params{};
+    params.launch_type = Service::AM::LaunchType::ApplicationInitiated;
+    CHECK_THROWS_AS(system->Load(window, "game.bin", params), std::bad_alloc);
+    CHECK(kernel.GetSystemResourceLimit() == nullptr);
+    CHECK_FALSE(system->IsPoweredOn());
+
+    // Lichii quits after such an exception, which crashed on the kernel that was still up.
+    system.reset();
 }
