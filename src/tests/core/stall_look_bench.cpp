@@ -1,0 +1,373 @@
+// SPDX-FileCopyrightText: Copyright 2026 Lichii Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Measurement only, never merged: how long StallWatch's look takes on Windows and how long it
+// pauses each thread. The two sources are compiled in here, so Look is in reach and the calls that
+// pause and resume a thread are timed.
+
+#include "core/debugger/nx2_stall_watch.cpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <fmt/format.h>
+
+#include "common/thread.h"
+#include "core/debugger/nx2_bug_bundle.h"
+#include "core/hle/kernel/k_event.h"
+#include "core/hle/kernel/k_process.h"
+#include "core/hle/kernel/k_thread.h"
+#include "core/hle/kernel/kernel.h"
+#include "core/hle/service/kernel_helpers.h"
+#include "core/memory.h"
+#include "tests/audio_core/sysmix_test_context.h"
+#include "tests/common/temp_dir.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#include <tlhelp32.h>
+#include <dbghelp.h>
+
+namespace StallBench {
+
+s64 Now() {
+    static const s64 frequency = [] {
+        LARGE_INTEGER value;
+        QueryPerformanceFrequency(&value);
+        return value.QuadPart;
+    }();
+    LARGE_INTEGER value;
+    QueryPerformanceCounter(&value);
+    return value.QuadPart / frequency * 1'000'000'000 +
+           value.QuadPart % frequency * 1'000'000'000 / frequency;
+}
+
+struct Pause {
+    s64 begin;
+    s64 ns;
+    DWORD thread;
+    bool look;
+};
+// Filled while threads are paused, so nothing here may allocate.
+std::vector<Pause> pauses(4'000'000);
+std::atomic<size_t> pause_count{};
+thread_local bool is_look{};
+thread_local s64 slept_ns{};
+thread_local s64 paused_at{};
+thread_local DWORD paused_thread{};
+
+DWORD Suspend(HANDLE handle) {
+    paused_thread = GetThreadId(handle);
+    paused_at = Now();
+    return SuspendThread(handle);
+}
+
+DWORD Resume(HANDLE handle) {
+    const DWORD result = ResumeThread(handle);
+    const s64 end = Now();
+    const size_t at = pause_count.fetch_add(1, std::memory_order_relaxed);
+    if (at < pauses.size()) {
+        pauses[at] = {paused_at, end - paused_at, paused_thread, is_look};
+    }
+    return result;
+}
+
+void Sleep(DWORD ms) {
+    const s64 begin = Now();
+    ::Sleep(ms);
+    slept_ns += Now() - begin;
+}
+
+} // namespace StallBench
+
+#define SuspendThread StallBench::Suspend
+#define ResumeThread StallBench::Resume
+#define Sleep StallBench::Sleep
+#include "common/nx2_sampler.cpp"
+#undef SuspendThread
+#undef ResumeThread
+#undef Sleep
+#undef CreateEvent
+
+namespace {
+
+using namespace std::chrono_literals;
+using StallBench::Now;
+
+std::atomic<bool> quit{};
+std::atomic<u64> sink{};
+
+template <typename Bottom>
+[[clang::noinline]] u64 Deep(int depth, Bottom& bottom) {
+    volatile u64 local[8]{static_cast<u64>(depth)};
+    const u64 below = depth == 0 ? bottom() : Deep(depth - 1, bottom);
+    return below + local[0];
+}
+
+/// The longest time in a window that a thread that never waits did not run, as the GPU thread
+/// would see it, and how late a thread that wakes every 5 ms came, as the sound thread would.
+std::atomic<s64> gpu_gap{};
+std::atomic<s64> sound_late{};
+
+void Raise(std::atomic<s64>& longest, s64 ns) {
+    s64 before = longest.load(std::memory_order_relaxed);
+    while (ns > before && !longest.compare_exchange_weak(before, ns, std::memory_order_relaxed)) {
+    }
+}
+
+class Threads {
+public:
+    Threads(int waiting, int busy) {
+        for (int i = 0; i < waiting; ++i) {
+            Start(fmt::format("Waiting_{}", i), Common::ThreadPriority::Normal, 4 + i % 24, [this, i] {
+                while (!quit) {
+                    if (i % 3 == 0) {
+                        std::this_thread::sleep_for(10ms + std::chrono::milliseconds{i % 7});
+                    } else {
+                        std::unique_lock lock{mutex};
+                        condition.wait_for(lock, 1h, [] { return quit.load(); });
+                    }
+                }
+                return u64{};
+            });
+        }
+        for (int i = 0; i < busy; ++i) {
+            Start(fmt::format("Busy_{}", i), Common::ThreadPriority::Normal, 6 + i % 20, [i] {
+                std::vector<u64> data(1 << 18, i);
+                u64 sum = 0;
+                while (!quit) {
+                    for (size_t at = 0; at < data.size(); at += 7) {
+                        sum += data[at] ^= sum;
+                    }
+                    if (i % 2 == 0) {
+                        void* const memory = VirtualAlloc(nullptr, 1 << 20, MEM_RESERVE | MEM_COMMIT,
+                                                          PAGE_READWRITE);
+                        if (memory != nullptr) {
+                            std::memset(memory, 1, 1 << 20);
+                            VirtualFree(memory, 0, MEM_RELEASE);
+                        }
+                    }
+                }
+                return sum;
+            });
+        }
+        Start("GPU", Common::ThreadPriority::Critical, 12, [] {
+            s64 last = Now();
+            while (!quit) {
+                const s64 now = Now();
+                Raise(gpu_gap, now - last);
+                last = now;
+            }
+            return u64{};
+        });
+        Start("Sound", Common::ThreadPriority::High, 12, [] {
+            const HANDLE timer = CreateWaitableTimerExW(
+                nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+            while (!quit) {
+                LARGE_INTEGER due{};
+                due.QuadPart = -50'000;
+                const s64 begin = Now();
+                SetWaitableTimerEx(timer, &due, 0, nullptr, nullptr, nullptr, 0);
+                WaitForSingleObject(timer, INFINITE);
+                Raise(sound_late, Now() - begin - 5'000'000);
+            }
+            CloseHandle(timer);
+            return u64{};
+        });
+        std::this_thread::sleep_for(500ms);
+    }
+
+    ~Threads() {
+        {
+            std::scoped_lock lock{mutex};
+            quit = true;
+        }
+        condition.notify_all();
+        for (std::thread& thread : threads) {
+            thread.join();
+        }
+        quit = false;
+    }
+
+private:
+    template <typename Bottom>
+    void Start(std::string name, Common::ThreadPriority priority, int depth, Bottom bottom) {
+        threads.emplace_back([name = std::move(name), priority, depth, bottom]() mutable {
+            Common::SetCurrentThreadName(name.c_str());
+            Common::SetCurrentThreadPriority(priority);
+            sink += Deep(depth, bottom);
+        });
+    }
+
+    std::mutex mutex;
+    std::condition_variable condition;
+    std::vector<std::thread> threads;
+};
+
+/// As in nx2_report_parts.cpp: a guest thread in a process of its own.
+class GuestThread {
+public:
+    GuestThread(Kernel::KernelCore& kernel_, Kernel::KEvent* event)
+        : kernel{kernel_}, host{kernel.RunOnHostCoreProcess("bench", [this, event] {
+              Kernel::KThread* const thread = Kernel::GetCurrentThreadPointer(kernel);
+              Kernel::KProcess* const process = thread->GetOwnerProcess();
+              process->GetPageTable().GetImpl().Resize(20, 12);
+              process->GetMemory().SetCurrentPageTable(*process);
+              kernel.AppendNewProcess(process);
+              ready = true;
+              Kernel::KSynchronizationObject* object = &event->GetReadableEvent();
+              s32 index = -1;
+              Kernel::KSynchronizationObject::Wait(kernel, &index, &object, 1, -1);
+              kernel.RemoveProcess(process);
+          })} {
+        while (!ready) {
+            std::this_thread::yield();
+        }
+    }
+
+private:
+    Kernel::KernelCore& kernel;
+    std::atomic<bool> ready{};
+    std::jthread host;
+};
+
+void Print(const char* what, std::vector<s64> ns) {
+    if (ns.empty()) {
+        std::printf("  %-46s none\n", what);
+        return;
+    }
+    std::ranges::sort(ns);
+    const auto at = [&](double part) {
+        return static_cast<double>(ns[static_cast<size_t>(part * static_cast<double>(ns.size() - 1))]) /
+               1e6;
+    };
+    std::printf("  %-46s n %7zu  median %9.4f  p99 %9.4f  longest %9.4f ms\n", what, ns.size(),
+                at(0.5), at(0.99), at(1.0));
+}
+
+void Measure(Core::System& system, const char* name, int busy, bool with_report, int looks) {
+    const Threads threads{140, busy};
+    std::printf("\n%s: 140 waiting, %d busy, GPU, sound\n", name, busy);
+
+    std::vector<s64> quiet_gpu;
+    std::vector<s64> quiet_sound;
+    for (int i = 0; i < 100; ++i) {
+        gpu_gap = 0;
+        sound_late = 0;
+        std::this_thread::sleep_for(550ms);
+        quiet_gpu.push_back(gpu_gap);
+        quiet_sound.push_back(sound_late);
+    }
+
+    std::atomic<bool> reports_end{};
+    std::atomic<int> reports{};
+    std::thread reporter;
+    const Tests::TempDir directory{"stall-look-bench"};
+    if (with_report) {
+        reporter = std::thread{[&] {
+            Common::SetCurrentThreadName("Reporter");
+            const std::atomic<bool> stop{false};
+            while (!reports_end) {
+                Core::Nx2Debug::BugBundle bundle{
+                    system, {.trigger = "ui", .directory = directory.Path()}};
+                bundle.Capture(stop);
+                static_cast<void>(bundle.Write("bench"));
+                ++reports;
+            }
+        }};
+    }
+
+    StallBench::pause_count = 0;
+    std::vector<s64> whole;
+    std::vector<s64> working;
+    std::vector<s64> sampling;
+    std::vector<s64> guest;
+    std::vector<s64> looked_gpu;
+    std::vector<s64> looked_sound;
+    for (int i = 0; i < looks; ++i) {
+        gpu_gap = 0;
+        sound_late = 0;
+        // As StallWatch: each look on a thread of its own.
+        std::thread{[&] {
+            StallBench::is_look = true;
+            StallBench::slept_ns = 0;
+            const s64 begin = Now();
+            const auto stall = Core::Nx2Debug::Look(system, Common::Nx2Activity::NowNs(),
+                                                    [](Core::Nx2Debug::Stall) {});
+            const s64 end = Now();
+            whole.push_back(end - begin);
+            working.push_back(end - begin - StallBench::slept_ns);
+            sampling.push_back(stall.host_done_ns - stall.begin_ns);
+            guest.push_back(stall.guest_done_ns - stall.host_done_ns);
+        }}.join();
+        looked_gpu.push_back(gpu_gap);
+        looked_sound.push_back(sound_late);
+        std::this_thread::sleep_for(20ms);
+    }
+    const size_t count = (std::min)(StallBench::pause_count.load(), StallBench::pauses.size());
+    reports_end = true;
+    if (reporter.joinable()) {
+        reporter.join();
+        std::printf("  %d reports ran meanwhile\n", reports.load());
+    }
+
+    std::vector<s64> by_look;
+    std::vector<s64> by_report;
+    for (size_t i = 0; i < count; ++i) {
+        (StallBench::pauses[i].look ? by_look : by_report).push_back(StallBench::pauses[i].ns);
+    }
+    const auto over = [&](s64 ns) {
+        return std::ranges::count_if(by_look, [ns](s64 pause) { return pause > ns; });
+    };
+    Print("whole look", whole);
+    Print("look without its two waits", working);
+    Print("until Lichii's threads were read", sampling);
+    Print("then until the game's threads were read", guest);
+    Print("one pause of one thread, by a look", by_look);
+    Print("one pause of one thread, by a report", by_report);
+    std::printf("  look pauses over 0.1 ms: %lld, over 1 ms: %lld, over 5 ms: %lld\n",
+                static_cast<long long>(over(100'000)), static_cast<long long>(over(1'000'000)),
+                static_cast<long long>(over(5'000'000)));
+    Print("GPU thread, longest gap in 0.55 s, no look", quiet_gpu);
+    Print("GPU thread, longest gap in a look", looked_gpu);
+    Print("sound thread, latest wake in 0.55 s, no look", quiet_sound);
+    Print("sound thread, latest wake in a look", looked_sound);
+    std::fflush(stdout);
+    CHECK(whole.size() == static_cast<size_t>(looks));
+}
+
+} // Anonymous namespace
+
+TEST_CASE("How long a look at a stall takes", "[.stall_look]") {
+    SysmixTests::Context context;
+    Kernel::KernelCore& kernel = context.system.Kernel();
+    Service::KernelHelpers::ServiceContext service{context.system, "bench"};
+    Kernel::KEvent* const event = service.CreateEvent("bench");
+    {
+        std::vector<std::unique_ptr<GuestThread>> guests;
+        for (int i = 0; i < 20; ++i) {
+            guests.push_back(std::make_unique<GuestThread>(kernel, event));
+        }
+        std::this_thread::sleep_for(200ms);
+        std::printf("%u processors\n", std::thread::hardware_concurrency());
+        Measure(context.system, "Light load", 1, false, 200);
+        Measure(context.system, "Light load, report running", 1, true, 200);
+        Measure(context.system, "Full load", 10, false, 200);
+        Measure(context.system, "Full load, report running", 10, true, 200);
+        event->Signal(kernel);
+    }
+    service.CloseEvent(event);
+}
+
+#endif

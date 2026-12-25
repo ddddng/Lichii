@@ -79,6 +79,7 @@ add_executable(tests
     core/nx2_bug_bundle_order.cpp
     core/nx2_freeze_watch.cpp
     core/nx2_report_parts.cpp
+    core/stall_look_bench.cpp
     core/nx2_report_text.cpp
     core/nx2_frames_ahead.cpp
     core/nx2_present_pacer.cpp
