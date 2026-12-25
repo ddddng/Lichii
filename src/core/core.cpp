@@ -800,6 +800,7 @@ struct System::Impl {
         VideoCore::Nx2Debug::BeginSession();
         debug_service = Nx2Debug::MaybeStartService(system, name, params.program_id);
         Nx2Sampler::StartFromEnvironment();
+        Network::LogSelectedNetworkInterface();
         return SystemResultStatus::Success;
     }
 
@@ -1119,9 +1120,7 @@ SystemResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::stri
     const auto result = impl->Load(*this, emu_window, filepath, params);
     if (result != SystemResultStatus::Success) {
         impl->NoteLoadFailed(result);
-        return result;
     }
-    Network::LogSelectedNetworkInterface();
     return result;
 }
 
