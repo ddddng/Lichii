@@ -4794,6 +4794,7 @@ void BufferCache<P>::MarkWrittenBuffer(BufferId buffer_id, DAddr device_addr, u3
     if (needs_sync) {
         Buffer& buffer = slot_buffers[buffer_id];
         buffer.setWriteTick(runtime.CurrentTick());
+        buffer.setWriteStamp(runtime.WriteStamp());
     }
     Nx2WidenOverOwed(slot_buffers[buffer_id], device_addr, size);
     Nx2ForgetOwed(device_addr, size);
@@ -5280,10 +5281,7 @@ BufferId BufferCache<P>::FindBuffer(DAddr device_addr, u32 size, bool sparse_com
 
 template <class P>
 void BufferCache<P>::SynchronizeBufferWrites(Buffer& buffer) {
-    const u64 buffer_tick = buffer.getWriteTick();
-    if (!runtime.IsFree(buffer_tick)) {
-        runtime.Wait(buffer_tick);
-    }
+    runtime.WaitForWrite(buffer.getWriteStamp());
 }
 
 template <class P>

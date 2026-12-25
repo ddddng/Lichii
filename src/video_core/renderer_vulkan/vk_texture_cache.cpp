@@ -86,6 +86,7 @@ using VideoCommon::SubresourceRange;
 using VideoCore::Surface::BytesPerBlock;
 using VideoCore::Surface::HasAlpha;
 using VideoCore::Surface::IsPixelFormatASTC;
+using VideoCore::Surface::IsPixelFormatETC2;
 using VideoCore::Surface::IsPixelFormatInteger;
 using VideoCore::Surface::IsPixelFormatSRGB;
 using VideoCore::Surface::SurfaceType;
@@ -300,7 +301,8 @@ constexpr VkBorderColor ConvertBorderColor(const std::array<float, 4>& color) {
     const bool layer_uploads =
         IsHugeAstcArray(device, info) ||
         (!IsPixelFormatASTC(info.format) &&
-         (!IsPixelFormatBCn(info.format) || device.IsOptimalBcnSupported()));
+         (!IsPixelFormatBCn(info.format) || device.IsOptimalBcnSupported()) &&
+         (!IsPixelFormatETC2(info.format) || device.IsOptimalEtc2Supported()));
     const u64 size = VideoCommon::CalculateGuestSizeInBytes(info);
     return layer_uploads && size >= (32U << 20) && Tegra::Nx2InSparseRegion(gpu_addr, size);
 }
@@ -1605,6 +1607,19 @@ StagingBufferRef TextureCacheRuntime::UploadStagingBuffer(size_t size, bool defe
     // The texture cache keeps an image for a later try when its upload finds no memory, and knows
     // that by this exception.
     throw std::bad_alloc{};
+}
+
+bool TextureCacheRuntime::IsOutOfMemory(const std::exception_ptr& error) {
+    try {
+        std::rethrow_exception(error);
+    } catch (const std::bad_alloc&) {
+        return true;
+    } catch (const vk::Exception& exception) {
+        return exception.GetResult() == VK_ERROR_OUT_OF_DEVICE_MEMORY ||
+               exception.GetResult() == VK_ERROR_OUT_OF_HOST_MEMORY;
+    } catch (...) {
+        return false;
+    }
 }
 
 StagingBufferRef TextureCacheRuntime::DownloadStagingBuffer(size_t size, bool deferred) {
@@ -3361,8 +3376,8 @@ void TextureCacheRuntime::BlitImage(Framebuffer* dst_framebuffer, ImageView& dst
                 src_image, VK_IMAGE_LAYOUT_GENERAL, dst_image, dst_layout,
                 MakeImageBlit(dst_region, src_region, dst_layers, src_layers), vk_filter);
         }
-        cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT, vk::PIPELINE_STAGE_GRAPHICS_COMPUTE,
-                       0, write_barrier);
+        cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               vk::PIPELINE_STAGE_GRAPHICS_COMPUTE_TRANSFER, 0, write_barrier);
     });
 }
 
@@ -4351,7 +4366,8 @@ Image::Image(TextureCacheRuntime& runtime_, const ImageInfo& info_, GPUVAddr gpu
         flags |= VideoCommon::ImageFlagBits::Converted;
         flags |= VideoCommon::ImageFlagBits::CostlyLoad;
     }
-    if (IsPixelFormatBCn(info.format) && !runtime->device.IsOptimalBcnSupported()) {
+    if ((IsPixelFormatBCn(info.format) && !runtime->device.IsOptimalBcnSupported()) ||
+        (IsPixelFormatETC2(info.format) && !runtime->device.IsOptimalEtc2Supported())) {
         flags |= VideoCommon::ImageFlagBits::Converted;
         flags |= VideoCommon::ImageFlagBits::CostlyLoad;
     }
@@ -5052,6 +5068,14 @@ PixelFormat Image::HostFormat() const {
         return PixelFormat::R8G8_UNORM;
     case VK_FORMAT_R8G8_SNORM:
         return PixelFormat::R8G8_SNORM;
+    case VK_FORMAT_R16_UNORM:
+        return PixelFormat::R16_UNORM;
+    case VK_FORMAT_R16_SNORM:
+        return PixelFormat::R16_SNORM;
+    case VK_FORMAT_R16G16_UNORM:
+        return PixelFormat::R16G16_UNORM;
+    case VK_FORMAT_R16G16_SNORM:
+        return PixelFormat::R16G16_SNORM;
     case VK_FORMAT_R16G16B16A16_SFLOAT:
         return PixelFormat::R16G16B16A16_FLOAT;
     default:
@@ -5552,6 +5576,8 @@ bool Image::BindTiles(std::span<const VideoCommon::LevelRect> rects) {
 std::vector<u32> Image::BindLayers(std::span<const u32> layers) {
     SparseLayerMemory& s = sparse_layers;
     std::vector<u32> bound;
+    memory_refused_layers.clear();
+    memory_refused_layers.reserve(layers.size()); // roll_back must not allocate
     if (s.layer_memory.empty()) {
         return bound;
     }
@@ -5568,6 +5594,7 @@ std::vector<u32> Image::BindLayers(std::span<const u32> layers) {
     std::vector<u32> fresh; // Layers given memory by this call
     // A failed bind leaves the layers as they were, so the next call tries them again.
     const auto roll_back = [&] {
+        memory_refused_layers.insert(memory_refused_layers.end(), bound.begin(), bound.end());
         for (const u32 layer : fresh) {
             s.allocator->FreeSparseMemory(s.layer_memory[layer]);
             s.layer_memory[layer] = VK_NULL_HANDLE;
@@ -5583,12 +5610,16 @@ std::vector<u32> Image::BindLayers(std::span<const u32> layers) {
             bound.push_back(layer);
             continue;
         }
-        if (s.bound_bytes + s.layer_bytes > cap) {
+        if (s.bound_bytes + (memory_refused_layers.size() + 1) * s.layer_bytes > cap) {
             if (!std::exchange(s.warned, true)) {
                 LOG_WARNING(Render_Vulkan, "Sparse layered image {:#x}: {} MiB bound, more layers "
                                            "stay without memory",
                             gpu_addr, s.bound_bytes >> 20);
             }
+            continue;
+        }
+        if (!memory_refused_layers.empty()) {
+            memory_refused_layers.push_back(layer);
             continue;
         }
         const VkMemoryRequirements requirements{
@@ -5601,7 +5632,8 @@ std::vector<u32> Image::BindLayers(std::span<const u32> layers) {
         const VmaAllocation allocation = s.allocator->AllocateSparseMemory(requirements, memory, offset);
         if (allocation == VK_NULL_HANDLE) {
             LOG_WARNING(Render_Vulkan, "Sparse layered image {:#x}: out of device memory", gpu_addr);
-            break;
+            memory_refused_layers.push_back(layer);
+            continue;
         }
         s.layer_memory[layer] = allocation;
         s.bound_bytes += s.layer_bytes;

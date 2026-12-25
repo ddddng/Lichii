@@ -21,6 +21,7 @@ add_executable(tests
     video_core/buffer_cache_ports.cpp
     video_core/astc_decompress.cpp
     video_core/bcn_compress.cpp
+    video_core/decode_etc.cpp
     video_core/unswizzle_workers.cpp
     video_core/block_linear_swizzle.cpp
     video_core/download_landing_sources.cpp
@@ -53,6 +54,7 @@ add_executable(tests
     video_core/wait_stall.cpp
     video_core/present_recovery.cpp
     core/mii_model.cpp
+    core/news_msgpack.cpp
     core/mii_ver3_tables.cpp
     core/address_space.cpp
     core/nx2_streamplay.cpp
@@ -84,11 +86,14 @@ add_executable(tests
     core/nvhost_ctrl_escalated_wait.cpp
     core/nvmap_device_share.cpp
     core/nx2_closed_session_mappings.cpp
+    core/nx2_queued_release_teardown.cpp
     core/nx2_fence_action.cpp
     core/nx2_frame_interval.cpp
     core/ldn_lan_protocol.cpp
+    core/ldn_scan_cap.cpp
     core/perf_stats.cpp
     core/service_auto_stub.cpp
+    core/ipc_latency.cpp
     core/key_derivation.cpp
     core/profile_manager_reset.cpp
     core/eticket_title_key.cpp
@@ -100,6 +105,7 @@ add_executable(tests
     common/dkb_cpu_trace.cpp
     common/dkb_frame_trace.cpp
     audio_core/nx2_sysmix.cpp
+    audio_core/drop_voices_bounds.cpp
     audio_core/nx2_input_service.cpp
     audio_core/audio_in.cpp
     audio_core/mix_buffer_index.cpp
@@ -183,6 +189,8 @@ add_executable(tests
     core/compressed_storage_read_count.cpp
     core/vfs_real.cpp
     core/multi_wait_bounds.cpp
+    core/lm_log_reader.cpp
+    core/placeholder_cache_write.cpp
     core/vfs_file_flush.cpp
     core/kip_ini.cpp
     core/sf_path_terminated.cpp
@@ -250,6 +258,7 @@ add_executable(tests
     video_core/oot_network.cpp
     video_core/page_filter.cpp
     video_core/query_flush_race.cpp
+    video_core/quad_index_table.cpp
     video_core/query_prefix_scan.cpp
     video_core/query_stream.cpp
     video_core/pipeline_optimization.cpp
@@ -277,6 +286,7 @@ add_executable(tests
     video_core/command_snapshot_suspensions.cpp
     video_core/nx2_list_slot_reads.cpp
     video_core/render_follower_sessions.cpp
+    video_core/buffer_write_waits.cpp
     video_core/safe_command_reads.cpp
     video_core/pending_maps.cpp
     video_core/maxwell_fast_method.cpp
@@ -368,6 +378,7 @@ add_executable(tests
     video_core/fsr4_support.cpp
     common/bit_field.cpp
     common/bit_util.cpp
+    common/fixed_point.cpp
     common/ca_store.cpp
     common/cityhash.cpp
     common/container_hash.cpp

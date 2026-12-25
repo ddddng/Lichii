@@ -226,6 +226,8 @@ add_library(video_core STATIC
     renderer_vulkan/nx2_list_slots.cpp
     renderer_vulkan/nx2_list_slots.h
     renderer_vulkan/pipeline_build.h
+    renderer_vulkan/draw_params.h
+    renderer_vulkan/quad_index_table.h
     renderer_vulkan/fast_graphics_pipeline.h
     renderer_vulkan/vk_pipeline_library.cpp
     renderer_vulkan/vk_pipeline_library.h
@@ -405,6 +407,8 @@ add_library(video_core STATIC
     texture_cache/clear_targets.h
     texture_cache/decode_bc.cpp
     texture_cache/decode_bc.h
+    texture_cache/decode_etc.cpp
+    texture_cache/decode_etc.h
     texture_cache/descriptor_table.h
     texture_cache/dirty_layers.h
     texture_cache/formatter.cpp
