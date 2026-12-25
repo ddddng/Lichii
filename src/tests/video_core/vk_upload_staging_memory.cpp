@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -472,9 +473,14 @@ struct TwiceTheSize {
 // A depth and stencil image the GPU cleared, in a texture cache. Made on the heap, as Harness.
 struct DrawnDepthStencil {
     static constexpr u32 Size = 256;
-    static constexpr size_t GuestBytes = size_t{Size} * Size * 4;
+    using PixelFormat = VideoCore::Surface::PixelFormat;
 
-    DrawnDepthStencil(VideoCore::Surface::PixelFormat format, bool scaled) : scale{scaled} {
+    DrawnDepthStencil(PixelFormat format, bool scaled)
+        : texel{format == PixelFormat::D32_FLOAT_S8_UINT
+                    ? std::vector<u32>{std::bit_cast<u32>(1.0f), 0x5A}
+                    : std::vector<u32>{format == PixelFormat::S8_UINT_D24_UNORM ? 0xFFFFFF5A
+                                                                                : 0x5AFFFFFF}},
+          guest_bytes{size_t{Size} * Size * texel.size() * sizeof(u32)}, scale{scaled} {
         VideoCommon::ImageInfo info;
         info.format = format;
         info.type = VideoCommon::ImageType::e2D;
@@ -482,11 +488,11 @@ struct DrawnDepthStencil {
         info.block = {0, 4, 0};
         info.layer_stride = VideoCommon::CalculateLayerStride(info);
         info.maybe_unaligned_layer_stride = VideoCommon::CalculateLayerSize(info);
-        REQUIRE(VideoCommon::CalculateGuestSizeInBytes(info) == GuestBytes);
+        REQUIRE(VideoCommon::CalculateGuestSizeInBytes(info) == guest_bytes);
         id = Access::Insert(*guest.cache, info, GuestTextures::GpuAddr, GuestTextures::CpuAddr);
         Access::RegisterAllocation(*guest.cache, id);
         auto& image = Image();
-        REQUIRE(image.CanPackDepthStencil());
+        REQUIRE(image.CanPackDepthStencil() == (format != PixelFormat::D32_FLOAT_S8_UINT));
         h.runtime->TransitionImageLayout(image);
         if (scaled) {
             REQUIRE(image.ScaleUp());
@@ -500,15 +506,13 @@ struct DrawnDepthStencil {
         });
         Access::MarkDrawn(*guest.cache, id);
         h.scheduler->Finish();
-        word = format == VideoCore::Surface::PixelFormat::S8_UINT_D24_UNORM ? 0xFFFFFF5A
-                                                                            : 0x5AFFFFFF;
     }
 
-    /// Room for the 256 KiB the guest gets, and none for the 320 KiB it is packed in.
+    /// Room for the bytes the guest gets, and none for the larger helper they are made in.
     void RefuseHelper() {
         h.staging->ReleaseMemory();
         refusals = 0;
-        largest_buffer = GuestBytes;
+        largest_buffer = guest_bytes;
     }
     Vulkan::Image& Image() {
         return Access::Get(*guest.cache, id);
@@ -516,18 +520,25 @@ struct DrawnDepthStencil {
     bool Cached() const {
         return Access::Contains(*guest.cache, id);
     }
-    bool GuestHolds(u32 value) {
-        std::vector<u32> words(GuestBytes / sizeof(u32));
-        guest.device.ReadBlockUnsafe(GuestTextures::CpuAddr, words.data(), GuestBytes);
-        return std::ranges::all_of(words, [value](u32 texel) { return texel == value; });
+    bool GuestHolds(const std::vector<u32>& expected) {
+        std::vector<u32> words(guest_bytes / sizeof(u32));
+        guest.device.ReadBlockUnsafe(GuestTextures::CpuAddr, words.data(), guest_bytes);
+        for (size_t i = 0; i < words.size(); ++i) {
+            if (words[i] != expected[i % expected.size()]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     using Access = VideoCommon::UploadMemoryTestAccess;
+    /// The words of a texel as the guest has them.
+    const std::vector<u32> texel;
+    const size_t guest_bytes;
     const TwiceTheSize scale;
     Harness h;
-    GuestTextures guest{h, std::vector<u8>(GuestBytes)};
+    GuestTextures guest{h, std::vector<u8>(guest_bytes)};
     VideoCommon::ImageId id{};
-    u32 word{};
 };
 
 } // Anonymous namespace
@@ -854,17 +865,31 @@ TEST_CASE("The collector keeps a depth and stencil image it has no memory to pac
     REQUIRE(drawn->Cached());
     CHECK(True(drawn->Image().flags & VideoCommon::ImageFlagBits::GpuModified));
     CHECK(drawn->Image().IsRescaled() == scaled);
-    CHECK(drawn->GuestHolds(0));
+    CHECK(drawn->GuestHolds({0}));
 
     largest_buffer = VK_WHOLE_SIZE;
     Access::Collect(cache);
     CHECK_FALSE(drawn->Cached());
-    CHECK(drawn->GuestHolds(drawn->word));
+    CHECK(drawn->GuestHolds(drawn->texel));
     // Both buffers went back to the pool.
     drawn->h.scheduler->Finish();
     drawn->h.staging->ReleaseMemory();
     CHECK(drawn->h.staging->CachedBytes(Vulkan::MemoryUsage::DeviceLocal) == 0);
     CHECK(drawn->h.staging->CachedBytes(Vulkan::MemoryUsage::Download) == 0);
+}
+
+TEST_CASE("The collector writes a D32S8 image back without memory for its scratch",
+          "[video_core][vulkan][collector_writeback]") {
+    using Access = VideoCommon::UploadMemoryTestAccess;
+    const bool scaled = GENERATE(false, true);
+    CAPTURE(scaled);
+    const auto drawn = std::make_unique<DrawnDepthStencil>(
+        VideoCore::Surface::PixelFormat::D32_FLOAT_S8_UINT, scaled);
+    drawn->RefuseHelper();
+    REQUIRE_NOTHROW(Access::Collect(*drawn->guest.cache));
+    CHECK(refusals != 0);
+    CHECK_FALSE(drawn->Cached());
+    CHECK(drawn->GuestHolds(drawn->texel));
 }
 
 TEST_CASE("A guest read of a depth and stencil image without memory to pack it is an error",
@@ -876,14 +901,14 @@ TEST_CASE("A guest read of a depth and stencil image without memory to pack it i
         drawn->RefuseHelper();
         // Not a quiet return: the reader would take the old bytes for the image's.
         CHECK_THROWS_AS(
-            cache.DownloadMemory(GuestTextures::CpuAddr, DrawnDepthStencil::GuestBytes),
+            cache.DownloadMemory(GuestTextures::CpuAddr, drawn->guest_bytes),
             Vulkan::vk::Exception);
         CHECK(refusals != 0);
-        CHECK(drawn->GuestHolds(0));
+        CHECK(drawn->GuestHolds({0}));
     }
     SECTION("with memory") {
-        cache.DownloadMemory(GuestTextures::CpuAddr, DrawnDepthStencil::GuestBytes);
-        CHECK(drawn->GuestHolds(drawn->word));
+        cache.DownloadMemory(GuestTextures::CpuAddr, drawn->guest_bytes);
+        CHECK(drawn->GuestHolds(drawn->texel));
     }
 }
 

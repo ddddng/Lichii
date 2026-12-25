@@ -4825,8 +4825,8 @@ bool Image::TryDownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t
         layout = LayOutDepthStencilScratch(packed_copies, alignment, guest_texel_size);
     }
     if (packed_format != VK_FORMAT_UNDEFINED) {
-        // Before anything is recorded or scaled, so that a refusal changes nothing. Deferred: the
-        // scaling below may submit before the commands that use it are recorded.
+        // Before anything is recorded or scaled, so that a refusal changes nothing. Deferred, so
+        // that it stays taken until the commands that use it are recorded, whatever comes between.
         const auto buffer =
             runtime->staging_buffer_pool.TryRequest(layout.size, MemoryUsage::DeviceLocal, true);
         if (!buffer) {
