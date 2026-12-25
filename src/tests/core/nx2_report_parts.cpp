@@ -473,7 +473,7 @@ TEST_CASE("The guest threads of a report name what they wait for", "[core][nx2_r
 
     for (const std::string& text : {early, report}) {
         INFO(text);
-        const auto id = [&text](const std::string& lines, const std::string& after) {
+        const auto id = [](const std::string& lines, const std::string& after) {
             const size_t at = lines.find(after);
             REQUIRE(at != std::string::npos);
             return std::stoul(lines.substr(at + after.size()));
