@@ -27,6 +27,7 @@
 #include "core/hle/ipc.h"
 #include "core/hle/kernel/k_process.h"
 #include "core/hle/kernel/k_readable_event.h"
+#include "core/hle/kernel/k_scheduler.h"
 #include "core/hle/kernel/k_thread.h"
 #include "core/hle/kernel/svc.h"
 #include "core/hle/service/hle_ipc.h"
@@ -352,14 +353,18 @@ TEST_CASE("nx2:gpu signals an unmap job whose session the game closed meanwhile"
 #ifdef __GLIBC__
     mallopt(M_PERTURB, 0);
 #endif
-    CHECK_FALSE(event->IsSignaled(kernel));
+    const auto signaled = [&] {
+        Kernel::KScopedSchedulerLock lk{kernel};
+        return event->IsSignaled(kernel);
+    };
+    CHECK_FALSE(signaled());
 
     system.GPU().Start();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
-    while (!event->IsSignaled(kernel) && std::chrono::steady_clock::now() < deadline) {
+    while (!signaled() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::yield();
     }
-    CHECK(event->IsSignaled(kernel));
+    CHECK(signaled());
 }
 
 namespace {
