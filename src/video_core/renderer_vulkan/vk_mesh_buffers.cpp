@@ -37,9 +37,6 @@ MeshBuffers::MeshBuffers(const Device& device_, MemoryAllocator& memory_allocato
       staging_pool{staging_pool_} {}
 
 void MeshBuffers::TickFrame(u64 frame) {
-    if (arenas.empty()) {
-        return;
-    }
     ReadDemand(frame);
     if (frame >= shrink_frame) {
         const u64 size{(std::max)(ArenaSizeFor(peak_demand), DefaultArenaSize)};
@@ -69,8 +66,14 @@ const MeshArena* MeshBuffers::AcquireArena(u64 frame) {
     semaphore.Refresh();
     auto it{FindIdleArena(frame)};
     // A GPU this far behind has work left while the oldest submission is waited for.
-    const u64 max_memory{device.GetDeviceLocalMemory() / 6};
-    while (it == arenas.end() && arenas.size() >= (std::max)(max_memory / arena_size, u64{2})) {
+    const auto too_many = [&] {
+        u64 memory{arena_size};
+        for (const MeshArena& arena : arenas) {
+            memory += arena.size;
+        }
+        return arenas.size() >= 2 && memory > device.GetDeviceLocalMemory() / 6;
+    };
+    while (it == arenas.end() && too_many()) {
         semaphore.Wait(std::ranges::min_element(arenas, {}, &MeshArena::tick)->tick);
         it = FindIdleArena(frame);
     }
@@ -130,11 +133,13 @@ void MeshBuffers::ReadDemand(u64 frame) {
         const u64 size{ArenaSizeFor(needed)};
         if (frame >= arena_retry_frame && needed > arena_size && size > arena_size) {
             arena_size = size;
-            peak_demand = 0;
-            shrink_frame = frame + shrink_frames;
             LOG_INFO(Render_Vulkan, "Mesh emulation: a submission needed {} MiB of output, arenas "
                                     "grow to {} MiB",
                      needed >> 20, arena_size >> 20);
+        }
+        if (size >= arena_size) {
+            peak_demand = 0;
+            shrink_frame = frame + shrink_frames;
         }
     }
 }

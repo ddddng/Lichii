@@ -79,7 +79,7 @@ private:
     size_t current_arena{~size_t{}};
     u64 arena_size{DefaultArenaSize};
     u64 arena_retry_frame{};
-    u64 peak_demand{}; ///< of a submission, since the last look at the arena size
+    u64 peak_demand{}; ///< of the submissions since the last that needed the arena size
     u64 shrink_frame{};
     u64 shrink_frames{600}; ///< doubled each time: the next larger submission is cut off
     size_t most_arenas{1};

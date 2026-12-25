@@ -343,12 +343,12 @@ TEST_CASE("Mesh buffers: an arena the GPU is done with is used before another is
 
 TEST_CASE("Mesh buffers: idle arenas are freed after a while", "[video_core][mesh_buffers]") {
     Harness h;
-    h.Frame(0, 4);
-    REQUIRE(arenas.size() == 4);
+    h.Frame(0, 2);
+    REQUIRE(arenas.size() == 2);
     for (u64 frame = 1; frame < 300; ++frame) {
         h.Frame(frame, 1);
     }
-    CHECK(arenas.size() == 4);
+    CHECK(arenas.size() == 2);
     h.Frame(300, 1);
     CHECK(arenas.size() == 1);
     for (u64 frame = 301; frame <= 600; ++frame) {
@@ -359,11 +359,11 @@ TEST_CASE("Mesh buffers: idle arenas are freed after a while", "[video_core][mes
 
 TEST_CASE("Mesh buffers: arenas needed every few frames are kept", "[video_core][mesh_buffers]") {
     Harness h;
-    h.Frame(0, 4);
+    h.Frame(0, 2);
     const std::map<VkBuffer, u64> first = arenas;
-    REQUIRE(first.size() == 4);
+    REQUIRE(first.size() == 2);
     for (u64 frame = 1; frame <= 1200; ++frame) {
-        h.Frame(frame, frame % 200 == 0 ? 4 : 1);
+        h.Frame(frame, frame % 200 == 0 ? 2 : 1);
         REQUIRE(arenas == first);
     }
 }
@@ -385,18 +385,26 @@ TEST_CASE("Mesh buffers: the arena size shrinks once no submission needs it",
     for (u64 frame = 1; frame <= 600; ++frame) {
         REQUIRE(draw(frame, frame == 500 ? 65 * MiB : 4 * MiB) == 128 * MiB);
     }
-    for (u64 frame = 601; frame <= 1200; ++frame) {
+    for (u64 frame = 601; frame <= 1100; ++frame) {
         REQUIRE(draw(frame, 4 * MiB) == 128 * MiB);
     }
-    CHECK(draw(1201, 4 * MiB) == 64 * MiB);
+    CHECK(draw(1101, 4 * MiB) == 64 * MiB);
     CHECK(arenas.size() == 1);
 
     // Needed again after all: kept twice as long.
-    CHECK(draw(1202, 65 * MiB) == 64 * MiB);
-    for (u64 frame = 1203; frame < 2403; ++frame) {
+    CHECK(draw(1102, 65 * MiB) == 64 * MiB);
+    for (u64 frame = 1103; frame < 2303; ++frame) {
         REQUIRE(draw(frame, 4 * MiB) == 128 * MiB);
     }
-    CHECK(draw(2403, 4 * MiB) == 64 * MiB);
+    CHECK(draw(2303, 65 * MiB) == 64 * MiB);
+
+    // Also without a draw in all that time.
+    CHECK(draw(2304, 4 * MiB) == 128 * MiB);
+    for (u64 frame = 2305; frame <= 2304 + 2400; ++frame) {
+        h.mesh->TickFrame(frame);
+    }
+    CHECK(arenas.empty());
+    CHECK(draw(4705, 4 * MiB) == 64 * MiB);
 }
 
 TEST_CASE("Mesh buffers: with much of the memory in arenas the oldest is waited for",
