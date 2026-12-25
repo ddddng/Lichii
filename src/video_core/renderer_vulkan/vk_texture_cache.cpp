@@ -4659,6 +4659,14 @@ void Image::DownloadMemory(VkBuffer buffer, size_t offset,
 void Image::DownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> offsets_span,
                             std::span<const VideoCommon::BufferImageCopy> copies,
                             std::optional<bool> stencil_low_override) {
+    if (!TryDownloadMemory(buffers_span, offsets_span, copies, stencil_low_override)) {
+        throw vk::Exception(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+    }
+}
+
+bool Image::TryDownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> offsets_span,
+                              std::span<const VideoCommon::BufferImageCopy> copies,
+                              std::optional<bool> stencil_low_override) {
     boost::container::small_vector<VideoCommon::BufferImageCopy, 16> host_copies;
     if (HostMipLevels() < static_cast<u32>(info.resources.levels)) {
         VideoCommon::AppendHostMipEntries(
@@ -4667,7 +4675,7 @@ void Image::DownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> o
         copies = host_copies;
     }
     if (copies.empty()) {
-        return;
+        return true;
     }
 
     if (!original_image) {
@@ -4675,6 +4683,35 @@ void Image::DownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> o
                      gpu_addr, cpu_addr, static_cast<u32>(info.type), static_cast<u32>(info.format),
                      static_cast<u32>(flags), unswizzled_size_bytes, info.size.width, info.size.height);
     }
+    const VkFormat packed_format = PackedDepthStencilHostFormat();
+    StagingBufferRef scratch{};
+    boost::container::small_vector<D24S8DownloadPlanes, 8> planes;
+    boost::container::small_vector<VkBufferImageCopy, 16> packed_copies;
+    if (packed_format != VK_FORMAT_UNDEFINED) {
+        packed_copies = TransformBufferImageCopies(copies, 0, VK_IMAGE_ASPECT_DEPTH_BIT);
+        const auto alignment =
+            (std::max)(runtime->device.GetStorageBufferAlignment(), VkDeviceSize{4});
+        VkDeviceSize size = 0;
+        for (const auto& copy : packed_copies) {
+            planes.push_back(SplitD24S8Download(copy, size, alignment));
+            size = planes.back().End();
+        }
+        // Before anything is recorded or scaled, so that a refusal changes nothing. Deferred: the
+        // scaling below may submit before the commands that use it are recorded.
+        const auto buffer =
+            runtime->staging_buffer_pool.TryRequest(size, MemoryUsage::DeviceLocal, true);
+        if (!buffer) {
+            LOG_CRITICAL(Render_Vulkan, "No memory for a {} byte staging buffer (usage {})", size,
+                         static_cast<u32>(MemoryUsage::DeviceLocal));
+            return false;
+        }
+        scratch = *buffer;
+    }
+    SCOPE_EXIT {
+        if (packed_format != VK_FORMAT_UNDEFINED) {
+            runtime->staging_buffer_pool.FreeDeferred(scratch);
+        }
+    };
     const bool is_rescaled = True(flags & ImageFlagBits::Rescaled);
     if (is_rescaled) {
         ScaleDown();
@@ -4828,25 +4865,12 @@ void Image::DownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> o
         if (is_rescaled) {
             ScaleUp(true);
         }
-        return;
+        return true;
     } else {
         boost::container::small_vector<VkBuffer, 8> buffers_vector{};
         boost::container::small_vector<boost::container::small_vector<VkBufferImageCopy, 16>, 8>
             vk_copies;
-        const VkFormat packed_format = PackedDepthStencilHostFormat();
-        StagingBufferRef scratch{};
-        boost::container::small_vector<D24S8DownloadPlanes, 8> planes;
-        boost::container::small_vector<VkBufferImageCopy, 16> packed_copies;
         if (packed_format != VK_FORMAT_UNDEFINED) {
-            packed_copies = TransformBufferImageCopies(copies, 0, VK_IMAGE_ASPECT_DEPTH_BIT);
-            const auto alignment =
-                (std::max)(runtime->device.GetStorageBufferAlignment(), VkDeviceSize{4});
-            VkDeviceSize size = 0;
-            for (const auto& copy : packed_copies) {
-                planes.push_back(SplitD24S8Download(copy, size, alignment));
-                size = planes.back().End();
-            }
-            scratch = runtime->staging_buffer_pool.Request(size, MemoryUsage::DeviceLocal);
             buffers_vector.push_back(scratch.buffer);
             auto& regions = vk_copies.emplace_back();
             for (const auto& plane : planes) {
@@ -4974,6 +4998,7 @@ void Image::DownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> o
     if (is_rescaled) {
         ScaleUp(true);
     }
+    return true;
 }
 
 void Image::DownloadMemory(const StagingBufferRef& map, std::span<const BufferImageCopy> copies) {
@@ -4984,6 +5009,17 @@ void Image::DownloadMemory(const StagingBufferRef& map, std::span<const BufferIm
         static_cast<size_t>(map.offset),
     };
     DownloadMemory(buffers, offsets, copies);
+}
+
+bool Image::TryDownloadMemory(const StagingBufferRef& map,
+                              std::span<const BufferImageCopy> copies) {
+    std::array buffers{
+        map.buffer,
+    };
+    std::array offsets{
+        static_cast<size_t>(map.offset),
+    };
+    return TryDownloadMemory(buffers, offsets, copies);
 }
 
 u32 Image::HostMipLevels() const noexcept {
