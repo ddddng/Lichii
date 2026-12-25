@@ -337,18 +337,37 @@ void CheckLibraryChangesNoticed(const QString& root, bool cached) {
     };
     QTimer wake; // Ends each wait for events
     wake.start(20);
+    // Windows refuses to change a file that the content provider holds open.
+    const auto change = [&](const auto& apply) {
+        bool applied = false;
+        Check(wait_for([&] {
+            if (!applied) {
+                provider.ClearAllEntries();
+                applied = apply();
+            }
+            return applied;
+        }));
+    };
     model.PopulateAsync(UISettings::values.game_dirs);
     Check(holds({First}));
     idle();
 
     // Edited in place
-    WriteBytes(file, MakeGame(Second, 0x22, false));
+    change([&] {
+        WriteBytes(file, MakeGame(Second, 0x22, false));
+        return true;
+    });
     Check(holds({Second}));
     idle();
     // Replaced by another file
     const QString staged = cache + QStringLiteral("/staged");
     WriteBytes(staged, MakeGame(Third, 0x33, false));
-    std::filesystem::rename(QFileInfo{staged}.filesystemFilePath(), QFileInfo{file}.filesystemFilePath());
+    change([&] {
+        std::error_code error;
+        std::filesystem::rename(QFileInfo{staged}.filesystemFilePath(),
+                                QFileInfo{file}.filesystemFilePath(), error);
+        return !error;
+    });
     Check(holds({Third}));
     idle();
     // Added in a new folder, then in that folder again
@@ -361,7 +380,7 @@ void CheckLibraryChangesNoticed(const QString& root, bool cached) {
     Check(holds({First, Second, Third}));
     idle();
     // Renamed, which keeps the size and the time
-    Check(QFile::rename(file, games + QStringLiteral("/renamed.nsp")));
+    change([&] { return QFile::rename(file, games + QStringLiteral("/renamed.nsp")); });
     Check(wait_for([&] {
         for (int row = 0; row < model.rowCount(); ++row) {
             if (model.item(row)->data(GameListItemPath::FullPathRole).toString().endsWith(
@@ -378,7 +397,7 @@ void CheckLibraryChangesNoticed(const QString& root, bool cached) {
         model.SetScanEnabled(false, stop_worker);
         const QString gone =
             folder + (stop_worker ? QStringLiteral("/second.nsp") : QStringLiteral("/first.nsp"));
-        Check(QFile::remove(gone));
+        change([&] { return QFile::remove(gone); });
         idle();
         Check(model.rowCount() == (stop_worker ? 2 : 3));
         model.SetScanEnabled(true);
@@ -386,10 +405,10 @@ void CheckLibraryChangesNoticed(const QString& root, bool cached) {
         idle();
     }
     // The folder deleted and made again
-    Check(QDir{games}.removeRecursively());
+    change([&] { return QDir{games}.removeRecursively(); });
     Check(holds({}));
     idle();
-    Check(QDir{}.mkpath(games));
+    Check(wait_for([&] { return QDir{}.mkpath(games); }));
     WriteBytes(file, MakeGame(First, 0x11, false));
     Check(holds({First}));
     idle();
