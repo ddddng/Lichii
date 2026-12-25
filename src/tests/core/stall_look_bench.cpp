@@ -207,6 +207,9 @@ public:
             CloseHandle(timer);
             return u64{};
         });
+        while (started < threads.size()) {
+            std::this_thread::sleep_for(10ms);
+        }
         std::this_thread::sleep_for(500ms);
     }
 
@@ -233,9 +236,11 @@ public:
 private:
     template <typename Bottom>
     void Start(std::string name, Common::ThreadPriority priority, int depth, Bottom bottom) {
-        threads.emplace_back([name = std::move(name), priority, depth, bottom]() mutable {
+        names.push_back(name);
+        threads.emplace_back([this, name = std::move(name), priority, depth, bottom]() mutable {
             Common::SetCurrentThreadName(name.c_str());
             Common::SetCurrentThreadPriority(priority);
+            ++started;
             StallBench::kinds[GetCurrentThreadId() / 4 % StallBench::kinds.size()] = name[0];
             sink += Deep(depth, bottom);
         });
@@ -246,6 +251,10 @@ private:
     std::condition_variable condition;
     std::vector<std::thread> threads;
     std::vector<HANDLE> handles;
+    std::atomic<size_t> started{};
+
+public:
+    std::vector<std::string> names;
 };
 
 /// As in nx2_report_parts.cpp: a guest thread in a process of its own.
@@ -354,6 +363,10 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
         }}.join();
         looked_gpu.push_back(gpu_gap);
         looked_sound.push_back(sound_late);
+        if (urgent != 0) {
+            std::printf("  look %d took %.1f ms\n", i, static_cast<double>(whole.back()) / 1e6);
+            std::fflush(stdout);
+        }
         std::this_thread::sleep_for(20ms);
     }
     const size_t count = (std::min)(StallBench::pause_count.load(), StallBench::pauses.size());
@@ -366,7 +379,11 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
     const auto after = threads.Priorities();
     int changed = 0;
     for (size_t i = 0; i < before.size(); ++i) {
-        changed += before[i] != after[i] ? 1 : 0;
+        if (before[i] != after[i]) {
+            ++changed;
+            std::printf("  %s: priority %d before, %d after\n", threads.names[i].c_str(), before[i],
+                        after[i]);
+        }
     }
     std::printf("  threads whose priority changed: %d of %zu; samplers left raised: %d\n", changed,
                 before.size(), left_raised.load());
@@ -426,9 +443,10 @@ TEST_CASE("How long a look at a stall takes", "[.stall_look]") {
         }
         std::this_thread::sleep_for(200ms);
         std::printf("%u processors\n", std::thread::hardware_concurrency());
-        Measure(context.system, "Full load, report running", 2, 10, 0, true, 200);
-        Measure(context.system, "Overload", 2, 12, 3, false, 100);
-        Measure(context.system, "Light load", 2, 1, 0, false, 50);
+        Measure(context.system, "Full load, report running", 2, 10, 0, true, 60);
+        Measure(context.system, "Full load", 2, 10, 0, false, 60);
+        Measure(context.system, "Overload", 2, 12, 3, false, 8);
+        Measure(context.system, "Overload, old", 0, 12, 3, false, 2);
         event->Signal(kernel);
     }
     service.CloseEvent(event);
