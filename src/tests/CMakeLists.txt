@@ -871,6 +871,20 @@ if (NOT ANDROID)
         add_test(NAME renhdrum_tests COMMAND renhdrum_tests)
     endif()
 
+    # Its own program, because it starts and stops SDL's joysticks.
+    add_executable(two_controllers_tests
+        input_common/two_controllers.cpp
+        ../lichii/util/controller_auto_assign.cpp)
+    target_link_libraries(two_controllers_tests PRIVATE common core frontend_common hid_core
+        input_common video_core
+        SDL3::SDL3 Catch2::Catch2WithMain ${PLATFORM_LIBRARIES})
+    # needed for vma
+    if (NOT MSVC)
+        target_compile_options(two_controllers_tests PRIVATE -Wno-conversion -Wno-unused-variable
+            -Wno-unused-parameter -Wno-missing-field-initializers)
+    endif()
+    add_test(NAME two_controllers_tests COMMAND two_controllers_tests)
+
     add_executable(config_tests
         common/first_run_config.cpp
         common/online_speed.cpp
