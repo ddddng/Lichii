@@ -3117,8 +3117,27 @@ TEST_CASE("A game on no GOB order list whose headers ask for the Switch 1 order 
     Fixture f;
     f.runtime.allow_cpu_uploads = true;
     f.memory->Map(0x200000, 0x10000, 0x40000, Tegra::PTEKind::PITCH, true);
+    constexpr u64 unlisted = 0x0400C3F00006E000ULL;
+    constexpr u64 applet = 0x0100000000001000ULL;
+    constexpr std::array<u64, 4> programs{unlisted, VideoCommon::TotkNs2eProgramId,
+                                          0x04006F8002326000ULL, applet};
+    std::deque<Tegra::Control::ChannelState> channels;
+    for (const u64 program_id : programs) {
+        auto& channel = channels.emplace_back(static_cast<s32>(channels.size()) + 1);
+        channel.memory_manager = f.memory.get();
+        channel.payload.emplace(f.system, *f.memory, channel);
+        channel.program_id = program_id;
+        f.cache->CreateChannel(channel);
+    }
+    SCOPE_EXIT {
+        f.cache->BindToChannel(0);
+        for (const auto& channel : channels) {
+            f.cache->EraseChannel(channel.bind_id);
+        }
+    };
     const auto sample = [&](u64 program_id, u32 index, bool hint) {
-        Settings::SetCurrentProgramID(program_id);
+        const auto program = std::ranges::find(programs, program_id) - programs.begin();
+        f.cache->BindToChannel(channels[program].bind_id);
         TICEntry tic{};
         tic.address_low = 0x200000 + index * 0x1000;
         tic.format.Assign(TextureFormat::A8B8G8R8);
@@ -3140,23 +3159,24 @@ TEST_CASE("A game on no GOB order list whose headers ask for the Switch 1 order 
         });
     };
 
-    constexpr u64 unlisted = 0x0400C3F00006E000ULL;
-    sample(unlisted, 0, false);
-    CHECK(lines("") == 0);
-    sample(unlisted, 1, true);
-    CHECK(lines("0400C3F00006E000") == 1);
-    sample(unlisted, 2, true);
+    // An applet that draws over the game gets its own line and leaves the game's for the game.
+    Settings::SetCurrentProgramID(unlisted);
+    sample(applet, 0, true);
+    CHECK(lines("0100000000001000") == 1);
     CHECK(lines("") == 1);
+
+    sample(unlisted, 1, false);
+    CHECK(lines("") == 1);
+    sample(unlisted, 2, true);
+    CHECK(lines("0400C3F00006E000") == 1);
+    sample(unlisted, 3, true);
+    CHECK(lines("") == 2);
 
     // Listed games: by texture, and as a whole.
-    sample(VideoCommon::TotkNs2eProgramId, 3, true);
-    sample(0x04006F8002326000ULL, 4, true);
-    CHECK(lines("") == 1);
-
-    // An applet's line does not stand in for the game's.
-    sample(0x0100000000001000ULL, 5, true);
-    CHECK(lines("0100000000001000") == 1);
-    sample(unlisted, 6, true);
+    Settings::SetCurrentProgramID(VideoCommon::TotkNs2eProgramId);
+    sample(VideoCommon::TotkNs2eProgramId, 4, true);
+    Settings::SetCurrentProgramID(0x04006F8002326000ULL);
+    sample(0x04006F8002326000ULL, 5, true);
     CHECK(lines("") == 2);
 }
 
