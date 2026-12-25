@@ -15,7 +15,7 @@ using VideoCommon::ClearCoversTarget;
 using VideoCommon::ClearDepthSlot;
 using VideoCommon::ClearWritesFirstLayer;
 using VideoCommon::ClearWritesTarget;
-using VideoCommon::DrawWritesTarget;
+using VideoCommon::DrawReplacesTarget;
 using VideoCommon::RenderAreaCoversTarget;
 using VideoCore::Surface::PixelFormat;
 
@@ -223,62 +223,47 @@ TEST_CASE("A clear's host render area covers a target only if it spans the scale
     CHECK_FALSE(RenderAreaCoversTarget(2303, 2112, 1536, 1408, 3, 1));
 }
 
-TEST_CASE("A draw writes a target only with every channel on", "[video_core][texture_cache]") {
-    using Blend = Maxwell3D::Regs::Blend;
+TEST_CASE("A draw replaces a color target only with every channel on and nothing read back",
+          "[video_core][texture_cache]") {
     constexpr u32 all = 0xFF;
     auto regs = BoundTargets();
     regs->color_mask[0].raw = 0x1111;
     regs->color_mask[1].raw = 0x0111;
-    CHECK(DrawWritesTarget(*regs, Color, ColorAddress, all));
-    CHECK_FALSE(DrawWritesTarget(*regs, Color, OtherColorAddress, all));
+    CHECK(DrawReplacesTarget(*regs, Color, ColorAddress, all));
+    CHECK_FALSE(DrawReplacesTarget(*regs, Color, OtherColorAddress, all));
     // No alpha to write
-    CHECK(DrawWritesTarget(*regs, PixelFormat::B10G11R11_FLOAT, OtherColorAddress, all));
-    CHECK_FALSE(DrawWritesTarget(*regs, Color, DepthAddress, all));
+    CHECK(DrawReplacesTarget(*regs, PixelFormat::B10G11R11_FLOAT, OtherColorAddress, all));
+    CHECK_FALSE(DrawReplacesTarget(*regs, Color, DepthAddress, all));
+    CHECK_FALSE(DrawReplacesTarget(*regs, Depth, DepthAddress, all));
+    CHECK_FALSE(DrawReplacesTarget(*regs, DepthStencil, DepthAddress, all));
     regs->color_mask_common = 1;
-    CHECK(DrawWritesTarget(*regs, Color, OtherColorAddress, all));
+    CHECK(DrawReplacesTarget(*regs, Color, OtherColorAddress, all));
 
     // The shader outputs no alpha to one target
-    CHECK_FALSE(DrawWritesTarget(*regs, Color, ColorAddress, 0xF7));
-    CHECK(DrawWritesTarget(*regs, Color, OtherColorAddress, 0xF7));
-    CHECK_FALSE(DrawWritesTarget(*regs, Color, OtherColorAddress, 0x7F));
-
-    // Each target takes the output mapped to it
-    regs->rt_control.target0.Assign(1);
-    regs->rt_control.target1.Assign(0);
-    CHECK(DrawWritesTarget(*regs, Color, ColorAddress, 0xF7));
-    CHECK_FALSE(DrawWritesTarget(*regs, Color, OtherColorAddress, 0xF7));
-    regs->rt_control.target0.Assign(0);
-    regs->rt_control.target1.Assign(1);
+    CHECK_FALSE(DrawReplacesTarget(*regs, Color, ColorAddress, 0xF7));
+    CHECK(DrawReplacesTarget(*regs, Color, OtherColorAddress, 0xF7));
+    CHECK_FALSE(DrawReplacesTarget(*regs, Color, OtherColorAddress, 0x7F));
 
     // Only the channels the format has count
-    CHECK(DrawWritesTarget(*regs, PixelFormat::R8_UNORM, ColorAddress, 0x1));
-    CHECK_FALSE(DrawWritesTarget(*regs, PixelFormat::R8_UNORM, ColorAddress, 0xE));
-    CHECK(DrawWritesTarget(*regs, PixelFormat::R16G16_FLOAT, ColorAddress, 0x3));
-    CHECK_FALSE(DrawWritesTarget(*regs, PixelFormat::R16G16_FLOAT, ColorAddress, 0x1));
-    CHECK_FALSE(DrawWritesTarget(*regs, PixelFormat::B10G11R11_FLOAT, ColorAddress, 0x3));
+    CHECK(DrawReplacesTarget(*regs, PixelFormat::R8_UNORM, ColorAddress, 0x1));
+    CHECK_FALSE(DrawReplacesTarget(*regs, PixelFormat::R8_UNORM, ColorAddress, 0xE));
+    CHECK(DrawReplacesTarget(*regs, PixelFormat::R16G16_FLOAT, ColorAddress, 0x3));
+    CHECK_FALSE(DrawReplacesTarget(*regs, PixelFormat::R16G16_FLOAT, ColorAddress, 0x1));
+    CHECK_FALSE(DrawReplacesTarget(*regs, PixelFormat::B10G11R11_FLOAT, ColorAddress, 0x3));
 
-    // Blending keeps the target's alpha
-    regs->blend.enable[0] = 1;
-    regs->blend.color_op = regs->blend.alpha_op = Blend::Equation::Add_D3D;
-    regs->blend.color_source = regs->blend.color_dest = Blend::Factor::One_D3D;
-    regs->blend.alpha_source = Blend::Factor::Zero_D3D;
-    regs->blend.alpha_dest = Blend::Factor::One_D3D;
-    CHECK_FALSE(DrawWritesTarget(*regs, Color, ColorAddress, all));
-    CHECK(DrawWritesTarget(*regs, PixelFormat::B10G11R11_FLOAT, ColorAddress, all));
-    CHECK(DrawWritesTarget(*regs, Color, OtherColorAddress, all));
-    regs->blend.alpha_dest = Blend::Factor::Zero_D3D;
-    CHECK(DrawWritesTarget(*regs, Color, ColorAddress, all));
-    regs->blend_per_target_enabled = 1;
-    regs->blend_per_target[0].alpha_op = Blend::Equation::Add_GL;
-    regs->blend_per_target[0].alpha_source = Blend::Factor::Zero_GL;
-    regs->blend_per_target[0].alpha_dest = Blend::Factor::One_GL;
-    CHECK_FALSE(DrawWritesTarget(*regs, Color, ColorAddress, all));
-
-    CHECK_FALSE(DrawWritesTarget(*regs, Depth, DepthAddress, all));
-    regs->depth_test_enable = 1;
-    regs->depth_write_enabled = 1;
-    CHECK(DrawWritesTarget(*regs, Depth, DepthAddress, all));
-    CHECK_FALSE(DrawWritesTarget(*regs, DepthStencil, DepthAddress, all));
-    regs->zeta_enable = 0;
-    CHECK_FALSE(DrawWritesTarget(*regs, Depth, DepthAddress, all));
+    SECTION("Not with outputs mapped to other targets") {
+        regs->rt_control.target0.Assign(1);
+        regs->rt_control.target1.Assign(0);
+        CHECK_FALSE(DrawReplacesTarget(*regs, Color, ColorAddress, all));
+        CHECK_FALSE(DrawReplacesTarget(*regs, Color, OtherColorAddress, all));
+    }
+    SECTION("Not while it blends into the target") {
+        regs->blend.enable[0] = 1;
+        CHECK_FALSE(DrawReplacesTarget(*regs, Color, ColorAddress, all));
+        CHECK(DrawReplacesTarget(*regs, Color, OtherColorAddress, all));
+    }
+    SECTION("Not with a logic operation") {
+        regs->logic_op.enable = 1;
+        CHECK_FALSE(DrawReplacesTarget(*regs, Color, ColorAddress, all));
+    }
 }

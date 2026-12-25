@@ -2896,7 +2896,7 @@ TEST_CASE("A render target made again at another size", "[video_core][texture_ca
         CHECK(f.runtime.finishes == 1);
         CHECK(guest_filled(0, 0x4000, 0xA1));
     }
-    SECTION("One is still saved when the first draw leaves a channel out") {
+    SECTION("One is still saved when the first draw reads it or leaves a channel out") {
         SECTION("By its mask") {
             regs.color_mask[0].raw = 0x0111;
         }
@@ -2906,13 +2906,8 @@ TEST_CASE("A render target made again at another size", "[video_core][texture_ca
         SECTION("By having no pixel shader") {
             regs.pipelines[5].enable.Assign(0);
         }
-        SECTION("By its blending") {
-            using Blend = Tegra::Engines::Maxwell3D::Regs::Blend;
+        SECTION("By blending with it") {
             regs.blend.enable[0] = 1;
-            regs.blend.color_op = regs.blend.alpha_op = Blend::Equation::Add_GL;
-            regs.blend.color_source = regs.blend.color_dest = Blend::Factor::One_GL;
-            regs.blend.alpha_source = Blend::Factor::Zero_GL;
-            regs.blend.alpha_dest = Blend::Factor::One_GL;
         }
         draw(128, 128);
         CHECK(f.runtime.downloads == 1);

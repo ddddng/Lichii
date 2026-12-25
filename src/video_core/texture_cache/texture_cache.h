@@ -1295,12 +1295,12 @@ bool TextureCache<P>::ReplacesResizedTarget(const ImageBase& made, const ImageBa
         }))) {
         return false;
     }
-    // A channel the first draw or clear leaves alone keeps the old target's bytes: Kirby never
-    // writes the alpha of its scene, nor the depth of a target it only uses for stencil.
+    // What the first draw or clear reads or leaves alone comes from the old target's bytes: Kirby
+    // never writes the alpha of its scene, nor the depth of a target it only uses for stencil.
     const auto& regs = maxwell3d->regs;
     return clearing_render_targets
                ? ClearWritesTarget(regs, made.info.format, made.gpu_addr, ClearAnySlot)
-               : DrawWritesTarget(regs, made.info.format, made.gpu_addr, PixelShaderOutputs());
+               : DrawReplacesTarget(regs, made.info.format, made.gpu_addr, PixelShaderOutputs());
 }
 
 template <class P>
