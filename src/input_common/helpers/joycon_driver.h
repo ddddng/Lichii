@@ -157,7 +157,7 @@ private:
     // Thread related
     mutable std::mutex mutex;
     std::jthread input_thread;
-    bool disable_input_thread{};
+    std::atomic<bool> disable_input_thread{};
 };
 
 } // namespace InputCommon::Joycon
