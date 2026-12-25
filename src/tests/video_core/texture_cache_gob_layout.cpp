@@ -2770,6 +2770,130 @@ TEST_CASE("Without memory for a download's helper, an overlapped image goes with
     CHECK(std::all_of(f.bytes, f.bytes + GuestSize, [](u8 byte) { return byte == 0; }));
 }
 
+TEST_CASE("A render target made again at another size", "[video_core][texture_cache][writeback]") {
+    using namespace VideoCommon;
+    using namespace VideoCommon::WritebackSwitches;
+    const u64 saved_program_id = Settings::GetCurrentProgramID();
+    const auto saved_backend = Settings::values.renderer_backend.GetValue();
+    const bool ampere = Tegra::g_nx2_ampere.load();
+    SCOPE_EXIT {
+        Settings::SetCurrentProgramID(saved_program_id);
+        Settings::values.renderer_backend.SetValue(saved_backend);
+        Tegra::g_nx2_ampere = ampere;
+    };
+    Settings::SetCurrentProgramID(KirbyForgottenLandNs2eProgramId);
+    Settings::values.renderer_backend.SetValue(Settings::RendererBackend::Vulkan);
+    Tegra::g_nx2_ampere = true;
+    constexpr GPUVAddr gpu_addr = 0x100000;
+    constexpr DAddr cpu_addr = 0x10000;
+    Fixture f;
+    auto& cache = *f.cache;
+    f.runtime.allow_finish = true;
+    f.runtime.immediate_downloads = true;
+    f.runtime.separate_downloads = true;
+    f.runtime.allow_cpu_uploads = true;
+
+    auto& regs = Access::Regs(cache);
+    regs.rt_control.count.Assign(1);
+    regs.rt_control.target0.Assign(0);
+    regs.rt[0].address_low = static_cast<u32>(gpu_addr);
+    regs.rt[0].format = Tegra::RenderTargetFormat::A8B8G8R8_UNORM;
+    regs.rt[0].depth.Assign(1);
+    regs.surface_clip.width.Assign(128);
+    regs.surface_clip.height.Assign(128);
+    const auto draw = [&](u32 width, u32 height) {
+        regs.rt[0].width = width;
+        regs.rt[0].height = height;
+        Access::Draw(cache);
+        const auto view = Access::Targets(cache).color_buffer_ids[0];
+        REQUIRE(view);
+        const auto id = cache.GetImageView(view).image_id;
+        auto& image = Access::Image(cache, id);
+        CHECK(image.info.size == Extent3D{width, height, 1});
+        return id;
+    };
+    const auto fill = [&](ImageId id, u8 value) {
+        auto& image = Access::Image(cache, id);
+        image.gpu_bytes.assign(image.unswizzled_size_bytes, value);
+    };
+    const auto guest_filled = [&](size_t begin, size_t end, u8 value) {
+        return std::all_of(f.bytes + begin, f.bytes + end,
+                           [value](u8 byte) { return byte == value; });
+    };
+    const auto old = draw(64, 64);
+    fill(old, 0xA1);
+
+    SECTION("The old one is neither saved nor waited for") {
+        draw(128, 128);
+        CHECK(f.runtime.downloads == 0);
+        CHECK(f.runtime.finishes == 0);
+        CHECK(Access::WaitingWritebacks(cache) == 0);
+        CHECK(True(Access::Image(cache, old).flags & ImageFlagBits::GpuModified));
+
+        SECTION("A smaller one does not either") {
+            draw(96, 64);
+            CHECK(f.runtime.downloads == 0);
+            CHECK(f.runtime.finishes == 0);
+        }
+    }
+    SECTION("A CPU read still gets what the new one does not cover") {
+        const auto large = draw(128, 128);
+        fill(large, 0xB2);
+        const auto small = draw(64, 64);
+        REQUIRE(small == old);
+        fill(small, 0xC3);
+        cache.DownloadMemory(cpu_addr, 0x10000);
+        CHECK(guest_filled(0, 0x4000, 0xC3));
+        CHECK(guest_filled(0x4000, 0x10000, 0xB2));
+    }
+    SECTION("The collector still saves the old one when it drops it") {
+        const auto large = draw(128, 128);
+        fill(large, 0xB2);
+        Access::Image(cache, old).flags |= ImageFlagBits::BadOverlap;
+        Access::CollectOutOfMemory(cache);
+        f.runtime.completed_tick = f.runtime.current_tick;
+        Access::PollWritebacks(cache);
+        CHECK(Access::ImagesIn(cache, cpu_addr, 0x10000) == 0);
+        CHECK(f.runtime.downloads == 2);
+        CHECK(guest_filled(0, 0x10000, 0xB2));
+    }
+    SECTION("A sampled image over it still gets its bytes") {
+        auto info = Access::Image(cache, old).info;
+        info.size = {128, 128, 1};
+        bool retry = false;
+        const auto sampled = Access::FindOrInsert(cache, info, gpu_addr, retry);
+        REQUIRE(sampled != old);
+        CHECK(f.runtime.downloads == 1);
+        CHECK(Access::WaitingWritebacks(cache) == 1);
+        f.runtime.completed_tick = f.runtime.current_tick;
+        Access::PollWritebacks(cache);
+        CHECK(guest_filled(0, 0x4000, 0xA1));
+        CHECK(True(Access::Image(cache, sampled).flags & ImageFlagBits::CpuModified));
+    }
+    SECTION("One that was not drawn as a target is still saved") {
+        Access::Image(cache, old).first_written_frame = 0;
+        draw(128, 128);
+        CHECK(f.runtime.downloads == 1);
+        CHECK(f.runtime.finishes == 1);
+        CHECK(guest_filled(0, 0x4000, 0xA1));
+    }
+    SECTION("One in another format is still saved") {
+        regs.rt[0].format = Tegra::RenderTargetFormat::R16G16B16A16_FLOAT;
+        draw(64, 128);
+        CHECK(f.runtime.downloads == 1);
+        CHECK(f.runtime.finishes == 1);
+        CHECK(guest_filled(0, 0x4000, 0xA1));
+    }
+    SECTION("The other titles still save it") {
+        Settings::SetCurrentProgramID(
+            GENERATE(DuskbloodsNetworkTestProgramId, FireEmblemFortunesWeaveProgramId));
+        draw(128, 128);
+        CHECK(f.runtime.downloads == 1);
+        CHECK(f.runtime.finishes == 1);
+        CHECK(guest_filled(0, 0x4000, 0xA1));
+    }
+}
+
 TEST_CASE("Hinted BC7 lookup waits while there is no memory to read its bytes back",
           "[video_core][texture_cache][gob_layout]") {
     using namespace VideoCommon;

@@ -1264,6 +1264,22 @@ void TextureCache<P>::CancelAsyncOverlapDownloadsGpu(size_t as_id, GPUVAddr gpu_
 }
 
 template <class P>
+bool TextureCache<P>::ReplacesResizedTarget(const ImageBase& made, const ImageBase& old) const {
+    if (!drawing_render_targets && !clearing_render_targets) {
+        return false;
+    }
+    // The old target, or the image the game samples it through (its unpadded alias).
+    const auto drawn = [&](const ImageBase& image) {
+        return image.first_written_frame != 0 && image.cpu_addr == made.cpu_addr;
+    };
+    return (drawn(old) || std::ranges::any_of(old.aliased_images,
+                                              [&](const AliasedImage& alias) {
+                                                  return drawn(slot_images[alias.id]);
+                                              })) &&
+           old.cpu_addr == made.cpu_addr && IsResizedTarget(made.info, old.info);
+}
+
+template <class P>
 void TextureCache<P>::WriteBackBadOverlaps(ImageId new_image_id) {
     // An image made over
     // GPU-written images it overlaps without fitting (kept alive, not copied in) loaded guest
@@ -1273,6 +1289,8 @@ void TextureCache<P>::WriteBackBadOverlaps(ImageId new_image_id) {
     if (!WritebackSwitches::WritebackDefault()) {
         return;
     }
+    const bool skip_resized =
+        WritebackSwitches::SkipsResizedTargets(Settings::GetCurrentProgramID());
     const bool async = AsyncOverlapDownloadsEnabled();
     // Collector write-backs still on the GPU may cover this image: they land first. Async: when
     // they land, images over their pages that the GPU did not write reload (one frame late).
@@ -1294,6 +1312,12 @@ void TextureCache<P>::WriteBackBadOverlaps(ImageId new_image_id) {
                 continue;
             }
             const ImageBase& overlap = slot_images[overlap_id];
+            if (skip_resized && ReplacesResizedTarget(slot_images[new_image_id], overlap)) {
+                // It stays cached as the GPU wrote it: a CPU read, an image made over it to be
+                // sampled, or the collector still writes it back. Only what the new target leaves
+                // undrawn goes without it, and these titles leave nothing undrawn.
+                continue;
+            }
             if (IsDownloadable(overlap) &&
                 (async || overlap.guest_size_bytes <= OverlapDownloadMaxBytes()) &&
                 False(overlap.flags & ImageFlagBits::IsDecoding) && HasGuestRange(overlap)) {
