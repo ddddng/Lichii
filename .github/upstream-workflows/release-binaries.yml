@@ -139,7 +139,7 @@ jobs:
         id: version
         if: github.event_name == 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ inputs.publish_release && github.ref == 'refs/heads/nx2' && github.token || '' }}
+          GH_TOKEN: ${{ inputs.publish_release && (github.ref == 'refs/heads/nx2' || startsWith(github.ref, 'refs/heads/release/')) && github.token || '' }}
           NIGHTLY: ${{ inputs.nightly }}
           PUBLISH_RELEASE: ${{ inputs.publish_release }}
         run: python3 -B tools/ci/build_label.py >> "$GITHUB_OUTPUT"
@@ -175,10 +175,10 @@ jobs:
       # Baked into the binaries: the update checker compares release tags against it.
       LICHII_BUILD_TAG: ${{ inputs.nightly && 'nightly' || format('build-{0}', github.run_number) }}
       LICHII_BUILD_LABEL: ${{ needs.prepare-release.outputs.label }}
-      # Report a Bug sends to this server. Runs started on nx2 get it, published or not; forks and
+      # Report a Bug sends to this server. Runs started on nx2 or release/* get it, published or not; forks and
       # other branches leave it empty, and then a report is only saved on the PC. So do scheduled
       # runs: they have no "Test build" label, so their reports would say they are stable builds.
-      LICHII_BUG_REPORT_URL: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/nx2' && github.repository == 'zortos293/lichii' && 'https://lichii-bugs.zortos.me' || '' }}
+      LICHII_BUG_REPORT_URL: ${{ github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/nx2' || startsWith(github.ref, 'refs/heads/release/')) && github.repository == 'zortos293/lichii' && 'https://lichii-bugs.zortos.me' || '' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 3000M
       CCACHE_COMPILERCHECK: content
@@ -1266,7 +1266,7 @@ jobs:
   archive-symbols:
     name: Archive stable symbols
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && !inputs.nightly && github.ref == 'refs/heads/nx2'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && !inputs.nightly && (github.ref == 'refs/heads/nx2' || startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -1368,7 +1368,9 @@ jobs:
               exit 1
             fi
             tag="build-${GITHUB_RUN_NUMBER}"
-            intro="Automatic build of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}."
+            intro="**Have you ever used Help › Restore Previous Version? Read this before you update.** Your own files in the Lichii folder (games, mods, ReShade) can be moved or deleted by this update. Close Lichii first. Then move your own files out of the Lichii folder, and also out of the folder \`.update-backup\` inside it (Linux hides that folder). Put them back after the update.
+
+          Automatic build of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}."
             if [[ -n "$BUILD_LABEL" && "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
               owner=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
                 --jq '.[] | select(.name == env.BUILD_LABEL) | .tag_name')
