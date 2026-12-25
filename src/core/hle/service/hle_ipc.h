@@ -460,6 +460,7 @@ private:
     u32 write_size{};
     u32 data_payload_offset{};
     u32 handles_offset{};
+    bool out_of_sessions{};
     u32 domain_offset{};
     bool is_deferred = false;
 };

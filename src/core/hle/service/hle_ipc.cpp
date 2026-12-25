@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <sstream>
+#include <utility>
 
 #include <boost/range/algorithm_ext/erase.hpp>
 
@@ -305,6 +306,17 @@ Result HLERequestContext::WriteToOutgoingCommandBuffer() {
     auto& owner_process = *thread->GetOwnerProcess();
     auto& handle_table = owner_process.GetHandleTable();
 
+    if (out_of_sessions) {
+        // The failed reply carries no handle. An object to copy may have been freed with the
+        // interface that got no session.
+        std::ranges::fill(outgoing_copy_objects, nullptr);
+        for (auto& object : outgoing_move_objects) {
+            if (object) {
+                std::exchange(object, nullptr)->Close(kernel);
+            }
+        }
+    }
+
     for (auto& object : outgoing_copy_objects) {
         Handle handle{};
         if (object) {
@@ -565,7 +577,9 @@ void HLERequestContext::AddMoveInterface(SessionRequestHandlerPtr s) {
     next_manager->SetSessionHandler(std::move(s));
 
     Kernel::KClientSession* client{};
-    reply_result = CreateSession(&client, kernel, server, std::move(next_manager)).raw;
+    const Result result = CreateSession(&client, kernel, server, std::move(next_manager));
+    reply_result = result.raw;
+    out_of_sessions = result.IsError();
     AddMoveObject(client);
 }
 
