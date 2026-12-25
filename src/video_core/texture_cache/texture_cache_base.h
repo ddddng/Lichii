@@ -1034,6 +1034,9 @@ private:
         bool downscaleable{};
         ImageViewId view_id{};
     };
+    /// Programs CreateImageView has logged as asking for the Switch 1 GOB order without being listed.
+    ::Common::unordered_set<u64> logged_unlisted_gob_programs;
+
     static constexpr size_t RenderTargetViewCacheSize = 32;
     std::array<RenderTargetViewCacheEntry, RenderTargetViewCacheSize> rt_view_cache{};
 

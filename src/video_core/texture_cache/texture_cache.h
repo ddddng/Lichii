@@ -5979,6 +5979,15 @@ ImageViewId TextureCache<P>::CreateImageView(const TICEntry& raw_config, bool& r
     if (native && !native_gob) {
         info.maxwell_gob_layout = false;
     }
+    if (native_gob && config.load_store_hint != 0 && config.IsBlockLinear() &&
+        !UsesHintedMaxwellGob(program_id) &&
+        logged_unlisted_gob_programs.insert(program_id).second) {
+        LOG_WARNING(HW_GPU,
+                    "Program {:016X} is on no GOB order list, but its texture headers ask for the "
+                    "Switch 1 order: raw={:016x}/{:016x}/{:016x}/{:016x}",
+                    program_id, raw_config.raw[0], raw_config.raw[1], raw_config.raw[2],
+                    raw_config.raw[3]);
+    }
     bool xenoblade_gob = native_gob && UsesHintedMaxwellGob(current_program_id) &&
                          IsMaxwellGobUpload(info, config, any_format);
     bool native_provenance_override = false;
