@@ -85,9 +85,7 @@ struct Setup {
     }
 
     ~Setup() {
-        for (const auto id : {NpadIdType::Player1, NpadIdType::Player2}) {
-            system.HIDCore().GetEmulatedController(id)->UnloadInput();
-        }
+        system.HIDCore().UnloadInputDevices();
         input.Shutdown();
         players = previous_players;
     }
@@ -163,6 +161,23 @@ TEST_CASE("Two identical controllers each drive their own player", "[input_commo
     first = std::make_unique<VirtualPad>(setup.input, 1);
     CHECK(first->Port() == 0);
     setup.CheckEachPadDrivesItsPlayer(*first, second);
+}
+
+TEST_CASE("Saved players find their controllers after a restart", "[input_common]") {
+    Setup setup;
+    {
+        VirtualPad first{setup.input, 1};
+        VirtualPad second{setup.input, 2};
+        setup.Give(NpadIdType::Player1, first);
+        setup.Give(NpadIdType::Player2, second);
+    }
+    setup.system.HIDCore().UnloadInputDevices();
+    setup.input.Shutdown();
+    setup.input.Initialize();
+    setup.system.HIDCore().ReloadInputDevices();
+    VirtualPad first{setup.input, 1};
+    VirtualPad second{setup.input, 2};
+    setup.CheckEachPadDrivesItsPlayer(first, second);
 }
 
 TEST_CASE("Controllers that share a name are listed under different numbers", "[input_common]") {
