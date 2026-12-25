@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <system_error>
 #include <QCoreApplication>
+#include "common/fs/fs_util.h"
 #include "frontend_common/mod_manager.h"
 #include "compress.h"
 #include "mod.h"
@@ -32,7 +33,7 @@ static QStringList GetModFoldersImpl(const QString& root, const QString& fallbac
         // If not, you're out of luck.
         QStringList qpaths;
         for (const fs::path& path : paths) {
-            qpaths << QString::fromStdString(path.string());
+            qpaths << QString::fromStdU16String(path.u16string());
         }
 
         return qpaths;
@@ -47,8 +48,8 @@ static QStringList GetModFoldersImpl(const QString& root, const QString& fallbac
 
         // If this is an atmosphere-packed mod, the default name will end up as the game's title ID.
         // So in this case ignore it and use the zip name instead
-        if (!paths.empty() && std_path.string().find("atmosphere") == std::string::npos)
-            default_name = QString::fromStdString(std_path.filename().string());
+        if (!paths.empty() && std_path.u16string().find(u"atmosphere") == std::u16string::npos)
+            default_name = QString::fromStdU16String(std_path.filename().u16string());
         else if (!fallbackName.isEmpty())
             default_name = fallbackName;
         else
@@ -107,19 +108,20 @@ static QStringList GetModFoldersImpl(const QString& root, const QString& fallbac
             }
 
             // now make a temp directory...
-            const auto mod_dir = fs::temp_directory_path() / "eden" / "mod" / name.toStdString();
+            const auto mod_dir = fs::temp_directory_path() / "eden" / "mod" / name.toStdU16String();
             const auto tmp = mod_dir / to_make;
             std::error_code ec;
             fs::remove_all(mod_dir, ec);
             if (!fs::create_directories(tmp, ec)) {
-                LOG_ERROR(Frontend, "Failed to create temporary directory {}", tmp.string());
+                LOG_ERROR(Frontend, "Failed to create temporary directory {}",
+                          Common::FS::PathToUTF8String(tmp));
                 return {};
             }
 
             std_path = mod_dir;
 
             // ... and copy everything from the root to the temp dir
-            for (const auto& entry : fs::directory_iterator(root.toStdString())) {
+            for (const auto& entry : fs::directory_iterator(fs::path{root.toStdU16String()})) {
                 const auto target = tmp / entry.path().filename();
 
                 fs::copy(entry.path(), target,
@@ -127,7 +129,7 @@ static QStringList GetModFoldersImpl(const QString& root, const QString& fallbac
             }
         }
 
-        return {QString::fromStdString(std_path.string())};
+        return {QString::fromStdU16String(std_path.u16string())};
     }
 }
 

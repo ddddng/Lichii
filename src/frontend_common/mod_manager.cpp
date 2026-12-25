@@ -22,7 +22,7 @@ std::vector<std::filesystem::path> GetModFolder(const std::string& root) {
     std::vector<std::filesystem::path> paths;
 
     auto callback = [&paths](const std::filesystem::directory_entry& entry) -> bool {
-        const auto name = entry.path().filename().string();
+        const auto name = Common::FS::PathToUTF8String(entry.path().filename());
         static const std::array<std::string, 5> valid_names = {"exefs",
                                                                "romfs",
                                                                "romfs_ext",
@@ -46,7 +46,7 @@ std::vector<std::filesystem::path> GetModFolder(const std::string& root) {
 
 bool IsModName(std::string_view name) {
     if (name.empty() || name == "." || name == ".." ||
-        name.find_first_of("/\\") != std::string_view::npos) {
+        name.find_first_of(std::string_view{"/\\\0", 3}) != std::string_view::npos) {
         return false;
     }
 #ifdef _WIN32
@@ -74,6 +74,18 @@ ModInstallResult InstallMod(const fs::path& path, const u64 program_id, std::str
     const fs::path mod_dir = title_dir / Common::FS::ToU8String(name);
     fs::path staging;
     std::error_code ec;
+
+    // Copying a folder into itself would go on until the disk is full or the path too long.
+    for (fs::path dir = title_dir;; dir = dir.parent_path()) {
+        if (fs::equivalent(dir, path, ec)) {
+            LOG_ERROR(Frontend, "Mod install failed: {} holds the game's mod folder",
+                      Common::FS::PathToUTF8String(path));
+            return Failed;
+        }
+        if (dir == dir.parent_path()) {
+            break;
+        }
+    }
 
     // Copy first. Until the copy is complete, a mod installed under this name is not touched.
     try {

@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
@@ -117,6 +118,7 @@ TEST_CASE("A mod's name names one folder in the folder it goes in", "[mod_manage
         CAPTURE(name);
         CHECK_FALSE(FrontendCommon::IsModName(name));
     }
+    CHECK_FALSE(FrontendCommon::IsModName(std::string_view{"a\0b", 3}));
     for (const char* const name : {"D:", "...", "Mod.", "Mod "}) {
         CAPTURE(name);
 #ifdef _WIN32
@@ -203,6 +205,13 @@ TEST_CASE("An installed mod is replaced as a whole or not at all", "[mod_manager
 
     SECTION("The installed mod is imported from its own folder") {
         CHECK(FrontendCommon::InstallMod(dirs.installed, ProgramId) == FrontendCommon::Success);
+        check_kept();
+    }
+
+    SECTION("The folder to import holds the game's mod folder") {
+        for (const fs::path& path : {dirs.title, dirs.load, dirs.root}) {
+            CHECK(FrontendCommon::InstallMod(path, ProgramId, "Mod") == FrontendCommon::Failed);
+        }
         check_kept();
     }
 

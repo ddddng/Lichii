@@ -79,16 +79,21 @@ void ModInstallErrorTest::aNameThatCannotBeAFolderIsReported() {
 }
 
 void ModInstallErrorTest::aNewNameLeavesThePlayersFoldersAlone_data() {
+    QTest::addColumn<QString>("folder");
     QTest::addColumn<QString>("name");
-    QTest::newRow("as typed") << QStringLiteral("Better Textures");
-    QTest::newRow("with spaces around it") << QStringLiteral(" Better Textures ");
+    QTest::newRow("as typed") << QStringLiteral("Textures") << QStringLiteral("Better Textures");
+    QTest::newRow("with spaces around it")
+        << QStringLiteral("Textures") << QStringLiteral(" Better Textures ");
+    QTest::newRow("folder with other letters")
+        << QStringLiteral("T\u00e9xtures \u30e2\u30c3\u30c9") << QStringLiteral("Better Textures");
 }
 
 void ModInstallErrorTest::aNewNameLeavesThePlayersFoldersAlone() {
+    QFETCH(QString, folder);
     QFETCH(QString, name);
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
-    const QString picked = temp.filePath(QStringLiteral("Textures"));
+    const QString picked = temp.filePath(folder);
     const QString neighbour = temp.filePath(QStringLiteral("Better Textures"));
     QVERIFY(QDir{}.mkpath(picked + QStringLiteral("/romfs")));
     QVERIFY(QDir{}.mkpath(neighbour + QStringLiteral("/holiday photos")));
