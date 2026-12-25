@@ -142,27 +142,33 @@ std::set<fs::path> ListFiles(const fs::path& dir, std::error_code& ec) {
     return files;
 }
 
-// Move files under `from` that `install_dir` lacks back to where they were.
-void PutBackMissing(const fs::path& from, const fs::path& install_dir, bool games_only,
-                    std::error_code& ec) {
+// Move files under `from` that `install_dir` lacks back to where they were. Returns those moved.
+std::set<fs::path> PutBackMissing(const fs::path& from, const fs::path& install_dir,
+                                  bool games_only, std::error_code& ec) {
+    std::set<fs::path> moved;
     if (!Present(from, ec)) {
         ec.clear();
-        return;
+        return moved;
     }
     const auto files = ListFiles(from, ec);
     if (ec) {
-        return;
+        return moved;
     }
     for (const auto& relative : files) {
-        if ((games_only && !IsGameFile(relative)) || Present(install_dir / relative, ec)) {
+        if (games_only && !IsGameFile(relative)) {
             continue;
         }
-        Move(from / relative, install_dir / relative, ec);
+        const auto target = install_dir / relative;
+        if (!Present(target, ec)) {
+            Move(from / relative, target, ec);
+            moved.insert(relative);
+        }
+        // Without an answer whether the target is there, `from` can hold the only copy.
         if (ec) {
-            return;
+            return moved;
         }
     }
-    ec.clear();
+    return moved;
 }
 
 struct Step {
@@ -172,12 +178,16 @@ struct Step {
 };
 
 // Moves the old files to `pending_backup` and the new ones in, and records each move in `steps`.
+// `put_back` are files of the old version that its manifest can lack.
 bool ReplaceFiles(const fs::path& staging, const fs::path& install_dir,
-                  const fs::path& pending_backup, std::vector<Step>& steps, std::error_code& ec) {
+                  const fs::path& pending_backup, const std::set<fs::path>& put_back,
+                  std::vector<Step>& steps, std::error_code& ec) {
     auto new_files = ListFiles(staging, ec);
     if (ec) {
         return false;
     }
+    // Only a backup made by an older version holds games. Install puts back those that are missing.
+    std::erase_if(new_files, IsGameFile);
     WriteManifest(staging, new_files, ec);
     if (ec) {
         return false;
@@ -185,7 +195,9 @@ bool ReplaceFiles(const fs::path& staging, const fs::path& install_dir,
 
     std::vector<fs::path> obsolete;
     const auto installed_manifest = ReadManifest(install_dir);
-    for (const auto& relative : installed_manifest) {
+    auto old_files = put_back;
+    old_files.insert(installed_manifest.begin(), installed_manifest.end());
+    for (const auto& relative : old_files) {
         if (!new_files.contains(relative) && !IsProtected(relative) && !IsGameFile(relative)) {
             obsolete.push_back(relative);
         }
@@ -219,22 +231,23 @@ bool ReplaceFiles(const fs::path& staging, const fs::path& install_dir,
         if (!Present(target, ec)) {
             continue;
         }
+        steps.push_back({relative, false, false});
         Move(target, pending_backup / relative, ec);
         if (ec) {
             return false;
         }
-        steps.push_back({relative, true, false});
+        steps.back().had_old = true;
     }
     for (const auto& relative : new_files) {
         const auto target = install_dir / relative;
-        const bool had_old = Present(target, ec);
-        if (had_old) {
+        steps.push_back({relative, false, false});
+        if (Present(target, ec)) {
             Move(target, pending_backup / relative, ec);
             if (ec) {
                 return false;
             }
+            steps.back().had_old = true;
         }
-        steps.push_back({relative, had_old, false});
         Move(staging / relative, target, ec);
         if (ec) {
             return false;
@@ -404,13 +417,14 @@ bool Install(const fs::path& staging, const fs::path& install_dir, std::error_co
     const auto pending_backup = install_dir / PendingBackupName;
     std::vector<Step> steps;
     bool replaced = false;
+    // Whether nothing in the pending backup is the only copy of a file.
+    bool restored = false;
     try {
         // An install that was cut off, or could not be undone, left the only copy of some files.
-        PutBackMissing(pending_backup, install_dir, false, ec);
-        if (ec) {
-            return false;
-        }
-        replaced = ReplaceFiles(staging, install_dir, pending_backup, steps, ec);
+        const auto put_back = PutBackMissing(pending_backup, install_dir, false, ec);
+        restored = !ec;
+        replaced =
+            restored && ReplaceFiles(staging, install_dir, pending_backup, put_back, steps, ec);
     } catch (const std::system_error& error) {
         ec = error.code();
     } catch (const std::exception&) {
@@ -440,7 +454,6 @@ bool Install(const fs::path& staging, const fs::path& install_dir, std::error_co
         return true;
     }
 
-    bool restored = true;
     for (auto step = steps.rbegin(); step != steps.rend(); ++step) {
         const auto target = install_dir / step->relative;
         std::error_code undo_ec;

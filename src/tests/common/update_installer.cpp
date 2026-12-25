@@ -332,6 +332,24 @@ TEST_CASE("Games an older version listed or moved as its own are kept", "[update
           std::set<std::string>{"lichii.exe", "old.dll", "install-manifest.txt"});
 }
 
+TEST_CASE("Restoring a backup never replaces a game", "[updater]") {
+    TempDir dir;
+    const auto install = dir.path / "app";
+    Put(install, "lichii.exe", "v2");
+    Put(install, "Games/both.nsp", "newer");
+    Put(install, ".update-backup/lichii.exe", "v1");
+    Put(install, ".update-backup/Games/both.nsp", "older");
+    Put(install, ".update-backup/Games/moved.nsp", "mine");
+
+    std::error_code ec;
+    REQUIRE(UpdateInstaller::Install(install / ".update-backup", install, ec));
+    CHECK(Read(install / "lichii.exe") == "v1");
+    CHECK(Read(install / "Games/both.nsp") == "newer");
+    CHECK(Read(install / "Games/moved.nsp") == "mine");
+    CHECK(Files(install / ".update-backup") ==
+          std::set<std::string>{"lichii.exe", "install-manifest.txt"});
+}
+
 TEST_CASE("The next install puts back what a cut off one left behind", "[updater]") {
     TempDir dir;
     const auto install = dir.path / "app";
@@ -344,7 +362,9 @@ TEST_CASE("The next install puts back what a cut off one left behind", "[updater
     std::error_code ec;
     REQUIRE(UpdateInstaller::Install(install / ".update-staging", install, ec));
     CHECK(Read(install / "lichii.exe") == "v2");
-    CHECK(Read(install / "a.dll") == "only copy");
+    // The new version has no a.dll, so it belongs in the backup of the old one.
+    CHECK_FALSE(fs::exists(install / "a.dll"));
+    CHECK(Read(install / ".update-backup/a.dll") == "only copy");
     CHECK(Read(install / ".update-backup/lichii.exe") == "v1");
     CHECK_FALSE(fs::exists(install / ".update-backup.tmp"));
 }
@@ -386,6 +406,27 @@ TEST_CASE("A folder of the player that cannot be read does not stop an update", 
     CHECK(Read(install / "lichii.exe") == "v2");
     fs::permissions(install / "Games", fs::perms::owner_all);
     CHECK(Read(install / "Games/game.nsp") == "mine");
+}
+
+TEST_CASE("A copy is kept when its place cannot be read", "[updater]") {
+    TempDir dir;
+    const auto install = dir.path / "app";
+    const auto kept = install / GENERATE(".update-backup", ".update-backup.tmp");
+    Put(install, "lichii.exe", "v1");
+    Put(install, ".update-staging/lichii.exe", "v2");
+    Put(kept, "Games/game.nsp", "only copy");
+    fs::create_directories(install / "Games");
+    if (geteuid() == 0) {
+        SKIP("root ignores directory permissions");
+    }
+    fs::permissions(install / "Games", fs::perms::none);
+
+    std::error_code ec;
+    const bool installed = UpdateInstaller::Install(install / ".update-staging", install, ec);
+    CHECK(installed == !ec);
+    CHECK(Read(install / "lichii.exe") == (installed ? "v2" : "v1"));
+    fs::permissions(install / "Games", fs::perms::owner_all);
+    CHECK(Read(kept / "Games/game.nsp") == "only copy");
 }
 
 TEST_CASE("A failed install puts every file back", "[updater]") {
