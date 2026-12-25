@@ -1147,7 +1147,7 @@ TEST_CASE("A descriptor finds the image made over a remapped one",
     constexpr DAddr before = 0x10000 + tile;
     constexpr DAddr after = before + tile;
     Fixture f{3 * tile};
-    RemapRasterizer rasterizer{*f.cache};
+    RemapRasterizer rasterizer{*f.cache, f.gpu};
     f.memory->BindRasterizer(&rasterizer);
     f.runtime.allow_cpu_uploads = true;
     f.memory->Map(base, before, tile, Tegra::PTEKind::PITCH, true);
@@ -1604,7 +1604,7 @@ TEST_CASE("Deleting an image with refused sparse layers forgets them",
     f.Image().refused_layer_binds = 1;
     Access::PrepareRead(*f.cache, f.id);
     REQUIRE(Access::RetriesRefusedLayers(*f.cache, f.id));
-    f.cache->UnmapMemory(f.cpu_addr, f.stride * 3);
+    f.cache->UnmapMemory(f.gpu, f.cpu_addr, f.stride * 3);
     CHECK_FALSE(Access::RetriesRefusedLayers(*f.cache, f.id));
     f.Frames(120);
 }
