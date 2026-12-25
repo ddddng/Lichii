@@ -25,8 +25,7 @@ void KWorkerTask::DoWorkerTask(KernelCore& kernel) {
     }
 }
 
-KWorkerTaskManager::KWorkerTaskManager()
-    : m_waiting_thread(std::make_unique<Common::ThreadWorker>(1, "KWorkerTaskManager")) {}
+KWorkerTaskManager::KWorkerTaskManager() : m_waiting_thread(1, "KWorkerTaskManager") {}
 
 void KWorkerTaskManager::AddTask(KernelCore& kernel, WorkerType type, KWorkerTask* task) {
     ASSERT(type <= WorkerType::Count);
@@ -35,20 +34,10 @@ void KWorkerTaskManager::AddTask(KernelCore& kernel, WorkerType type, KWorkerTas
 
 void KWorkerTaskManager::AddTask(KernelCore& kernel, KWorkerTask* task) {
     KScopedSchedulerLock sl(kernel);
-    m_waiting_thread->QueueWork([&kernel, task]() {
+    m_waiting_thread.QueueWork([&kernel, task]() {
         // Do the task.
         task->DoWorkerTask(kernel);
     });
-}
-
-bool KWorkerTaskManager::WaitForTasks(std::chrono::nanoseconds limit) {
-    if (m_waiting_thread->WaitForRequestsOrDrop(limit)) {
-        return true;
-    }
-    // Leaked on purpose: destroying it joins the stuck thread.
-    static_cast<void>(m_waiting_thread.release());
-    m_waiting_thread = std::make_unique<Common::ThreadWorker>(1, "KWorkerTaskManager");
-    return false;
 }
 
 } // namespace Kernel

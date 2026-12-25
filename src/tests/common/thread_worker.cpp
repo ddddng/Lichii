@@ -57,22 +57,12 @@ TEST_CASE("Thread worker drain includes task capture destruction", "[common][thr
     REQUIRE_FALSE(returned_during_cleanup);
 }
 
-TEST_CASE("ThreadWorker drops the requests behind one that doesn't finish",
-          "[common][thread_worker]") {
+TEST_CASE("ThreadWorker waits no longer than its limit", "[common][thread_worker]") {
     std::atomic_bool blocked{true};
-    std::atomic_bool second_ran{};
-    {
-        Common::ThreadWorker workers{1, "DropTest"};
-        workers.QueueWork([&] { blocked.wait(true); });
-        workers.QueueWork([&] { second_ran = true; });
-        CHECK_FALSE(workers.WaitForRequestsOrDrop(std::chrono::milliseconds{20}));
-        blocked = false;
-        blocked.notify_one();
-    }
-    CHECK_FALSE(second_ran);
-
-    Common::ThreadWorker workers{1, "DropTest"};
-    workers.QueueWork([&] { second_ran = true; });
-    CHECK(workers.WaitForRequestsOrDrop(std::chrono::seconds{30}));
-    CHECK(second_ran);
+    Common::ThreadWorker workers{1, "LimitTest"};
+    workers.QueueWork([&] { blocked.wait(true); });
+    CHECK_FALSE(workers.WaitForRequestsFor(std::chrono::milliseconds{20}));
+    blocked = false;
+    blocked.notify_one();
+    CHECK(workers.WaitForRequestsFor(std::chrono::seconds{30}));
 }

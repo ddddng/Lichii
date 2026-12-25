@@ -135,22 +135,12 @@ public:
         });
     }
 
-    /// Waits for the requests for at most `limit`. If they aren't done by then, returns false and
-    /// drops those not started; one that runs is left to it. No requests may be queued after that.
-    bool WaitForRequestsOrDrop(std::chrono::nanoseconds limit) {
-        {
-            std::unique_lock lock{queue_mutex};
-            if (wait_condition.wait_for(lock, limit, [this] {
-                    return workers_stopped >= workers_queued || work_done >= work_scheduled;
-                })) {
-                return true;
-            }
-            requests = {};
-        }
-        for (auto& thread : threads) {
-            thread.request_stop();
-        }
-        return false;
+    /// Waits for at most `limit`. Returns whether the requests are done.
+    bool WaitForRequestsFor(std::chrono::nanoseconds limit) {
+        std::unique_lock lock{queue_mutex};
+        return wait_condition.wait_for(lock, limit, [this] {
+            return workers_stopped >= workers_queued || work_done >= work_scheduled;
+        });
     }
 
 private:

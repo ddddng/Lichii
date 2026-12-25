@@ -156,8 +156,7 @@ struct KernelCore::Impl {
         process_list.clear();
     }
 
-    void Shutdown(KernelCore& kernel) {
-        using namespace std::chrono_literals;
+    bool Shutdown(KernelCore& kernel, std::chrono::nanoseconds limit = std::chrono::seconds{5}) {
         is_shutting_down.store(true, std::memory_order_relaxed);
         SCOPE_EXIT {
             is_shutting_down.store(false, std::memory_order_relaxed);
@@ -167,8 +166,10 @@ struct KernelCore::Impl {
 
         // Threads that exited finish their termination on the worker thread, which uses all that is
         // freed below. The cores have stopped, so no thread can exit from here on.
-        if (!worker_task_manager.WaitForTasks(5s)) {
-            LOG_ERROR(Kernel, "Exited threads did not finish at shutdown, going on without them");
+        shutdown_pending = !worker_task_manager.WaitForTasks(limit);
+        if (shutdown_pending) {
+            LOG_ERROR(Kernel, "A thread that exited doesn't finish, so the kernel stays up");
+            return false;
         }
 
         if (application_process) {
@@ -272,6 +273,7 @@ struct KernelCore::Impl {
         std::scoped_lock lk{server_lock};
         services_closed = false;
         guest_services = 0;
+        return true;
     }
 
     void CloseServices() {
@@ -930,6 +932,7 @@ struct KernelCore::Impl {
 
     bool is_multicore{};
     std::atomic_bool is_shutting_down{};
+    bool shutdown_pending{};
     u32 single_core_thread_id{};
 
     std::array<u64, Core::Hardware::NUM_CPU_CORES> svc_ticks{};
@@ -958,8 +961,12 @@ Result KernelCore::Initialize() {
     return result;
 }
 
-void KernelCore::Shutdown() {
-    impl->Shutdown(*this);
+bool KernelCore::Shutdown() {
+    return impl->Shutdown(*this);
+}
+
+bool KernelCore::FinishShutdown() {
+    return !impl->shutdown_pending || impl->Shutdown(*this, {});
 }
 
 void KernelCore::CloseServices() {
