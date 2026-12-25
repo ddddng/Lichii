@@ -115,6 +115,7 @@ add_executable(tests
     video_core/padded_square.cpp
     audio_core/command_generator_bounds.cpp
     audio_core/batch_decoder.cpp
+    audio_core/memory_pool_contains.cpp
     audio_core/adpcm_decode.cpp
     audio_core/renderer_revision.cpp
     audio_core/edge_matrix.cpp
