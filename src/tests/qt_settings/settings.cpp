@@ -14,6 +14,7 @@
 #include <QHelpEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
 #include <QRawFont>
@@ -24,6 +25,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextDocument>
+#include <QTimer>
 #include <QToolTip>
 #include <QVBoxLayout>
 #include <SDL3/SDL.h>
@@ -34,6 +36,7 @@
 #include <QTextLayout>
 #include "common/settings.h"
 #include "core/core.h"
+#include "core/internal_network/network_interface.h"
 #include "frontend_common/profile_import.h"
 #include "hid_core/frontend/emulated_controller.h"
 #include "hid_core/hid_core.h"
@@ -359,6 +362,9 @@ private slots:
         QFETCH(int, saved);
         QFETCH(QString, typed);
         QFETCH(int, hosted);
+        if (!Network::GetSelectedNetworkInterface()) {
+            QSKIP("Hosting needs a network interface");
+        }
 
         QVERIFY(Network::Init());
         SCOPE_EXIT {
@@ -388,7 +394,15 @@ private slots:
             port->clear();
             QTest::keyClicks(port, typed);
         }
+        QString error;
+        QTimer::singleShot(0, &window, [&error] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                error = box->text();
+                box->close();
+            }
+        });
         host->click();
+        QCOMPARE(error, QString{});
 
         const auto member = Network::GetRoomMember().lock();
         QVERIFY(member);
