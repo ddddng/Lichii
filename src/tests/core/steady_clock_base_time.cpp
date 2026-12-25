@@ -5,6 +5,7 @@
 #include <memory>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "common/cpu_features.h"
 #include "common/uuid.h"
@@ -34,7 +35,10 @@ TEST_CASE("The clocks that a game reads move over the time that the host slept",
     const auto source_id = Common::UUID::MakeRandomWithSeed(1);
     constexpr s64 before = std::chrono::nanoseconds{1000h}.count();
     constexpr s64 after = before + std::chrono::nanoseconds{10min}.count();
-    REQUIRE(service.SetupStandardSteadyClockCore(false, source_id, before, 0, 0).IsSuccess());
+    // The service adds this offset to every base time that it gets.
+    const s64 offset = GENERATE(0, 1, -1) * std::chrono::nanoseconds{1h}.count();
+    REQUIRE(service.SetupStandardSteadyClockCore(false, source_id, before - offset, offset, 0)
+                .IsSuccess());
     REQUIRE(read(shared.steady_time_points).time_point == before);
     REQUIRE(read(shared.continuous_adjustment_time_points).lower == before);
     // The game reads the clock from memory, so the service hasn't seen this time pass.
@@ -42,7 +46,7 @@ TEST_CASE("The clocks that a game reads move over the time that the host slept",
     u64 ticks = system.CoreTiming().GetClockTicks();
 
     SECTION("A sleep moves both of them at once") {
-        service.StepStandardSteadyClockBaseTime(after);
+        service.StepStandardSteadyClockBaseTime(after - offset);
 
         const auto adjustment = read(shared.continuous_adjustment_time_points);
         CHECK(read(shared.steady_time_points).time_point == after);
@@ -52,8 +56,16 @@ TEST_CASE("The clocks that a game reads move over the time that the host slept",
         CHECK(adjustment.clock_source_id == source_id);
     }
 
+    SECTION("A sleep finishes a gap that a regular update began to close") {
+        REQUIRE(service.SetStandardSteadyClockBaseTime(after - offset).IsSuccess());
+        service.StepStandardSteadyClockBaseTime(after - offset);
+
+        CHECK(read(shared.steady_time_points).time_point == after);
+        CHECK(read(shared.continuous_adjustment_time_points).lower == after);
+    }
+
     SECTION("The regular update still closes a gap slowly") {
-        REQUIRE(service.SetStandardSteadyClockBaseTime(after).IsSuccess());
+        REQUIRE(service.SetStandardSteadyClockBaseTime(after - offset).IsSuccess());
 
         const auto adjustment = read(shared.continuous_adjustment_time_points);
         CHECK(read(shared.steady_time_points).time_point == after);
@@ -63,15 +75,16 @@ TEST_CASE("The clocks that a game reads move over the time that the host slept",
     }
 
     SECTION("A sleep never moves them back") {
-        service.StepStandardSteadyClockBaseTime(before - std::chrono::nanoseconds{30s}.count());
+        service.StepStandardSteadyClockBaseTime(before - offset -
+                                                std::chrono::nanoseconds{30s}.count());
 
         CHECK(read(shared.steady_time_points).time_point == before);
         CHECK(read(shared.continuous_adjustment_time_points).lower == before);
     }
 
     SECTION("A sleep never moves them back after a regular update that kept them in place") {
-        constexpr s64 earlier = before - std::chrono::nanoseconds{30s}.count();
-        REQUIRE(service.SetStandardSteadyClockBaseTime(before).IsSuccess());
+        const s64 earlier = before - offset - std::chrono::nanoseconds{30s}.count();
+        REQUIRE(service.SetStandardSteadyClockBaseTime(before - offset).IsSuccess());
         REQUIRE(service.SetStandardSteadyClockBaseTime(earlier).IsSuccess());
         REQUIRE(read(shared.steady_time_points).time_point == before);
 

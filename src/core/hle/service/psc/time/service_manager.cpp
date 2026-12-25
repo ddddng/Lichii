@@ -3,8 +3,6 @@
 
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include <algorithm>
-
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/service/cmif_serialization.h"
@@ -234,10 +232,14 @@ Result ServiceManager::SetStandardSteadyClockBaseTime(s64 base_time) {
 }
 
 void ServiceManager::StepStandardSteadyClockBaseTime(s64 base_time) {
-    // The last base that was published, which the game may have read already.
+    // The upper bound is the last base that was published, which the game may have read already. It
+    // includes both offsets.
     ContinuousAdjustmentTimePoint time_point{};
     m_steady_clock.GetContinuousAdjustment(time_point);
-    SetStandardSteadyClockBaseTime((std::max)(base_time, time_point.upper));
+    const s64 offsets = m_steady_clock.GetTestOffset() + m_steady_clock.GetInternalOffset();
+    if (base_time + offsets > time_point.upper) {
+        SetStandardSteadyClockBaseTime(base_time);
+    }
 
     m_steady_clock.GetContinuousAdjustment(time_point);
     if (time_point.upper <= time_point.lower) {
