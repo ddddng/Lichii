@@ -330,16 +330,20 @@ private slots:
     void RestoreGlobalAudioEngine() {
         auto& values = Settings::values;
         const auto original = values.sink_id.GetValue(true);
+        const auto original_device = values.audio_output_device_id.GetValue(true);
         SCOPE_EXIT {
             values.sink_id.SetGlobal(true);
             values.audio_output_device_id.SetGlobal(true);
             values.audio_input_device_id.SetGlobal(true);
             values.sink_id.SetValue(original);
+            values.audio_output_device_id.SetValue(original_device);
             Settings::SetConfiguringGlobal(true);
         };
         // Cubeb and auto open the PC's sound system, which a build machine doesn't have.
         const auto global = QStringLiteral("sdl3");
+        const std::string unplugged = "Unplugged headset";
         values.sink_id.SetValue(Settings::AudioEngine::Sdl3);
+        values.audio_output_device_id.SetValue(unplugged);
         Settings::SetConfiguringGlobal(false);
 
         Core::System system;
@@ -367,6 +371,12 @@ private slots:
         QVERIFY(values.audio_input_device_id.UsingGlobal());
 
         audio.ApplyConfiguration();
+        QCOMPARE(values.sink_id.GetValue(true), Settings::AudioEngine::Sdl3);
+        QCOMPARE(values.audio_output_device_id.GetValue(true), unplugged);
+
+        engines->setCurrentText(QStringLiteral("null"));
+        audio.ApplyConfiguration();
+        QCOMPARE(values.sink_id.GetValue(), Settings::AudioEngine::Null);
         QCOMPARE(values.sink_id.GetValue(true), Settings::AudioEngine::Sdl3);
     }
 
