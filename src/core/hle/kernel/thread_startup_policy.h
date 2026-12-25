@@ -30,25 +30,29 @@ constexpr bool NeedsStarvedWorkerSlices(u64 program_id, u64 build_id, s32 caller
            caller_priority == worker_priority;
 }
 
-// Moves the front thread of a core's queue behind its priority's other threads when one of them
-// is a worker it started and still starves. Each slice renews the worker's deadline, so a long save
-// is not cut off halfway. Returns the moved thread.
+// Moves the front thread of a core's queue behind its priority's other threads when any of them
+// is a worker it started and still starves. Each turn renews those workers' deadlines, so a long
+// save is not cut off halfway. Returns the moved thread.
 template <typename Queue, typename Member>
 Member* SliceStarvedWorker(Queue& queue, s32 core, s64 now) {
     Member* const top = queue.GetScheduledFront(core);
     if (top == nullptr) {
         return nullptr;
     }
+    bool starved = false;
     for (Member* next = queue.GetScheduledNext(core, top);
          next != nullptr && next->GetPriority() == top->GetPriority();
          next = queue.GetScheduledNext(core, next)) {
         if (next->IsStarvedWorkerOf(top->GetThreadId(), now)) {
             next->ExtendStarvedWorker(now + StarvedWorkerSliceNanoseconds);
-            queue.MoveToScheduledBack(top);
-            return top;
+            starved = true;
         }
     }
-    return nullptr;
+    if (!starved) {
+        return nullptr;
+    }
+    queue.MoveToScheduledBack(top);
+    return top;
 }
 
 constexpr bool NeedsStartupGrace(u64 program_id, s32 caller_core, s32 caller_priority,

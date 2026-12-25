@@ -215,6 +215,29 @@ TEST_CASE("Starved-worker slices last as long as the worker keeps needing them",
     CHECK(slices == 6000);
 }
 
+TEST_CASE("Starved-worker slices renew every worker that waits", "[thread_startup]") {
+    FakeThread main{88, 44, 0b1, true};
+    FakeThread vibration{97, 44, 0b1, false};
+    FakeThread worker{134, 44, 0b1, false};
+    for (FakeThread* thread : {&vibration, &worker}) {
+        thread->starved_creator = main.GetThreadId();
+        thread->starved_deadline = StarvedWorkerSliceNanoseconds;
+    }
+    FakeQueue queue;
+    queue.PushBack(&main);
+    // Both wait behind Main for ten seconds, then only the save worker does.
+    for (int tick = 0; tick < 1000; ++tick) {
+        queue.PushBack(&vibration);
+        queue.PushBack(&worker);
+        REQUIRE(SliceStarvedWorker<FakeQueue, FakeThread>(queue, 0, tick * Tick) == &main);
+        queue.Remove(&vibration);
+        queue.Remove(&worker);
+    }
+    queue.PushBack(&worker);
+    CHECK(SliceStarvedWorker<FakeQueue, FakeThread>(queue, 0, 1000 * Tick) == &main);
+    CHECK(queue.GetScheduledFront(0) == &worker);
+}
+
 TEST_CASE("Starved-worker slices only move the worker's own creator", "[thread_startup]") {
     FakeThread other{90, 44, 0b1, true};
     FakeThread worker{134, 44, 0b1, false};
