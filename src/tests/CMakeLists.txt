@@ -280,6 +280,7 @@ add_executable(tests
     video_core/command_snapshot_suspensions.cpp
     video_core/nx2_list_slot_reads.cpp
     video_core/render_follower_sessions.cpp
+    video_core/buffer_write_waits.cpp
     video_core/safe_command_reads.cpp
     video_core/pending_maps.cpp
     video_core/maxwell_fast_method.cpp
