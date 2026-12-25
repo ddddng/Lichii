@@ -9,7 +9,6 @@
 #include <system_error>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/generators/catch_generators.hpp>
 
 #include "common/common_types.h"
 #include "common/fs/path_util.h"
@@ -50,11 +49,11 @@ public:
         return files;
     }
 
-    // The folders beside the game's: a staging folder an install did not remove.
+    // The staging folders that installs did not remove.
     std::size_t Leftovers() const {
         std::size_t count = 0;
-        for (const auto& entry : fs::directory_iterator(load)) {
-            count += entry.path() != title ? 1 : 0;
+        for (const auto& entry : fs::directory_iterator(title)) {
+            count += entry.path().filename().string().starts_with(".lichii-") ? 1 : 0;
         }
         return count;
     }
@@ -116,7 +115,8 @@ TEST_CASE("An installed mod is replaced as a whole or not at all", "[mod_manager
     }
 
     SECTION("The game's folder is a link") {
-        const fs::path elsewhere = dirs.root / "elsewhere";
+        const fs::path elsewhere = dirs.root / "read-only" / "game";
+        fs::create_directory(elsewhere.parent_path());
         fs::rename(dirs.title, elsewhere);
         std::error_code ec;
         fs::create_directory_symlink(elsewhere, dirs.title, ec);
@@ -124,10 +124,14 @@ TEST_CASE("An installed mod is replaced as a whole or not at all", "[mod_manager
             SKIP("Symlinks cannot be made here");
         }
         ModTestDirs::Write(dirs.source / "romfs/b.txt", "new");
-        REQUIRE(FrontendCommon::InstallMod(dirs.source, ProgramId) == FrontendCommon::Success);
+        fs::permissions(elsewhere.parent_path(), fs::perms::owner_read | fs::perms::owner_exec);
+        const auto result = FrontendCommon::InstallMod(dirs.source, ProgramId);
+        fs::permissions(elsewhere.parent_path(), fs::perms::owner_all);
+        REQUIRE(result == FrontendCommon::Success);
         CHECK(fs::is_symlink(dirs.title));
         CHECK(ModTestDirs::Read(elsewhere / "Cool Mod/romfs/b.txt") == "new");
         CHECK_FALSE(fs::exists(elsewhere / "Cool Mod/romfs/a.txt"));
+        CHECK(dirs.Leftovers() == 0);
     }
 
     SECTION("The folder to import is gone") {
@@ -154,20 +158,18 @@ TEST_CASE("An installed mod is replaced as a whole or not at all", "[mod_manager
         CHECK(FrontendCommon::InstallMod(dirs.source, ProgramId) == FrontendCommon::Failed);
         in_use.close();
 #else
-        fs::permissions(dirs.title, fs::perms::owner_read | fs::perms::owner_exec);
-        if (std::ofstream{dirs.title / "probe"}.is_open()) {
+        fs::permissions(dirs.installed, fs::perms::owner_read | fs::perms::owner_exec);
+        if (std::ofstream{dirs.installed / "probe"}.is_open()) {
             SKIP("This user can write to read-only folders");
         }
         CHECK(FrontendCommon::InstallMod(dirs.source, ProgramId) == FrontendCommon::Failed);
-        fs::permissions(dirs.title, fs::perms::owner_all);
+        fs::permissions(dirs.installed, fs::perms::owner_all);
 #endif
         check_kept();
     }
 
     SECTION("The installed mod is imported from its own folder") {
-        const bool copy = GENERATE(true, false);
-        CHECK(FrontendCommon::InstallMod(dirs.installed, ProgramId, copy) ==
-              FrontendCommon::Success);
+        CHECK(FrontendCommon::InstallMod(dirs.installed, ProgramId) == FrontendCommon::Success);
         check_kept();
     }
 

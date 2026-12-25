@@ -44,7 +44,7 @@ std::vector<std::filesystem::path> GetModFolder(const std::string& root) {
     return paths;
 }
 
-ModInstallResult InstallMod(const fs::path& path, const u64 program_id, const bool copy) {
+ModInstallResult InstallMod(const fs::path& path, const u64 program_id) {
     const fs::path name = path.filename();
     if (name.empty() || name == "." || name == "..") {
         LOG_ERROR(Frontend, "Mod install failed: {} does not name a mod's folder",
@@ -52,23 +52,19 @@ ModInstallResult InstallMod(const fs::path& path, const u64 program_id, const bo
         return Failed;
     }
 
-    fs::path title_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::LoadDir) /
-                         fmt::format("{:016X}", program_id);
+    const fs::path title_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::LoadDir) /
+                               fmt::format("{:016X}", program_id);
+    const fs::path mod_dir = title_dir / name;
     fs::path staging;
     std::error_code ec;
 
     // Copy first. Until the copy is complete, a mod installed under this name is not touched.
     try {
         fs::create_directories(title_dir);
-        // A linked game folder is followed, so that the copy is on the same drive as the mod and
-        // can be moved into place.
-        if (const fs::path real = fs::canonical(title_dir, ec); !ec) {
-            title_dir = real;
-        }
-        // Beside the game's folder, where the loader does not take it for a mod.
+        // Beside the mods, so on the same drive even if the game's folder is a link. The loader
+        // finds no romfs or exefs directly in this folder and does not take it for a mod.
         std::random_device random;
-        staging = title_dir.parent_path() /
-                  fmt::format(".lichii-mod-install-{:08x}{:08x}", random(), random());
+        staging = title_dir / fmt::format(".lichii-mod-install-{:08x}{:08x}", random(), random());
         fs::create_directory(staging);
         fs::copy(path, staging / "new", fs::copy_options::recursive);
     } catch (const std::exception& e) {
@@ -79,7 +75,6 @@ ModInstallResult InstallMod(const fs::path& path, const u64 program_id, const bo
         return Failed;
     }
 
-    const fs::path mod_dir = title_dir / name;
     const fs::path previous = staging / "previous";
     const bool installed = fs::symlink_status(mod_dir, ec).type() != fs::file_type::not_found;
     if (installed) {
@@ -118,9 +113,6 @@ ModInstallResult InstallMod(const fs::path& path, const u64 program_id, const bo
     if (ec) {
         LOG_WARNING(Frontend, "Could not remove {}: {}", Common::FS::PathToUTF8String(staging),
                     ec.message());
-    }
-    if (!copy && !fs::equivalent(path, mod_dir, ec)) {
-        fs::remove_all(path, ec);
     }
 
     LOG_INFO(Frontend, "Copied mod from {} to {}", Common::FS::PathToUTF8String(path),
