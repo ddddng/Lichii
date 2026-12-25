@@ -18,5 +18,7 @@ enum ModInstallResult {
 
 std::vector<std::filesystem::path> GetModFolder(const std::string& root);
 
+/// Copies the mod in `path` to the game's mod folder. A mod of the same name is replaced once the
+/// copy is complete, and stays installed if anything fails.
 ModInstallResult InstallMod(const std::filesystem::path &path, const u64 program_id, const bool copy = true);
 }
