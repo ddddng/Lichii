@@ -623,8 +623,13 @@ private:
     // Signals a job slot's event once the GPU thread has run everything queued so far, as the
     // console's graphics server completes unmap jobs behind the submitted work.
     void SignalAfterGpu(u32 slot) {
+        // The session may be closed before the GPU thread gets there: the job keeps the event.
+        auto& kernel = system.Kernel();
         auto* const event = EventFor(slot);
-        system.GPU().RunInOrder([this, event] { event->Signal(system.Kernel()); });
+        event->Open(kernel);
+        const std::shared_ptr<Kernel::KEvent> kept{
+            event, [&kernel](Kernel::KEvent* e) { e->Close(kernel); }};
+        system.GPU().RunInOrder([&kernel, kept] { kept->Signal(kernel); });
     }
 
     // Sub 102: word 2 is the memory handle 101 returned, word 3 the job slot. The game frees the
