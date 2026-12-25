@@ -111,6 +111,7 @@ Users report game bugs with Lichii logs (`eden_log.txt`, `eden_log.txt.old`). Ea
 | 01008EC006BE2000 | Art of Balance (Switch 1) |
 | 0400D1E0237CC000 | Monster Hunter Stories 3: Twisted Reflection |
 | 0100A3D008C5C000 | Pokémon Scarlet (Switch 1) |
+| 0400A3D008C5C000 | Pokémon Scarlet - Nintendo Switch 2 Edition |
 | 010028600EBDA000 | Super Mario 3D World + Bowser's Fury (Switch 1) |
 | 0100559011740000 | Monster Hunter Rise (Switch 1) |
 | 0100F3400A432000 | Toki (Switch 1) |
