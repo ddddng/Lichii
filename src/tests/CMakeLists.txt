@@ -121,6 +121,8 @@ add_executable(tests
     audio_core/batch_decoder.cpp
     audio_core/adpcm_decode.cpp
     audio_core/renderer_revision.cpp
+    audio_core/edge_matrix.cpp
+    audio_core/mix_update_bounds.cpp
     audio_core/resample.cpp
     audio_core/sound_renderer_bounds.cpp
     audio_core/microphone.cpp
