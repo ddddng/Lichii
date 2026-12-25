@@ -123,6 +123,7 @@ add_executable(tests
     audio_core/edge_matrix.cpp
     audio_core/mix_update_bounds.cpp
     audio_core/resample.cpp
+    audio_core/sound_renderer_bounds.cpp
     audio_core/microphone.cpp
     audio_core/hardware_audio_codec.cpp
     audio_core/sink_input_count.cpp
