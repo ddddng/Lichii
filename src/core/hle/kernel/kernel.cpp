@@ -104,7 +104,12 @@ struct KernelCore::Impl {
         const int exceptions = std::uncaught_exceptions();
         SCOPE_EXIT {
             if (std::uncaught_exceptions() > exceptions) {
-                AbortInitialization(kernel);
+                // A second exception leaving here would end the program before the first is shown.
+                try {
+                    AbortInitialization(kernel);
+                } catch (...) {
+                    LOG_CRITICAL(Kernel, "Undoing the failed kernel start failed too");
+                }
             }
         };
 

@@ -658,7 +658,12 @@ struct System::Impl {
         const int exceptions = std::uncaught_exceptions();
         auto shut_down_on_throw = SCOPE_GUARD {
             if (std::uncaught_exceptions() > exceptions) {
-                ShutdownMainProcess();
+                // A second exception leaving here would end the program before the first is shown.
+                try {
+                    ShutdownMainProcess();
+                } catch (...) {
+                    LOG_CRITICAL(Core, "Shutting down after the failed load failed too");
+                }
             }
         };
 
