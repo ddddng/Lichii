@@ -646,6 +646,7 @@ TEST_CASE("A staging buffer the device has no memory for is nothing, or an excep
     no_memory = true;
     CHECK_FALSE(h->staging->TryRequest(Size, usage, deferred));
     CHECK(refusals != 0);
+    Common::MemoryNumbers::ForgetRefused();
     CHECK_THROWS_AS(h->staging->Request(Size, usage, deferred), Vulkan::vk::Exception);
     // An automatic report has the size of the buffer that was refused, a power of two.
     const auto refusal = Common::MemoryNumbers::LastRefusal();
