@@ -1108,6 +1108,10 @@ private:
     [[nodiscard]] static bool OverlapWritebacksEnabled();
     u64 join_writeback_reuses{};
     void WriteBackBadOverlaps(ImageId new_image_id);
+    /// The components the bound pixel shader outputs, four bits per color output.
+    [[nodiscard]] u32 PixelShaderOutputs() const;
+    /// Whether `old` is a render target that `made`, being bound as one, is again at another size.
+    [[nodiscard]] bool ReplacesResizedTarget(const ImageBase& made, const ImageBase& old) const;
     [[nodiscard]] bool GobViewBytesReady(DAddr cpu_addr, size_t size, bool native_piece = false);
     /// Collector write-backs waiting for the GPU: written to guest
     /// memory once their command buffer is done, except bytes the guest writes first; dropped if
