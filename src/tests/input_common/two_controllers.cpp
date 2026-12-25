@@ -33,11 +33,15 @@ class VirtualPad {
 public:
     /// SDL's XInput driver puts the slot in the name, which changes the CRC in the GUID.
     VirtualPad(InputCommon::InputSubsystem& input_, int slot, Uint16 product = XboxOneS)
+        : VirtualPad{input_, "XInput Controller #" + std::to_string(slot), product,
+                     SDL_JOYSTICK_TYPE_GAMEPAD} {}
+
+    VirtualPad(InputCommon::InputSubsystem& input_, const std::string& name, Uint16 product,
+               SDL_JoystickType type)
         : input{input_} {
-        const std::string name = "XInput Controller #" + std::to_string(slot);
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
-        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.type = static_cast<Uint16>(type);
         desc.vendor_id = 0x045e;
         desc.product_id = product;
         desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
@@ -77,6 +81,9 @@ private:
 
 struct Setup {
     Setup() {
+        // Only virtual pads: they skip SDL's filter, which refuses every real one here.
+        SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, "0x0001/0x0001");
+        Settings::values.enable_joycon_driver = false;
         input.Initialize();
         for (std::size_t i = 0; i < players.size(); ++i) {
             players[i] = {};
@@ -88,6 +95,8 @@ struct Setup {
         system.HIDCore().UnloadInputDevices();
         input.Shutdown();
         players = previous_players;
+        Settings::values.enable_joycon_driver = previous_joycon_driver;
+        SDL_ResetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT);
     }
 
     /// Selects the pad for the player, as the Input Device list does, and saves it.
@@ -137,6 +146,7 @@ struct Setup {
     ScopedSystemTestContext environment;
     std::array<Settings::PlayerInput, 10>& players = Settings::values.players.GetValue();
     const std::array<Settings::PlayerInput, 10> previous_players = players;
+    const bool previous_joycon_driver = Settings::values.enable_joycon_driver.GetValue();
     InputCommon::InputSubsystem input;
     Core::System system;
     std::string auto_assign_key;
@@ -200,6 +210,15 @@ TEST_CASE("Controllers that share a name are listed under different numbers", "[
                                                      "Xbox One Controller 2"});
 }
 
+TEST_CASE("Joysticks without a name are listed under different numbers", "[input_common]") {
+    Setup setup;
+    VirtualPad first{setup.input, "", XboxOneS, SDL_JOYSTICK_TYPE_UNKNOWN};
+    VirtualPad second{setup.input, "", XboxOneS, SDL_JOYSTICK_TYPE_UNKNOWN};
+    const auto labels = setup.Labels();
+    REQUIRE(labels.size() == 2);
+    CHECK(labels[0] != labels[1]);
+}
+
 TEST_CASE("Player 1 does not take the controller of Player 2", "[input_common]") {
     Setup setup;
     auto first = std::make_unique<VirtualPad>(setup.input, 1);
@@ -217,6 +236,19 @@ TEST_CASE("Player 1 does not take the controller of Player 2", "[input_common]")
     first = std::make_unique<VirtualPad>(setup.input, 1);
     setup.AutoAssign();
     setup.CheckEachPadDrivesItsPlayer(*first, second);
+}
+
+TEST_CASE("Player 1 does not take the controller that holds Player 2's sticks", "[input_common]") {
+    Setup setup;
+    auto first = std::make_unique<VirtualPad>(setup.input, 1);
+    VirtualPad second{setup.input, 2};
+    setup.Give(NpadIdType::Player1, *first);
+    setup.Give(NpadIdType::Player2, second);
+    setup.players[1].buttons.fill(InputCommon::GenerateKeyboardParam(0));
+    first.reset();
+    setup.AutoAssign();
+    second.HoldA(true);
+    CHECK_FALSE(setup.HoldsA(NpadIdType::Player1));
 }
 
 TEST_CASE("Player 1 takes the only controller when nobody uses it", "[input_common]") {

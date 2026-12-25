@@ -73,20 +73,24 @@ void AutoAssignController(Core::HID::HIDCore& hid_core,
     const auto device_guid = device.Get("guid", "");
     const auto device_port = device.Get("port", -1);
 
-    const auto uses_device = [&](const Settings::PlayerInput& other) {
-        return std::ranges::any_of(other.buttons, [&](const std::string& button) {
-            const Common::ParamPackage param{button};
-            return param.Get("engine", "") == device_engine &&
-                   param.Get("guid", "") == device_guid && param.Get("port", -1) == device_port;
-        });
+    const auto is_on_device = [&](const std::string& input) {
+        const Common::ParamPackage param{input};
+        return param.Get("engine", "") == device_engine && param.Get("guid", "") == device_guid &&
+               param.Get("port", -1) == device_port;
     };
 
     // The pad of another player stays with that player: this one waits for its own to return.
     // Player 1 and Handheld are the same person.
     for (std::size_t index = 0; index < players.size(); ++index) {
         const auto id = Service::HID::IndexToNpadIdType(index);
-        if (players[index].connected && id != Core::HID::NpadIdType::Player1 &&
-            id != Core::HID::NpadIdType::Handheld && uses_device(players[index])) {
+        const auto& other = players[index];
+        if (!other.connected || id == Core::HID::NpadIdType::Player1 ||
+            id == Core::HID::NpadIdType::Handheld) {
+            continue;
+        }
+        if (std::ranges::any_of(other.buttons, is_on_device) ||
+            std::ranges::any_of(other.analogs, is_on_device) ||
+            std::ranges::any_of(other.motions, is_on_device)) {
             last_key.clear();
             return;
         }
@@ -112,7 +116,7 @@ void AutoAssignController(Core::HID::HIDCore& hid_core,
 
     // Already bound to the pad that is connected: nothing to do. A saved mapping for a pad that
     // is no longer present falls through and is replaced.
-    if (uses_device(player)) {
+    if (std::ranges::any_of(player.buttons, is_on_device)) {
         return;
     }
 

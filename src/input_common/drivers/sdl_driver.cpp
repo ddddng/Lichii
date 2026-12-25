@@ -643,7 +643,7 @@ public:
     }
 
     bool IsLabelled(std::string_view name) const {
-        return label_name == name;
+        return label_number >= 0 && label_name == name;
     }
 
     SDL_Joystick* GetSDLJoystick() const {
@@ -872,7 +872,7 @@ private:
     Common::UUID guid;
     int port;
     std::string label_name;
-    int label_number{};
+    int label_number{-1};
     std::unique_ptr<SDL_Joystick, decltype(&SDL_CloseJoystick)> sdl_joystick;
     std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)> sdl_controller;
     std::atomic<u64> reversed_axes;
@@ -1300,11 +1300,16 @@ void SDLDriver::HandleGameControllerEvent(const SDL_Event& event) {
     case SDL_EVENT_JOYSTICK_ADDED:
         InitJoystick(event.jdevice.which);
         break;
-#ifdef HAVE_RENHDRUM
     case SDL_EVENT_GAMEPAD_STEAM_HANDLE_UPDATED:
+        // Steam put another controller behind this pad, which can change its name.
+        if (const auto joystick = GetSDLJoystickBySDLID(event.gdevice.which)) {
+            std::scoped_lock lock{joystick_map_mutex};
+            LabelJoystick(*joystick);
+        }
+#ifdef HAVE_RENHDRUM
         rumble_devices_changed = true;
-        break;
 #endif
+        break;
     case SDL_EVENT_AUDIO_DEVICE_REMOVED: {
         if (event.adevice.recording) {
             break;
