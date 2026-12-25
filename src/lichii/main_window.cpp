@@ -3178,7 +3178,7 @@ bool MainWindow::LoadROM(const QString& filename, Service::AM::FrontendAppletPar
         return false;
     }
     const Core::SystemResultStatus result{
-        QtCommon::system->Load(*render_window, filename.toStdString(), params)};
+        QtCommon::system->TryLoad(*render_window, filename.toStdString(), params)};
 
     if (result != Core::SystemResultStatus::Success) {
         // The failed boot may have made a surface on the render widget that never presented.

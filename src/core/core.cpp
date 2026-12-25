@@ -461,6 +461,11 @@ struct System::Impl {
     SystemResultStatus InitializeKernel(System& system) {
         LOG_DEBUG(Core, "initialized OK");
 
+        if (shutdown_failed) {
+            LOG_CRITICAL(Core, "The last game was not shut down completely");
+            return SystemResultStatus::ErrorKernelBusy;
+        }
+
         if (kernel_stayed_up) {
             if (!kernel.FinishShutdown()) {
                 LOG_CRITICAL(Core, "The last game's kernel is still in use");
@@ -662,6 +667,7 @@ struct System::Impl {
                 try {
                     ShutdownMainProcess();
                 } catch (...) {
+                    shutdown_failed = true;
                     LOG_CRITICAL(Core, "Shutting down after the failed load failed too");
                 }
             }
@@ -794,7 +800,15 @@ struct System::Impl {
         VideoCore::Nx2Debug::BeginSession();
         debug_service = Nx2Debug::MaybeStartService(system, name, params.program_id);
         Nx2Sampler::StartFromEnvironment();
+        Network::LogSelectedNetworkInterface();
         return SystemResultStatus::Success;
+    }
+
+    void NoteLoadFailed(SystemResultStatus result) {
+        game_online_play.reset();
+        Common::Nx2Activity::SetPhase(Common::Nx2Activity::Phase::None);
+        Common::Nx2Activity::AddEvent(
+            fmt::format("Loading failed: result {}", static_cast<u32>(result)));
     }
 
     void ShutdownMainProcess() {
@@ -962,6 +976,7 @@ struct System::Impl {
     std::optional<Core::DeviceMemory> device_memory;
     bool guest_memory_released{};
     bool kernel_stayed_up{};
+    bool shutdown_failed{}; ///< It threw partway. Only a restart of Lichii helps.
 #ifdef HAS_HYPERVISOR
     bool allow_hypervisor_for_load{true};
 #endif
@@ -1104,13 +1119,23 @@ SystemResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::stri
     Service::Sockets::Nextendo::ClearRememberedHosts();
     const auto result = impl->Load(*this, emu_window, filepath, params);
     if (result != SystemResultStatus::Success) {
-        impl->game_online_play.reset();
-        Common::Nx2Activity::SetPhase(Common::Nx2Activity::Phase::None);
-        Common::Nx2Activity::AddEvent(
-            fmt::format("Loading failed: result {}", static_cast<u32>(result)));
-        return result;
+        impl->NoteLoadFailed(result);
     }
-    Network::LogSelectedNetworkInterface();
+    return result;
+}
+
+SystemResultStatus System::TryLoad(Frontend::EmuWindow& emu_window, const std::string& filepath,
+                                   Service::AM::FrontendAppletParameters& params) {
+    auto result = SystemResultStatus::ErrorUnknown;
+    try {
+        return Load(emu_window, filepath, params);
+    } catch (const std::bad_alloc& exception) {
+        LOG_CRITICAL(Core, "Loading ran out of memory: {}", exception.what());
+        result = SystemResultStatus::ErrorMemoryAllocation;
+    } catch (const std::exception& exception) {
+        LOG_CRITICAL(Core, "Loading stopped on an exception: {}", exception.what());
+    }
+    impl->NoteLoadFailed(result);
     return result;
 }
 

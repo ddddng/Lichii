@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <chrono>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <new>
 #include <optional>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -274,4 +276,50 @@ TEST_CASE("An exception while a game loads shuts the kernel down", "[host_memory
 
     // Lichii quits after such an exception, which crashed on the kernel that was still up.
     system.reset();
+}
+
+TEST_CASE("An exception while a game loads becomes an error and the next game loads",
+          "[host_memory_failure]") {
+    ScopedSystemTestContext context;
+    const bool previous_switch2 = Settings::CurrentProgramIsSwitch2();
+    const auto previous_frequency = Common::g_wall_clock.GetGuestCNTFRQ();
+    SCOPE_EXIT {
+        Settings::SetCurrentProgramIsSwitch2(previous_switch2);
+        Common::g_wall_clock.SetGuestCNTFRQ(previous_frequency);
+    };
+
+    Core::System system;
+    REQUIRE(system.Initialize());
+    auto& kernel = system.Kernel();
+    std::exception_ptr thrown;
+    bool with_kernel = false;
+    const auto file = std::make_shared<FailingFile>([&] {
+        if (thrown && with_kernel == (kernel.GetSystemResourceLimit() != nullptr)) {
+            std::rethrow_exception(std::exchange(thrown, nullptr));
+        }
+        return false;
+    });
+    system.SetFilesystem(std::make_shared<FileSys::VfsFilesystem>(
+        std::make_shared<FileSys::VectorVfsDirectory>(std::vector<FileSys::VirtualFile>{file})));
+
+    MemoryFailureWindow window;
+    Service::AM::FrontendAppletParameters params{};
+    params.launch_type = Service::AM::LaunchType::ApplicationInitiated;
+    const auto check = [&](std::exception_ptr exception, Core::SystemResultStatus expected) {
+        for (const bool up : {false, true}) {
+            CAPTURE(up);
+            thrown = exception;
+            with_kernel = up;
+            CHECK(system.TryLoad(window, "game.bin", params) == expected);
+            CHECK_FALSE(thrown);
+            CHECK(kernel.GetSystemResourceLimit() == nullptr);
+            CHECK_FALSE(system.IsPoweredOn());
+            CHECK(system.TryLoad(window, "game.bin", params) ==
+                  Core::SystemResultStatus::ErrorGetLoader);
+        }
+    };
+    check(std::make_exception_ptr(std::bad_alloc{}),
+          Core::SystemResultStatus::ErrorMemoryAllocation);
+    check(std::make_exception_ptr(std::runtime_error{"unreadable"}),
+          Core::SystemResultStatus::ErrorUnknown);
 }
