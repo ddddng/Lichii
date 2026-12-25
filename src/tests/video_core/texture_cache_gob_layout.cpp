@@ -15,11 +15,13 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "common/logging.h"
 #include "common/page_table.h"
 #include "common/scope_exit.h"
 #include "core/core.h"
@@ -27,6 +29,7 @@
 #include "core/hle/kernel/k_process.h"
 #include "core/hle/kernel/kernel.h"
 #include "core/memory.h"
+#include "tests/common/test_log.h"
 #include "tests/core/system_test_context.h"
 #include "tests/video_core/null_rasterizer.h"
 #include "video_core/control/channel_state.h"
@@ -3092,6 +3095,71 @@ TEST_CASE("Animal Crossing's Switch 2 Edition reads its files' textures in the S
     CHECK(std::ranges::equal(sampled, texels));
 }
 
+TEST_CASE("A game on no GOB order list whose headers ask for the Switch 1 order is logged once",
+          "[video_core][texture_cache][gob_layout]") {
+    using namespace Tegra::Texture;
+    const u64 saved_program_id = Settings::GetCurrentProgramID();
+    const bool saved_ampere = Tegra::g_nx2_ampere;
+    Tests::InitializeTestLog();
+    Common::Log::SetGlobalFilter(Common::Log::Filter{Common::Log::Level::Warning});
+    Common::Log::SetRingCapacity(0);
+    Common::Log::SetRingCapacity(256);
+    SCOPE_EXIT {
+        Common::Log::SetRingCapacity(0);
+        Common::Log::Filter filter;
+        filter.ParseFilterString(Settings::values.log_filter.GetValue());
+        Common::Log::SetGlobalFilter(filter);
+        Settings::SetCurrentProgramID(saved_program_id);
+        Tegra::g_nx2_ampere = saved_ampere;
+    };
+    Tegra::g_nx2_ampere = true;
+
+    Fixture f;
+    f.runtime.allow_cpu_uploads = true;
+    f.memory->Map(0x200000, 0x10000, 0x40000, Tegra::PTEKind::PITCH, true);
+    const auto sample = [&](u64 program_id, u32 index, bool hint) {
+        Settings::SetCurrentProgramID(program_id);
+        TICEntry tic{};
+        tic.address_low = 0x200000 + index * 0x1000;
+        tic.format.Assign(TextureFormat::A8B8G8R8);
+        tic.r_type.Assign(ComponentType::UNORM);
+        tic.g_type.Assign(ComponentType::UNORM);
+        tic.b_type.Assign(ComponentType::UNORM);
+        tic.a_type.Assign(ComponentType::UNORM);
+        tic.texture_type.Assign(TextureType::Texture2D);
+        tic.header_version.Assign(TICHeaderVersion::BlockLinear);
+        tic.load_store_hint.Assign(hint);
+        tic.width_minus_one.Assign(15);
+        tic.height_minus_1.Assign(7);
+        REQUIRE(Access::ImageForView(*f.cache, tic));
+    };
+    const auto lines = [](std::string_view text) {
+        return std::ranges::count_if(Common::Log::ReadRing(0), [&](const auto& line) {
+            return line.text.find("is on no GOB order list") != std::string::npos &&
+                   line.text.find(text) != std::string::npos;
+        });
+    };
+
+    constexpr u64 unlisted = 0x0400C3F00006E000ULL;
+    sample(unlisted, 0, false);
+    CHECK(lines("") == 0);
+    sample(unlisted, 1, true);
+    CHECK(lines("0400C3F00006E000") == 1);
+    sample(unlisted, 2, true);
+    CHECK(lines("") == 1);
+
+    // Listed games: by texture, and as a whole.
+    sample(VideoCommon::TotkNs2eProgramId, 3, true);
+    sample(0x04006F8002326000ULL, 4, true);
+    CHECK(lines("") == 1);
+
+    // An applet's line does not stand in for the game's.
+    sample(0x0100000000001000ULL, 5, true);
+    CHECK(lines("0100000000001000") == 1);
+    sample(unlisted, 6, true);
+    CHECK(lines("") == 2);
+}
+
 TEST_CASE("A Xenoblade Switch 2 render target reads back in the order its saves are read in",
           "[video_core][texture_cache][gob_layout]") {
     using namespace Tegra::Texture;
@@ -3102,9 +3170,10 @@ TEST_CASE("A Xenoblade Switch 2 render target reads back in the order its saves 
         Tegra::g_nx2_ampere = saved_ampere;
     };
     Tegra::g_nx2_ampere = true;
-    // Xenoblade Chronicles 3, Animal Crossing and, with the console's own order, Mario Kart World.
-    const u64 program_id =
-        GENERATE(0x040074F013262001ULL, 0x04006F8002326000ULL, 0x0400C3F00006E000ULL);
+    // Xenoblade Chronicles 3, Animal Crossing, ARMS and, with the console's own order, Mario Kart
+    // World.
+    const u64 program_id = GENERATE(0x040074F013262001ULL, 0x04006F8002326000ULL,
+                                    0x04009B500007C000ULL, 0x0400C3F00006E000ULL);
     const bool native = program_id == 0x0400C3F00006E000ULL;
     CAPTURE(program_id, native);
     Settings::SetCurrentProgramID(program_id);
