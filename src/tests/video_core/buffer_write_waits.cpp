@@ -200,3 +200,35 @@ TEST_CASE("Buffer lookups on the back never submit along with GPURender's idle s
     });
     CHECK(split.RenderObjectUsesOnBack() == uses);
 }
+
+TEST_CASE("A lent write without buffer commands is waited for once",
+          "[video_core][gpu_split][render_follower]") {
+    const auto harness = std::make_unique<Harness>();
+    Harness& h = *harness;
+    if (!h.scheduler->RenderRecordersEnabled()) {
+        SKIP("Render thread explicitly disabled in the environment");
+    }
+    auto& split = GpuSplit::Get();
+    REQUIRE(split.Active());
+    u64 write_tick{};
+    u64 waited_tick{};
+    u64 last_tick{};
+    bool complete{};
+    split.Run([&] {
+        split.LendRender([&] {
+            Vulkan::Buffer& buffer = h.Find(Address, Size);
+            h.scheduler->Finish();
+            write_tick = h.scheduler->CurrentTick();
+            buffer.setWriteStamp(h.runtime->WriteStamp());
+            (void)h.Find(Address, Size);
+            complete = h.scheduler->IsFree(write_tick);
+            waited_tick = h.scheduler->CurrentTick();
+            (void)h.Find(Address, Size);
+            (void)h.Find(Address, Size);
+            last_tick = h.scheduler->CurrentTick();
+        });
+    });
+    CHECK(complete);
+    CHECK(waited_tick == write_tick + 1);
+    CHECK(last_tick == waited_tick);
+}
