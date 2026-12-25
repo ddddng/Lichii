@@ -83,6 +83,20 @@ DWORD Resume(HANDLE handle) {
     return result;
 }
 
+/// 0: as before the change, 1: only the reading thread goes first, 2: as shipped.
+std::atomic<int> mode{2};
+
+BOOL SetPriority(HANDLE handle, int priority) {
+    const bool self = handle == GetCurrentThread();
+    if (mode == 0 || (mode == 1 && !self)) {
+        return FALSE;
+    }
+    return SetThreadPriority(handle, priority);
+}
+
+/// What kind of thread each is, by its first letter.
+std::array<std::atomic<char>, 1 << 16> kinds{};
+
 void Sleep(DWORD ms) {
     const s64 begin = Now();
     ::Sleep(ms);
@@ -94,10 +108,12 @@ void Sleep(DWORD ms) {
 #define SuspendThread StallBench::Suspend
 #define ResumeThread StallBench::Resume
 #define Sleep StallBench::Sleep
+#define SetThreadPriority StallBench::SetPriority
 #include "common/nx2_sampler.cpp"
 #undef SuspendThread
 #undef ResumeThread
 #undef Sleep
+#undef SetThreadPriority
 #undef CreateEvent
 
 namespace {
@@ -128,7 +144,7 @@ void Raise(std::atomic<s64>& longest, s64 ns) {
 
 class Threads {
 public:
-    Threads(int waiting, int busy) {
+    Threads(int waiting, int busy, int urgent) {
         for (int i = 0; i < waiting; ++i) {
             Start(fmt::format("Waiting_{}", i), Common::ThreadPriority::Normal, 4 + i % 24, [this, i] {
                 while (!quit) {
@@ -143,14 +159,20 @@ public:
             });
         }
         for (int i = 0; i < busy; ++i) {
-            Start(fmt::format("Busy_{}", i), Common::ThreadPriority::Normal, 6 + i % 20, [i] {
+            // Low as the shader workers, and Critical as the emulated CPU cores.
+            const bool low = i % 2 == 0;
+            const auto priority = i < urgent ? Common::ThreadPriority::Critical
+                                  : low      ? Common::ThreadPriority::Low
+                                             : Common::ThreadPriority::Normal;
+            Start(fmt::format("{}_{}", i < urgent ? "Core" : low ? "Low" : "Busy", i), priority,
+                  6 + i % 20, [i] {
                 std::vector<u64> data(1 << 18, i);
                 u64 sum = 0;
                 while (!quit) {
                     for (size_t at = 0; at < data.size(); at += 7) {
                         sum += data[at] ^= sum;
                     }
-                    if (i % 2 == 0) {
+                    if (i % 3 == 0) {
                         void* const memory = VirtualAlloc(nullptr, 1 << 20, MEM_RESERVE | MEM_COMMIT,
                                                           PAGE_READWRITE);
                         if (memory != nullptr) {
@@ -206,6 +228,7 @@ private:
         threads.emplace_back([name = std::move(name), priority, depth, bottom]() mutable {
             Common::SetCurrentThreadName(name.c_str());
             Common::SetCurrentThreadPriority(priority);
+            StallBench::kinds[GetCurrentThreadId() / 4 % StallBench::kinds.size()] = name[0];
             sink += Deep(depth, bottom);
         });
     }
@@ -256,13 +279,16 @@ void Print(const char* what, std::vector<s64> ns) {
                 at(0.5), at(0.99), at(1.0));
 }
 
-void Measure(Core::System& system, const char* name, int busy, bool with_report, int looks) {
-    const Threads threads{140, busy};
-    std::printf("\n%s: 140 waiting, %d busy, GPU, sound\n", name, busy);
+void Measure(Core::System& system, const char* name, int mode, int busy, int urgent, bool with_report,
+             int looks) {
+    StallBench::mode = mode;
+    const Threads threads{140, busy, urgent};
+    std::printf("\n%s: mode %d, 140 waiting, %d busy, %d of them urgent, GPU, sound\n", name, mode,
+                busy, urgent);
 
     std::vector<s64> quiet_gpu;
     std::vector<s64> quiet_sound;
-    for (int i = 0; i < 100; ++i) {
+    for (int i = 0; i < looks; ++i) {
         gpu_gap = 0;
         sound_late = 0;
         std::this_thread::sleep_for(550ms);
@@ -335,6 +361,20 @@ void Measure(Core::System& system, const char* name, int busy, bool with_report,
     Print("until Lichii's threads were read", sampling);
     Print("then until the game's threads were read", guest);
     Print("one pause of one thread, by a look", by_look);
+    for (const auto& [kind, what] :
+         {std::pair{'W', "  of a waiting thread"}, std::pair{'B', "  of a busy normal thread"},
+          std::pair{'L', "  of a busy low thread"}, std::pair{'C', "  of a busy urgent thread"},
+          std::pair{'G', "  of the GPU thread"}, std::pair{'S', "  of the sound thread"}}) {
+        std::vector<s64> of_kind;
+        for (size_t i = 0; i < count; ++i) {
+            const auto& pause = StallBench::pauses[i];
+            if (pause.look &&
+                StallBench::kinds[pause.thread / 4 % StallBench::kinds.size()] == kind) {
+                of_kind.push_back(pause.ns);
+            }
+        }
+        Print(what, std::move(of_kind));
+    }
     Print("one pause of one thread, by a report", by_report);
     std::printf("  look pauses over 0.1 ms: %lld, over 1 ms: %lld, over 5 ms: %lld\n",
                 static_cast<long long>(over(100'000)), static_cast<long long>(over(1'000'000)),
@@ -361,10 +401,13 @@ TEST_CASE("How long a look at a stall takes", "[.stall_look]") {
         }
         std::this_thread::sleep_for(200ms);
         std::printf("%u processors\n", std::thread::hardware_concurrency());
-        Measure(context.system, "Light load", 1, false, 200);
-        Measure(context.system, "Light load, report running", 1, true, 200);
-        Measure(context.system, "Full load", 10, false, 200);
-        Measure(context.system, "Full load, report running", 10, true, 200);
+        Measure(context.system, "Full load, old", 0, 10, 0, false, 8);
+        Measure(context.system, "Full load, only the reader first", 1, 10, 0, false, 8);
+        Measure(context.system, "Light load", 2, 1, 0, false, 200);
+        Measure(context.system, "Light load, report running", 2, 1, 0, true, 200);
+        Measure(context.system, "Full load", 2, 10, 0, false, 200);
+        Measure(context.system, "Full load, report running", 2, 10, 0, true, 200);
+        Measure(context.system, "Overload", 2, 12, 3, false, 100);
         event->Signal(kernel);
     }
     service.CloseEvent(event);
