@@ -153,21 +153,21 @@ func (s *server) reopen(ctx context.Context, tx *sql.Tx, problem int64, tag stri
 	if status != "fixed" || fixedIn == "" {
 		return nil
 	}
-	if number := stableNumber(tag); number > 0 && stableNumber(fixedIn) == 0 {
+	builds, err := loadBuilds(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if from, _ := builds.find(tag); from.Channel == "stable" && stableNumber(fixedIn) == 0 {
 		// A stable release can be newer than the nightly with the fix and still not have it.
 		var stable string
 		err := tx.QueryRowContext(ctx, "SELECT f.stable FROM problems p JOIN fixes f ON "+currentFix+" WHERE p.id=?", problem).Scan(&stable)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && (stable == "" || number < stableNumber(stable)) {
+		if errors.Is(err, sql.ErrNoRows) || err == nil && (stable == "" || from.number < stableNumber(stable)) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
 		return s.openAgain(ctx, tx, problem, tag)
-	}
-	builds, err := loadBuilds(ctx, tx)
-	if err != nil {
-		return err
 	}
 	if !builds.reaches(tag, fixedIn, fixedAt) {
 		return nil
