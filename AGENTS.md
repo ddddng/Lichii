@@ -88,6 +88,7 @@ Users report game bugs with Lichii logs (`eden_log.txt`, `eden_log.txt.old`). Ea
 | 0100C3601518C000 | Sid Meier's Civilization VII (Switch 1) |
 | 0100DCA0064A6000 | Luigi's Mansion 3 (Switch 1) |
 | 04009B802881A000 | Mewgenics |
+| 040012F028BC2000 | The Witcher 3: Wild Hunt - Remastered |
 | 0100B3F000BE2000 | Pokkén Tournament DX (Switch 1) |
 | 0100B76027538000 | Unicorn Academy: Island of Magic (Switch 1) |
 | 0100DC70174E0000 | Paradigm Paradox (Switch 1) |
