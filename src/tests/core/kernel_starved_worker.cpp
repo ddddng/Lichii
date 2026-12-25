@@ -171,19 +171,6 @@ bool WorkerFinishes(u64 program_id, const std::array<u8, 8>& build_id, bool mult
     auto* const process = system.Kernel().ApplicationProcess();
     REQUIRE(process != nullptr);
     SCOPE_EXIT {
-        // Shutdown frees the kernel without waiting for exiting threads to finish, so let the
-        // program's and the services' threads go first.
-        if (system.IsPoweredOn()) {
-            auto& kernel = system.Kernel();
-            static_cast<void>(process->Terminate(kernel));
-            kernel.CloseServices();
-            kernel.WaitForGuestServices();
-            WaitUntil(5s, [&] {
-                Kernel::KScopedLightLock lk{process->GetListLock()};
-                return process->GetThreadList().empty();
-            });
-            std::this_thread::sleep_for(50ms);
-        }
         system.ShutdownMainProcess();
     };
     REQUIRE(process->GetProgramId() == program_id);
