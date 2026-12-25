@@ -320,7 +320,9 @@ TEST_CASE("Shader job budget admits by in-flight bytes", "[video_core][shader_jo
     for (const auto& blocker : blockers) {
         blocker.Wait();
     }
-    while (scheduler.Stats().budget_stalls == 0 && entered == 0) {
+    for (const auto until = std::chrono::steady_clock::now() + 20s;
+         scheduler.Stats().budget_stalls == 0 && entered == 0 &&
+         std::chrono::steady_clock::now() < until;) {
         std::this_thread::sleep_for(1ms);
     }
     const auto held = scheduler.Stats();

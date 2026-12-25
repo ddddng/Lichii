@@ -612,12 +612,12 @@ TEST_CASE("A cancel that can't be saved is not undone by a save already running"
     FakeServer server;
     const auto options = setup.Options(server.Url());
     const auto record = options.directory / "lichii-bug-test.json";
+    const auto partial = options.directory / "lichii-bug-test.json.partial";
     int pipe = -1;
     server.fail = [&](const httplib::Request& request, httplib::Response& response) {
         // The new ID is saved into this pipe, which is too small for the record. The save can't end
         // before the test has read all of it.
         if (request.method == "POST" && request.path == "/v1/reports") {
-            const auto partial = options.directory / "lichii-bug-test.json.partial";
             mkfifo(partial.c_str(), 0600);
             pipe = open(partial.c_str(), O_RDONLY | O_NONBLOCK);
             return false;
@@ -650,9 +650,13 @@ TEST_CASE("A cancel that can't be saved is not undone by a save already running"
     // Cancel waits for the save. One that doesn't gets the time to end first.
     cancel.wait_for(200ms);
     const bool save_ended = wait_read([](ssize_t size) { return size == 0; });
+    // After a timeout, a save that still runs fails at the closed pipe, and none opens it again.
+    if (!save_ended) {
+        std::filesystem::remove(partial);
+    }
+    close(pipe);
     cancel.get();
     const bool deleted = server.WaitCount("DELETE /v1/reports/LR-7K3M-0001", 1);
-    close(pipe);
     REQUIRE(save_began);
     REQUIRE(save_ended);
     REQUIRE(deleted);
