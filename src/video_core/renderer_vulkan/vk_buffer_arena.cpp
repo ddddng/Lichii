@@ -346,6 +346,11 @@ void BufferArena::WaitForWrite(u64 stamp) {
     }
     const ImmediateScope immediate{*this};
     scheduler.JoinRecorders();
+    if (!TickOf(stamp)) {
+        // Written with no arena command since: named here, so that later lookups find it complete.
+        NoteStamp();
+        clock.Map(scheduler.CurrentTick());
+    }
     PlayWriteWait(stamp);
 }
 
