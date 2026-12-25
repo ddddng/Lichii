@@ -31,7 +31,8 @@ inline constexpr u64 FireEmblemFortunesWeaveProgramId = 0x04007EF01F8AE000ULL;
 
 /// Titles whose render targets go without the write-back of the old one they are made over at
 /// another size. Kirby changes its resolution during play, with up to 22 waits for old targets in
-/// one frame, and draws the new ones whole. The others have not been checked for that.
+/// one frame, and draws the new ones whole but for the channels ReplacesResizedTarget checks. The
+/// others have not been checked for that.
 [[nodiscard]] constexpr bool SkipsResizedTargets(u64 program_id) {
     return program_id == KirbyForgottenLandNs2eProgramId;
 }

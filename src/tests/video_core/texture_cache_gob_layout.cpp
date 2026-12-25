@@ -842,6 +842,14 @@ struct TextureCacheTestAccess {
         flags[Dirty::RenderTargetControl] = true;
         cache.UpdateRenderTargets(false);
     }
+    /// A clear's UpdateRenderTargets, with every target looked up from the registers.
+    template <class C>
+    static void Clear(C& cache) {
+        auto& flags = cache.maxwell3d->dirty.flags;
+        flags[Dirty::RenderTargets] = true;
+        flags[Dirty::RenderTargetControl] = true;
+        cache.UpdateRenderTargets(true, 1);
+    }
     template <class C>
     static const RenderTargets& Targets(const C& cache) {
         return cache.render_targets;
@@ -2801,6 +2809,16 @@ TEST_CASE("A render target made again at another size", "[video_core][texture_ca
     regs.rt[0].depth.Assign(1);
     regs.surface_clip.width.Assign(128);
     regs.surface_clip.height.Assign(128);
+    regs.color_mask_common = 1;
+    regs.color_mask[0].raw = 0x1111;
+    // The pixel shader's header, whose word at 0x48 names the components it outputs.
+    constexpr GPUVAddr shader_addr = 0x140000;
+    f.memory->Map(shader_addr, cpu_addr + 0x10000, 0x10000, Tegra::PTEKind::PITCH, true);
+    const auto shader_outputs = [&](u32 outputs) {
+        std::memcpy(f.bytes + 0x10000 + 0x48, &outputs, sizeof(outputs));
+    };
+    regs.pipelines[5].offset = static_cast<u32>(shader_addr);
+    shader_outputs(0xF);
     const auto draw = [&](u32 width, u32 height) {
         regs.rt[0].width = width;
         regs.rt[0].height = height;
@@ -2876,6 +2894,39 @@ TEST_CASE("A render target made again at another size", "[video_core][texture_ca
         CHECK(f.runtime.downloads == 1);
         CHECK(f.runtime.finishes == 1);
         CHECK(guest_filled(0, 0x4000, 0xA1));
+    }
+    SECTION("One is still saved when the first draw leaves a channel out") {
+        SECTION("By its mask") {
+            regs.color_mask[0].raw = 0x0111;
+        }
+        SECTION("By its shader") {
+            shader_outputs(0x7);
+        }
+        SECTION("By its blending") {
+            using Blend = Tegra::Engines::Maxwell3D::Regs::Blend;
+            regs.blend.enable[0] = 1;
+            regs.blend.color_op = regs.blend.alpha_op = Blend::Equation::Add_GL;
+            regs.blend.color_source = regs.blend.color_dest = Blend::Factor::One_GL;
+            regs.blend.alpha_source = Blend::Factor::Zero_GL;
+            regs.blend.alpha_dest = Blend::Factor::One_GL;
+        }
+        draw(128, 128);
+        CHECK(f.runtime.downloads == 1);
+        CHECK(f.runtime.finishes == 1);
+        CHECK(guest_filled(0, 0x4000, 0xA1));
+    }
+    SECTION("One is still saved when the first clear leaves a channel out") {
+        const bool alpha = GENERATE(false, true);
+        CAPTURE(alpha);
+        regs.rt[0].width = regs.rt[0].height = 128;
+        // Not the whole target, so the clear alone does not stand in for its contents.
+        regs.surface_clip.width.Assign(120);
+        regs.clear_surface.R.Assign(1);
+        regs.clear_surface.G.Assign(1);
+        regs.clear_surface.B.Assign(1);
+        regs.clear_surface.A.Assign(alpha ? 1 : 0);
+        Access::Clear(cache);
+        CHECK(f.runtime.downloads == (alpha ? 0U : 1U));
     }
     SECTION("One in another format is still saved") {
         regs.rt[0].format = Tegra::RenderTargetFormat::R16G16B16A16_FLOAT;

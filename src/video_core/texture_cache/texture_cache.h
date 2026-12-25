@@ -1264,6 +1264,20 @@ void TextureCache<P>::CancelAsyncOverlapDownloadsGpu(size_t as_id, GPUVAddr gpu_
 }
 
 template <class P>
+u32 TextureCache<P>::PixelShaderOutputs() const {
+    constexpr u64 outputs_offset = 0x48;
+    const auto& regs = maxwell3d->regs;
+    const auto& shader = regs.pipelines[static_cast<size_t>(
+        Tegra::Engines::Maxwell3D::Regs::ShaderType::Pixel)];
+    const GPUVAddr address = maxwell3d->GetNativeMacroEngine().native_turing
+                                 ? (u64{shader.reserved[0] & 0xff} << 32) | shader.reserved[1]
+                                 : regs.program_region.Address() + shader.offset;
+    u32 outputs = 0;
+    gpu_memory->ReadBlockUnsafe(address + outputs_offset, &outputs, sizeof(outputs));
+    return outputs;
+}
+
+template <class P>
 bool TextureCache<P>::ReplacesResizedTarget(const ImageBase& made, const ImageBase& old) const {
     if (!drawing_render_targets && !clearing_render_targets) {
         return false;
@@ -1272,11 +1286,18 @@ bool TextureCache<P>::ReplacesResizedTarget(const ImageBase& made, const ImageBa
     const auto drawn = [&](const ImageBase& image) {
         return image.first_written_frame != 0 && image.cpu_addr == made.cpu_addr;
     };
-    return (drawn(old) || std::ranges::any_of(old.aliased_images,
-                                              [&](const AliasedImage& alias) {
-                                                  return drawn(slot_images[alias.id]);
-                                              })) &&
-           old.cpu_addr == made.cpu_addr && IsResizedTarget(made.info, old.info);
+    if (old.cpu_addr != made.cpu_addr || !IsResizedTarget(made.info, old.info) ||
+        (!drawn(old) && std::ranges::none_of(old.aliased_images, [&](const AliasedImage& alias) {
+            return drawn(slot_images[alias.id]);
+        }))) {
+        return false;
+    }
+    // A channel the first draw or clear leaves alone keeps the old target's bytes: Kirby never
+    // writes the alpha of its scene, nor the depth of a target it only uses for stencil.
+    const auto& regs = maxwell3d->regs;
+    return clearing_render_targets
+               ? ClearWritesTarget(regs, made.info.format, made.gpu_addr, ClearAnySlot)
+               : DrawWritesTarget(regs, made.info.format, made.gpu_addr, PixelShaderOutputs());
 }
 
 template <class P>
@@ -1314,8 +1335,8 @@ void TextureCache<P>::WriteBackBadOverlaps(ImageId new_image_id) {
             const ImageBase& overlap = slot_images[overlap_id];
             if (skip_resized && ReplacesResizedTarget(slot_images[new_image_id], overlap)) {
                 // It stays cached as the GPU wrote it: a CPU read, an image made over it to be
-                // sampled, or the collector still writes it back. Only what the new target leaves
-                // undrawn goes without it, and these titles leave nothing undrawn.
+                // sampled, or the collector still writes it back. Only pixels no draw or clear
+                // of the new target reaches go without it, and these titles leave none.
                 continue;
             }
             if (IsDownloadable(overlap) &&

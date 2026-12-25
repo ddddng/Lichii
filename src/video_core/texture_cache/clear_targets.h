@@ -61,6 +61,93 @@ inline constexpr u32 ClearAnySlot = ~0U;
     }
 }
 
+/// The components (R = 1 to A = 8) a color format holds.
+[[nodiscard]] inline u32 FormatComponents(VideoCore::Surface::PixelFormat format) {
+    using VideoCore::Surface::PixelFormat;
+    switch (format) {
+    case PixelFormat::R8_UNORM:
+    case PixelFormat::R8_SNORM:
+    case PixelFormat::R8_SINT:
+    case PixelFormat::R8_UINT:
+    case PixelFormat::R16_FLOAT:
+    case PixelFormat::R16_UNORM:
+    case PixelFormat::R16_SNORM:
+    case PixelFormat::R16_UINT:
+    case PixelFormat::R16_SINT:
+    case PixelFormat::R32_FLOAT:
+    case PixelFormat::R32_UINT:
+    case PixelFormat::R32_SINT:
+        return 0x1;
+    case PixelFormat::R8G8_UNORM:
+    case PixelFormat::R8G8_SNORM:
+    case PixelFormat::R8G8_SINT:
+    case PixelFormat::R8G8_UINT:
+    case PixelFormat::R16G16_FLOAT:
+    case PixelFormat::R16G16_UNORM:
+    case PixelFormat::R16G16_SNORM:
+    case PixelFormat::R16G16_SINT:
+    case PixelFormat::R16G16_UINT:
+    case PixelFormat::R32G32_FLOAT:
+    case PixelFormat::R32G32_SINT:
+    case PixelFormat::R32G32_UINT:
+        return 0x3;
+    default:
+        return VideoCore::Surface::HasAlpha(format) ? 0xF : 0x7;
+    }
+}
+
+/// The components (R = 1 to A = 8) blending leaves as they are in color target `slot`.
+[[nodiscard]] inline u32 BlendKeptComponents(const Tegra::Engines::Maxwell3D::Regs& regs,
+                                             size_t slot) {
+    using Blend = Tegra::Engines::Maxwell3D::Regs::Blend;
+    const auto keeps = [](Blend::Equation op, Blend::Factor source, Blend::Factor dest) {
+        return (op == Blend::Equation::Add_D3D || op == Blend::Equation::Add_GL) &&
+               (source == Blend::Factor::Zero_D3D || source == Blend::Factor::Zero_GL) &&
+               (dest == Blend::Factor::One_D3D || dest == Blend::Factor::One_GL);
+    };
+    const auto kept = [&](const auto& blend) {
+        return (keeps(blend.color_op, blend.color_source, blend.color_dest) ? 0x7u : 0u) |
+               (keeps(blend.alpha_op, blend.alpha_source, blend.alpha_dest) ? 0x8u : 0u);
+    };
+    if (!regs.blend.enable[slot]) {
+        return 0;
+    }
+    return regs.blend_per_target_enabled ? kept(regs.blend_per_target[slot]) : kept(regs.blend);
+}
+
+/// Whether the draw set up in `regs` can write every channel or aspect of the bound target at
+/// `gpu_addr`, of `format`. `pixel_outputs` holds the components the pixel shader outputs, four
+/// bits per target as in its header. The stencil of a combined target counts as not written. It
+/// says nothing about the area the draw covers.
+[[nodiscard]] inline bool DrawWritesTarget(const Tegra::Engines::Maxwell3D::Regs& regs,
+                                           VideoCore::Surface::PixelFormat format,
+                                           GPUVAddr gpu_addr, u32 pixel_outputs) {
+    switch (VideoCore::Surface::GetFormatType(format)) {
+    case VideoCore::Surface::SurfaceType::ColorTexture: {
+        const u32 needed = FormatComponents(format);
+        for (u32 index = 0; index < regs.rt_control.count && index < regs.rt.size(); ++index) {
+            if (regs.rt[index].Address() != gpu_addr) {
+                continue;
+            }
+            const auto& mask = regs.color_mask[regs.color_mask_common ? 0 : index];
+            const u32 enabled = (mask.R ? 1u : 0u) | (mask.G ? 2u : 0u) | (mask.B ? 4u : 0u) |
+                                (mask.A ? 8u : 0u);
+            const u32 written =
+                enabled & (pixel_outputs >> (index * 4)) & ~BlendKeptComponents(regs, index);
+            if ((written & needed) == needed) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case VideoCore::Surface::SurfaceType::Depth:
+        return regs.zeta_enable && regs.zeta.Address() == gpu_addr && regs.depth_test_enable &&
+               regs.depth_write_enabled;
+    default:
+        return false;
+    }
+}
+
 /// Whether the clear set up in `regs` covers all of a `width` x `height` target, judged from the
 /// guest's registers (not the host's possibly rescaled rect): the surface clip spans the target
 /// (as TextureCache::ClearCovers), a scissor, when the clear uses it, is off or spans it, and no
