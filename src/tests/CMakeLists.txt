@@ -892,6 +892,23 @@ if (NOT ANDROID)
     target_link_libraries(profile_import_tests PRIVATE common SimpleIni::SimpleIni
         Catch2::Catch2WithMain ${PLATFORM_LIBRARIES})
     add_test(NAME profile_import_tests COMMAND profile_import_tests)
+
+    # Its own program, because it stands in for SDL's hidapi.
+    add_executable(joycon_driver_tests
+        input_common/joycon_driver.cpp
+        ../input_common/helpers/joycon_driver.cpp
+        ../input_common/helpers/joycon_protocol/calibration.cpp
+        ../input_common/helpers/joycon_protocol/common_protocol.cpp
+        ../input_common/helpers/joycon_protocol/generic_functions.cpp
+        ../input_common/helpers/joycon_protocol/irs.cpp
+        ../input_common/helpers/joycon_protocol/nfc.cpp
+        ../input_common/helpers/joycon_protocol/poller.cpp
+        ../input_common/helpers/joycon_protocol/ringcon.cpp
+        ../input_common/helpers/joycon_protocol/rumble.cpp)
+    target_include_directories(joycon_driver_tests PRIVATE
+        $<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_link_libraries(joycon_driver_tests PRIVATE common Catch2::Catch2WithMain)
+    add_test(NAME joycon_driver_tests COMMAND joycon_driver_tests)
 endif()
 
 target_sources(shader_translation_tests PRIVATE video_core/isberd_register_index.cpp)
