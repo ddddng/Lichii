@@ -133,6 +133,7 @@ add_executable(tests
     audio_core/sound_renderer_bounds.cpp
     audio_core/microphone.cpp
     audio_core/hardware_audio_codec.cpp
+    audio_core/hardware_audio_codec_client.cpp
     audio_core/sink_input_count.cpp
     core/gpu_dirty_memory.cpp
     core/nso_loader.cpp
