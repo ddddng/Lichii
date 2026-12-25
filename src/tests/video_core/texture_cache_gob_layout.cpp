@@ -175,6 +175,10 @@ struct TestRuntime {
     bool no_download_memory{};
     u32 max_downloads{std::numeric_limits<u32>::max()};
     u32 refused_downloads{};
+    /// Downloads that find memory for what they need besides their staging buffer.
+    u32 max_helpers{std::numeric_limits<u32>::max()};
+    u32 helpers{};
+    u32 refused_helpers{};
     u32 transitions{};
     u32 defined_calls{};
     bool defined_may_allocate{};
@@ -268,6 +272,16 @@ struct TestImage : VideoCommon::ImageBase {
         auto dest = map.mapped_span.subspan(map.offset);
         REQUIRE(dest.size() >= gpu_bytes.size());
         std::ranges::copy(gpu_bytes, dest.begin());
+    }
+    bool TryDownloadMemory(const TestAsyncBuffer& map,
+                           std::span<const VideoCommon::BufferImageCopy> copies) {
+        if (runtime->helpers >= runtime->max_helpers) {
+            ++runtime->refused_helpers;
+            return false;
+        }
+        ++runtime->helpers;
+        DownloadMemory(map, copies);
+        return true;
     }
     void DownloadMemory(std::span<TestBufferType> buffers, std::span<size_t> offsets,
                         std::span<const VideoCommon::BufferImageCopy> copies) {
@@ -626,6 +640,10 @@ struct TextureCacheTestAccess {
     static void CollectOutOfMemory(C& cache) {
         cache.frame_tick += 1000;
         cache.RunGarbageCollector(true, false);
+    }
+    template <class C>
+    static void AdvanceFrames(C& cache, u64 frames) {
+        cache.frame_tick += frames;
     }
     /// The write-back of `overlap` that making `made` over it starts.
     template <class C>
@@ -2627,6 +2645,126 @@ TEST_CASE("Without memory for staging, an overlapped image goes without its writ
         CHECK(Access::WaitingWritebacks(cache) == 0);
         CHECK(Access::ImagesIn(cache, 0x10000, GuestSize) == 2);
     }
+}
+
+TEST_CASE("Without memory for a download's helper, the collector keeps what it can't write back",
+          "[video_core][texture_cache][collector_writeback]") {
+    Fixture f;
+    auto& cache = *f.cache;
+    f.runtime.allow_finish = true;
+    f.runtime.separate_downloads = true;
+    constexpr size_t GuestSize = 0x4000;
+    constexpr size_t Count = 3;
+    for (size_t i = 0; i < Count; ++i) {
+        const auto id =
+            Access::Insert(cache, MakeInfo(), 0x100000 + i * GuestSize, 0x10000 + i * GuestSize);
+        const auto size = Access::Image(cache, id).unswizzled_size_bytes;
+        Access::WriteGpu(cache, id, std::vector<u8>(size, 0xA1));
+    }
+    // The first images of a pass can be waiting for their write-back when the refusal comes.
+    const u32 written = GENERATE(0U, 1U);
+    CAPTURE(written);
+    f.runtime.max_helpers = written;
+    REQUIRE_NOTHROW(Access::CollectOutOfMemory(cache));
+    // Each refusal waits for the GPU, so the others aren't tried.
+    CHECK(f.runtime.refused_helpers == 1);
+    CHECK(f.runtime.reserved_downloads == 0);
+    CHECK(Access::ImagesIn(cache, 0x10000, Count * GuestSize) == Count - written);
+    for (size_t i = 0; i < Count; ++i) {
+        const u8* const guest = f.bytes + i * GuestSize;
+        const bool cached = Access::ImagesIn(cache, 0x10000 + i * GuestSize, GuestSize) != 0;
+        const u8 expected = cached ? 0 : 0xA1;
+        CHECK(std::all_of(guest, guest + GuestSize,
+                          [expected](u8 byte) { return byte == expected; }));
+    }
+
+    f.runtime.max_helpers = std::numeric_limits<u32>::max();
+    Access::CollectOutOfMemory(cache);
+    CHECK(f.runtime.reserved_downloads == 0);
+    CHECK(Access::ImagesIn(cache, 0x10000, Count * GuestSize) == 0);
+    CHECK(std::all_of(f.bytes, f.bytes + Count * GuestSize, [](u8 byte) { return byte == 0xA1; }));
+}
+
+TEST_CASE("Without memory for a download's helper, an overlapped image goes without its write-back",
+          "[video_core][texture_cache][collector_writeback]") {
+    const u64 program_id = Settings::GetCurrentProgramID();
+    const bool ampere = Tegra::g_nx2_ampere.load();
+    SCOPE_EXIT {
+        Settings::SetCurrentProgramID(program_id);
+        Tegra::g_nx2_ampere = ampere;
+    };
+    Settings::SetCurrentProgramID(
+        VideoCommon::WritebackSwitches::KirbyForgottenLandNs2eProgramId);
+    Tegra::g_nx2_ampere = true;
+    Fixture f;
+    auto& cache = *f.cache;
+    f.runtime.allow_finish = true;
+    f.runtime.separate_downloads = true;
+    f.runtime.max_helpers = 0;
+    constexpr size_t GuestSize = 0x4000;
+    const auto id = Access::Insert(cache, MakeInfo(), 0x100000, 0x10000);
+    Access::WriteGpu(cache, id,
+                     std::vector<u8>(Access::Image(cache, id).unswizzled_size_bytes, 0xA1));
+    Access::Image(cache, id).flags |= VideoCommon::ImageFlagBits::BadOverlap;
+
+    SECTION("The collector drops it") {
+        REQUIRE_NOTHROW(Access::CollectOutOfMemory(cache));
+        CHECK(Access::ImagesIn(cache, 0x10000, GuestSize) == 0);
+        CHECK(Access::IsStale(cache, 0x10000, GuestSize));
+    }
+    SECTION("An image made over it is made without it") {
+        const auto made = Access::Insert(cache, MakeInfo(), 0x100000, 0x10000);
+        REQUIRE_NOTHROW(Access::WriteBackOverlap(cache, made, id));
+        REQUIRE_NOTHROW(Access::WriteBackOverlap(cache, made, id));
+        CHECK(Access::ImagesIn(cache, 0x10000, GuestSize) == 2);
+    }
+    CHECK(f.runtime.refused_helpers == 1);
+    CHECK(f.runtime.reserved_downloads == 0);
+    CHECK(Access::WaitingWritebacks(cache) == 0);
+    CHECK(std::all_of(f.bytes, f.bytes + GuestSize, [](u8 byte) { return byte == 0; }));
+}
+
+TEST_CASE("Hinted BC7 lookup waits while there is no memory to read its bytes back",
+          "[video_core][texture_cache][gob_layout]") {
+    using namespace VideoCommon;
+
+    Fixture f;
+    auto& cache = *f.cache;
+    f.runtime.separate_downloads = true;
+    constexpr GPUVAddr gpu_addr = 0x100000;
+    constexpr DAddr cpu_addr = 0x10000;
+    auto native = MakeInfo();
+    native.native_tiling = true;
+    auto gob = MakeInfo();
+    gob.format = PixelFormat::BC7_UNORM;
+    gob.maxwell_gob_layout = true;
+    const auto target = Access::Insert(cache, native, gpu_addr, cpu_addr);
+    const auto hinted = Access::Insert(cache, gob, gpu_addr, cpu_addr);
+    Access::WriteGpu(cache, target, std::vector<u8>(CalculateUnswizzledSizeBytes(native), 0x5A));
+
+    const bool helper = GENERATE(false, true);
+    CAPTURE(helper);
+    f.runtime.no_download_memory = !helper;
+    f.runtime.max_helpers = helper ? 0 : std::numeric_limits<u32>::max();
+    for (int i = 0; i < 2; ++i) {
+        bool retry = false;
+        CHECK_FALSE(static_cast<bool>(Access::FindOrInsert(cache, gob, gpu_addr, retry)));
+        CHECK(retry);
+    }
+    CHECK(f.runtime.refused_downloads + f.runtime.refused_helpers == 1);
+    CHECK(f.runtime.reserved_downloads == 0);
+    CHECK(Access::WaitingWritebacks(cache) == 0);
+    CHECK(f.bytes[0] == 0);
+
+    f.runtime.no_download_memory = false;
+    f.runtime.max_helpers = std::numeric_limits<u32>::max();
+    Access::AdvanceFrames(cache, 60);
+    CHECK_FALSE(static_cast<bool>(Access::Find(cache, gob, gpu_addr)));
+    CHECK(Access::WaitingWritebacks(cache) == 1);
+    f.runtime.completed_tick = f.runtime.current_tick;
+    Access::PollWritebacks(cache);
+    CHECK(f.bytes[0] == 0x5A);
+    CHECK(Access::Find(cache, gob, gpu_addr) == hinted);
 }
 
 TEST_CASE("A hinted cube array takes the Maxwell GOB order",
