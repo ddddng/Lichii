@@ -99,7 +99,11 @@ void ConfigureAudio::Setup(const ConfigurationShared::Builder& builder) {
                 widget->layout()->addWidget(restore_sink_button);
                 connect(restore_sink_button, &QAbstractButton::clicked, [this](bool) {
                     Settings::values.sink_id.SetGlobal(true);
-                    const int sink_index = static_cast<int>(Settings::values.sink_id.GetValue());
+                    const auto sink_name =
+                        Settings::CanonicalizeEnum(Settings::values.sink_id.GetValue());
+                    const int sink_index =
+                        qMax(0, sink_combo_box->findText(
+                                    QString::fromStdString(std::string{sink_name})));
                     {
                         // Restoring the global sink is not a user edit: the
                         // per-game handler below ignores it, so it cannot

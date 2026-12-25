@@ -43,6 +43,7 @@
 #include "lichii/bug_report_privacy_dialog.h"
 #include "lichii/hotkeys.h"
 #include "lichii/util/controller_navigation.h"
+#include "lichii/configuration/configure_audio.h"
 #include "lichii/configuration/shared_widget.h"
 #include "lichii/spotlight/big_picture.h"
 #include "lichii/spotlight/fullscreen_hint.h"
@@ -313,6 +314,49 @@ private slots:
         QVERIFY(values.fps_limit.UsingGlobal());
         QVERIFY(values.resolution_setup.UsingGlobal());
         Settings::SetConfiguringGlobal(true);
+    }
+
+    void RestoreGlobalAudioEngine() {
+        auto& values = Settings::values;
+        const auto original = values.sink_id.GetValue(true);
+        SCOPE_EXIT {
+            values.sink_id.SetGlobal(true);
+            values.audio_output_device_id.SetGlobal(true);
+            values.audio_input_device_id.SetGlobal(true);
+            values.sink_id.SetValue(original);
+            Settings::SetConfiguringGlobal(true);
+        };
+        // Cubeb and auto open the PC's sound system, which a build machine doesn't have.
+        const auto global = QStringLiteral("sdl3");
+        values.sink_id.SetValue(Settings::AudioEngine::Sdl3);
+        Settings::SetConfiguringGlobal(false);
+
+        Core::System system;
+        QWidget parent;
+        ConfigurationShared::Builder builder(&parent, true);
+        auto group = std::make_shared<std::vector<ConfigurationShared::Tab*>>();
+        ConfigureAudio audio(system, group, builder, &parent);
+        QComboBox* engines = nullptr;
+        for (auto* combo : audio.findChildren<QComboBox*>()) {
+            if (combo->findText(global) >= 0) {
+                engines = combo;
+            }
+        }
+        QVERIFY(engines);
+        QCOMPARE(engines->currentText(), global);
+        engines->setCurrentText(QStringLiteral("null"));
+        QVERIFY(!values.sink_id.UsingGlobal());
+
+        auto* restore = engines->parentWidget()->findChild<QPushButton*>();
+        QVERIFY(restore);
+        restore->click();
+        QCOMPARE(engines->currentText(), global);
+        QVERIFY(values.sink_id.UsingGlobal());
+        QVERIFY(values.audio_output_device_id.UsingGlobal());
+        QVERIFY(values.audio_input_device_id.UsingGlobal());
+
+        audio.ApplyConfiguration();
+        QCOMPARE(values.sink_id.GetValue(true), Settings::AudioEngine::Sdl3);
     }
 
     void UnlimitedSpeedInheritance() {
