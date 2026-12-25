@@ -386,6 +386,10 @@ public:
         m_starved_worker_deadline = deadline;
     }
 
+    void ExtendStarvedWorker(s64 deadline) {
+        m_starved_worker_deadline = deadline;
+    }
+
     bool IsStarvedWorkerOf(u64 creator_id, s64 now) const {
         return now < m_starved_worker_deadline && m_starved_worker_creator_id == creator_id;
     }

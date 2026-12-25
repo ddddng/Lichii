@@ -101,6 +101,9 @@ struct FakeThread {
     u64 GetThreadId() const {
         return id;
     }
+    void ExtendStarvedWorker(s64 deadline) {
+        starved_deadline = deadline;
+    }
     bool IsStarvedWorkerOf(u64 creator_id, s64 now) const {
         return now < starved_deadline && starved_creator == creator_id;
     }
@@ -191,6 +194,25 @@ TEST_CASE("Starved-worker slices run the worker at the next preemption interrupt
 
 TEST_CASE("Starved-worker slices end at their deadline", "[thread_startup]") {
     CHECK_FALSE(RunUntilWorker(true, 0, 6000).has_value());
+}
+
+TEST_CASE("Starved-worker slices last as long as the worker keeps needing them",
+          "[thread_startup]") {
+    FakeThread main{88, 44, 0b1, true};
+    FakeThread worker{134, 44, 0b1, false};
+    worker.starved_creator = main.GetThreadId();
+    worker.starved_deadline = StarvedWorkerSliceNanoseconds;
+    FakeQueue queue;
+    queue.PushBack(&main);
+    // A minute-long save: the worker blocks after each slice and is ready again by the next tick.
+    int slices = 0;
+    for (int tick = 0; tick < 6000; ++tick) {
+        queue.PushBack(&worker);
+        SliceStarvedWorker<FakeQueue, FakeThread>(queue, 0, tick * Tick);
+        slices += queue.GetScheduledFront(0) == &worker;
+        queue.Remove(&worker);
+    }
+    CHECK(slices == 6000);
 }
 
 TEST_CASE("Starved-worker slices only move the worker's own creator", "[thread_startup]") {

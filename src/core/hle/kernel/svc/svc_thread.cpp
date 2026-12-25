@@ -149,7 +149,8 @@ Result StartThread(Core::System& system, Handle thread_handle) {
         }
     }
 
-    {
+    if (const u64 program_id = GetCurrentProcess(system.Kernel()).GetProgramId();
+        program_id == PokemonSwordProgramId || program_id == PokemonShieldProgramId) {
         auto& kernel = system.Kernel();
         const auto& build_id = system.GetApplicationProcessBuildID();
         u64 build_id_prefix = 0;
@@ -158,9 +159,9 @@ Result StartThread(Core::System& system, Handle thread_handle) {
         }
         KScopedSchedulerLock sl{kernel};
         KThread& caller = GetCurrentThread(kernel);
-        if (NeedsStarvedWorkerSlices(GetCurrentProcess(kernel).GetProgramId(), build_id_prefix,
-                                     caller.GetActiveCore(), caller.GetPriority(),
-                                     thread->GetActiveCore(), thread->GetPriority())) {
+        if (NeedsStarvedWorkerSlices(program_id, build_id_prefix, caller.GetActiveCore(),
+                                     caller.GetPriority(), thread->GetActiveCore(),
+                                     thread->GetPriority())) {
             kernel.GlobalSchedulerContext().AddStarvedWorker(kernel, &caller,
                                                              thread.GetPointerUnsafe());
         }
