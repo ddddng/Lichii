@@ -63,6 +63,7 @@
 #include "video_core/vulkan_common/streamline.h"
 #endif
 #include "video_core/memory_manager.h"
+#include "video_core/gpu_split.h"
 #include "video_core/nx2.h"
 #include "video_core/nx2_backx.h"
 #include "video_core/nx2_debug_control.h"
@@ -3558,10 +3559,15 @@ void RasterizerVulkan::ClearFramebuffer(Maxwell& regs, u32 layer_count,
         clear_rect.rect.offset.x == 0 && clear_rect.rect.offset.y == 0 &&
         clear_rect.rect.extent.width >= render_area.width &&
         clear_rect.rect.extent.height >= render_area.height;
-    const bool can_defer_clear = ENABLE_DEFERRED_CLEAR && (!regs.clear_control.use_scissor || clear_covers_render_area) &&
-                                 clear_layers.covers_all_layers &&
-                                 !scheduler.IsRenderPassActive() &&
-                                 (!use_color || color_full_channels) && ds_deferrable;
+    const bool can_defer_clear =
+        ENABLE_DEFERRED_CLEAR &&
+        VideoCommon::CanDeferClear({
+            .covers_render_area = !regs.clear_control.use_scissor || clear_covers_render_area,
+            .covers_all_layers = clear_layers.covers_all_layers,
+            .writes_all = (!use_color || color_full_channels) && ds_deferrable,
+            .in_render_pass = scheduler.IsRenderPassActive(),
+            .conditional = query_cache_runtime.IsHostConditionalRenderingSet(),
+        });
     if (!can_defer_clear) {
         scheduler.RequestRenderpass(framebuffer);
     }
@@ -6583,6 +6589,7 @@ void RasterizerVulkan::FrameDumpPass(const Framebuffer* framebuffer) {
 }
 
 void RasterizerVulkan::TickFrameRender() {
+    VideoCommon::GpuSplit::Get().NoteLendStatsFrame();
     buffer_cache_runtime.TickFrameRender();
     frame_dump.TickFrame();
     ++render_trace_frame;

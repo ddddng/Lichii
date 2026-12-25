@@ -3,6 +3,7 @@
 
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <variant>
 #include "video_core/present.h"
 #include "video_core/renderer_vulkan/present/anti_alias_pass.h"
@@ -38,7 +39,8 @@ u32 GetBytesPerPixel(const Tegra::FramebufferConfig& framebuffer) {
 }
 
 std::size_t GetSizeInBytes(const Tegra::FramebufferConfig& framebuffer) {
-    return static_cast<std::size_t>(framebuffer.stride) *
+    // The upload writes rows of the image's width, even when the guest gives a smaller stride.
+    return static_cast<std::size_t>((std::max)(framebuffer.stride, framebuffer.width)) *
            static_cast<std::size_t>(framebuffer.height) * GetBytesPerPixel(framebuffer);
 }
 
@@ -98,7 +100,7 @@ Layer::DirectSource Layer::PrepareDirectSource(const Device& device,
     const u32 texture_width = texture_info ? texture_info->width : framebuffer.width;
     const u32 texture_height = texture_info ? texture_info->height : framebuffer.height;
 
-    RefreshResources(device, framebuffer);
+    RefreshResources(device, framebuffer, !texture_info);
     scheduler.RequestOutsideRenderPassOperationContext();
     scheduler.Wait(resource_ticks[image_index]);
     // The caller records its draw before anything flushes the scheduler.
@@ -133,7 +135,7 @@ void Layer::ConfigureDraw(const Device& device, PresentPushConstants* out_push_c
         (framebuffer.layer_stack_mask & Service::Nvnflinger::LayerStackBit(
                                             Service::Nvnflinger::LayerStackId::Recording)) == 0;
 
-    RefreshResources(device, framebuffer);
+    RefreshResources(device, framebuffer, !texture_info);
     if (!hdr_output) {
         SetAntiAliasPass(device);
     }
@@ -263,18 +265,29 @@ void Layer::CreateRawImage(const Device& device, const Tegra::FramebufferConfig&
     raw_image_views[image_index] = std::move(view);
 }
 
-void Layer::RefreshResources(const Device& device, const Tegra::FramebufferConfig& framebuffer) {
+void Layer::RefreshResources(const Device& device, const Tegra::FramebufferConfig& framebuffer,
+                             bool needs_upload) {
     if (framebuffer.width == raw_width && framebuffer.height == raw_height &&
         framebuffer.pixel_format == pixel_format && !raw_images.empty()) {
+        // The staging buffer is sized from stride * height. Only an upload uses it.
+        if (needs_upload && framebuffer.stride != raw_stride) {
+            for (const u64 tick : resource_ticks) {
+                scheduler.Wait(tick);
+            }
+            raw_stride = framebuffer.stride;
+            CreateStagingBuffer(device, framebuffer);
+        }
         return;
     }
 
     raw_width = framebuffer.width;
     raw_height = framebuffer.height;
+    raw_stride = framebuffer.stride;
     pixel_format = framebuffer.pixel_format;
-    anti_alias.emplace<std::monostate>();
 
+    // This waits for earlier frames, which may still use the anti-aliasing pass.
     ReleaseRawImages();
+    anti_alias.emplace<std::monostate>();
     CreateStagingBuffer(device, framebuffer);
     CreateRawImages(device, framebuffer);
 }
@@ -415,6 +428,10 @@ void Layer::UpdateRawImage(const Tegra::FramebufferConfig& framebuffer, size_t i
     constexpr u32 block_height_log2 = 4;
     const u32 bytes_per_pixel = GetBytesPerPixel(framebuffer);
     const u64 linear_size{GetSizeInBytes(framebuffer)};
+    // The size comes from guest buffer fields. Never write outside the staging buffer.
+    if (image_offset > mapped_span.size() || linear_size > mapped_span.size() - image_offset) {
+        return;
+    }
     const u64 tiled_size{Tegra::Texture::CalculateSize(
         true, bytes_per_pixel, framebuffer.stride, framebuffer.height, 1, block_height_log2, 0)};
     if (host_ptr) {
