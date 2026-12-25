@@ -132,7 +132,7 @@ Parts are added in this order while they fit; those before the screenshot are sm
 
 ## What a guest thread waits for
 
-A thread in `Waiting (Synchronization)` has a line with the kernel objects it waits for. Any one of them wakes it:
+A thread in `Waiting (Synchronization)` has a line with the kernel objects it waits for. Any one of them wakes it. Without that line it waits for no object, only for its timeout or for another thread to cancel the wait.
 
 ```
 t157 prio 44 core 0: Waiting (Synchronization) "VideoDecoderThread"
@@ -145,7 +145,7 @@ t88 prio 44 core 0: Waiting (Synchronization) "MainThread"
 - The name is the one Lichii's service gave the event. An event without a name was made by the game, or its service has closed it.
 - Lichii names the thread that ends the wait only where the kernel knows it: a thread waited on to exit, or the holder of a lock (`lock 0x... held by t91`). Any thread or service can signal an event, so an event has none.
 - Threads that wait on the same condition variable or arbiter show the same `key`.
-- `Waiting (IPC)` waits for a service's reply. The report doesn't say which service; the call stack often does.
+- `Waiting (IPC)` waits for a service's reply or, in a thread that serves a light session, for the next request. The report doesn't say which service or session; the call stack often does.
 
 The objects are read when the report is made. Nothing is recorded while the game runs. Like the rest of the thread list, this needs the scheduler lock, so a game that is stuck with that lock held has no `threads-guest.txt`, and `bundle.json` lists it under `incomplete`.
 
