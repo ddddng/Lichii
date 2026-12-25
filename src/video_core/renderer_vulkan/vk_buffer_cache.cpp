@@ -1065,11 +1065,6 @@ bool BufferCacheRuntime::IsFree(u64 tick) {
     return scheduler.IsFree(tick);
 }
 
-void BufferCacheRuntime::Wait(u64 tick) {
-    const BufferArena::ImmediateScope immediate{arena};
-    scheduler.Wait(tick);
-}
-
 void BufferCacheRuntime::WaitSubmittedTick(u64 tick) {
     auto& master = scheduler.GetMasterSemaphore();
     if (master.IsFree(tick)) {
