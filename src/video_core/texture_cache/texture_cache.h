@@ -5203,6 +5203,13 @@ void TextureCache<P>::RefreshContents(Image& image, ImageId image_id) {
         runtime.TransitionImageLayout(image);
         return;
     }
+    if (True(image.flags & ImageFlagBits::Converted) && !ConvertedSizeFits(image.info)) {
+        LOG_ERROR(HW_GPU, "{} image of {}x{}x{} with {} layers is too large to decode",
+                  image.info.format, image.info.size.width, image.info.size.height,
+                  image.info.size.depth, image.info.resources.layers);
+        runtime.TransitionImageLayout(image);
+        return;
+    }
     if (True(image.flags & ImageFlagBits::AsynchronousDecode)) {
         QueueAsyncDecode(image, image_id);
         return;
@@ -6241,9 +6248,10 @@ u64 TextureCache<P>::ImageMemoryBytes(const Image& image) const {
         }
     }
     u64 tentative_size = (std::max<u64>)(image.guest_size_bytes, image.unswizzled_size_bytes);
-    if ((IsPixelFormatASTC(image.info.format) &&
-         True(image.flags & ImageFlagBits::AcceleratedUpload)) ||
-        True(image.flags & ImageFlagBits::Converted)) {
+    if (True(image.flags & ImageFlagBits::Converted) && !IsPixelFormatASTC(image.info.format)) {
+        tentative_size = (std::max<u64>)(tentative_size, image.converted_size_bytes);
+    } else if (True(image.flags & (ImageFlagBits::Converted | ImageFlagBits::AcceleratedUpload)) &&
+               IsPixelFormatASTC(image.info.format)) {
         tentative_size = TranscodedAstcSize(tentative_size, image.info.format);
     }
     return Common::AlignUp(tentative_size, 1024);

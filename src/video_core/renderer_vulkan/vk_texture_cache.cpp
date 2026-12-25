@@ -86,6 +86,7 @@ using VideoCommon::SubresourceRange;
 using VideoCore::Surface::BytesPerBlock;
 using VideoCore::Surface::HasAlpha;
 using VideoCore::Surface::IsPixelFormatASTC;
+using VideoCore::Surface::IsPixelFormatETC2;
 using VideoCore::Surface::IsPixelFormatInteger;
 using VideoCore::Surface::IsPixelFormatSRGB;
 using VideoCore::Surface::SurfaceType;
@@ -300,7 +301,8 @@ constexpr VkBorderColor ConvertBorderColor(const std::array<float, 4>& color) {
     const bool layer_uploads =
         IsHugeAstcArray(device, info) ||
         (!IsPixelFormatASTC(info.format) &&
-         (!IsPixelFormatBCn(info.format) || device.IsOptimalBcnSupported()));
+         (!IsPixelFormatBCn(info.format) || device.IsOptimalBcnSupported()) &&
+         (!IsPixelFormatETC2(info.format) || device.IsOptimalEtc2Supported()));
     const u64 size = VideoCommon::CalculateGuestSizeInBytes(info);
     return layer_uploads && size >= (32U << 20) && Tegra::Nx2InSparseRegion(gpu_addr, size);
 }
@@ -4364,7 +4366,8 @@ Image::Image(TextureCacheRuntime& runtime_, const ImageInfo& info_, GPUVAddr gpu
         flags |= VideoCommon::ImageFlagBits::Converted;
         flags |= VideoCommon::ImageFlagBits::CostlyLoad;
     }
-    if (IsPixelFormatBCn(info.format) && !runtime->device.IsOptimalBcnSupported()) {
+    if ((IsPixelFormatBCn(info.format) && !runtime->device.IsOptimalBcnSupported()) ||
+        (IsPixelFormatETC2(info.format) && !runtime->device.IsOptimalEtc2Supported())) {
         flags |= VideoCommon::ImageFlagBits::Converted;
         flags |= VideoCommon::ImageFlagBits::CostlyLoad;
     }
@@ -5029,6 +5032,14 @@ PixelFormat Image::HostFormat() const {
         return PixelFormat::R8G8_UNORM;
     case VK_FORMAT_R8G8_SNORM:
         return PixelFormat::R8G8_SNORM;
+    case VK_FORMAT_R16_UNORM:
+        return PixelFormat::R16_UNORM;
+    case VK_FORMAT_R16_SNORM:
+        return PixelFormat::R16_SNORM;
+    case VK_FORMAT_R16G16_UNORM:
+        return PixelFormat::R16G16_UNORM;
+    case VK_FORMAT_R16G16_SNORM:
+        return PixelFormat::R16G16_SNORM;
     case VK_FORMAT_R16G16B16A16_SFLOAT:
         return PixelFormat::R16G16B16A16_FLOAT;
     default:
