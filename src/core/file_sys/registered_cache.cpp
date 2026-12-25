@@ -405,6 +405,13 @@ bool PlaceholderCache::Create(const NcaID& id, u64 size) const {
     return file->Resize(size);
 }
 
+bool PlaceholderCache::Prepare(const NcaID& id, u64 size) const {
+    if (!Exists(id))
+        return Create(id, size);
+
+    return Size(id) >= size || SetSize(id, size);
+}
+
 bool PlaceholderCache::Delete(const NcaID& id) const {
     const auto path = GetRelativePathFromNcaID(id, false, true, false);
 

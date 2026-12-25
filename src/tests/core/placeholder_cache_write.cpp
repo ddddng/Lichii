@@ -38,3 +38,30 @@ TEST_CASE("PlaceholderCache::Write stays inside the placeholder", "[core][vfs]")
     FileSys::NcaID missing{};
     CHECK_FALSE(cache.Write(missing, 0, four));
 }
+
+TEST_CASE("PlaceholderCache::Prepare grows a placeholder left too small", "[core][vfs]") {
+    const Tests::TempDir temp{"lichii-placeholder-prepare"};
+    FileSys::RealVfsFilesystem real;
+    const auto root = real.OpenDirectory(Common::FS::PathToUTF8String(temp.Path()),
+                                         FileSys::OpenMode::ReadWrite);
+    REQUIRE(root);
+    const FileSys::PlaceholderCache cache{root};
+
+    FileSys::NcaID id{};
+    id.fill(0x5a);
+    REQUIRE(cache.Create(id, 0));
+
+    const std::vector<u8> four{1, 2, 3, 4};
+    CHECK_FALSE(cache.Write(id, 12, four));
+    CHECK(cache.Prepare(id, 16));
+    CHECK(cache.Size(id) == 16);
+    CHECK(cache.Write(id, 12, four));
+
+    CHECK(cache.Prepare(id, 8));
+    CHECK(cache.Size(id) == 16);
+
+    FileSys::NcaID fresh{};
+    fresh.fill(0x5b);
+    CHECK(cache.Prepare(fresh, 32));
+    CHECK(cache.Size(fresh) == 32);
+}

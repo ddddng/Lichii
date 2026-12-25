@@ -75,6 +75,10 @@ struct DropVoicesFixture {
                                          dsp_states, VoiceCount);
     }
 
+    ~DropVoicesFixture() {
+        std::destroy_at(&system->voice_context);
+    }
+
     // Run DropVoices over one data-source command for each of the given node ids.
     u32 Run(std::initializer_list<u32> node_ids) {
         command_storage = {};
