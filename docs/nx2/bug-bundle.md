@@ -165,6 +165,7 @@ While Lichii's threads were read: 5120 entries into the game's code, 0 KiB read,
 
 - Commit is the memory Windows can still give out: RAM and page file. Other systems don't report it.
 - Lichii's threads are read three times 0.25 s apart, before the game's. Reading the game's threads takes the scheduler lock, and letting it go can wake a core. A next frame right after that hints at a core that slept with a thread to run.
+- Windows has to pause each thread for a moment to read it. When every CPU is taken by urgent threads that never wait, that could make the stall worse, so Lichii stops once one pass takes over 0.1 s. `Stopped early` says so, and the threads after that have fewer stacks or none.
 - A stall longer than the look has a list from its middle. When the next frame came before the threads were read, the lists show the game after it.
 - Long loads without a frame are in it too.
 
