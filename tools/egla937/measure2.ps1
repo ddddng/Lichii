@@ -1,3 +1,4 @@
+param($Scenario, $Leave, $Builds)
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory out -Force | Out-Null
 $root = $PWD.Path
@@ -25,26 +26,17 @@ function Hog($leave) {
 }
 
 . "$root\tools\egla937\common.ps1"
-$builds = @('nx2', 'pr2240', 'fix')
-Write-Host '===== normal'
-foreach ($b in $builds) { Run "big-$b" $b @(3, 4, 256, 16, 2) }
-Write-Host '===== idle 40 s after a launch is covered by the app test below'
-foreach ($leave in 3000, 1200) {
-  Write-Host "===== low page file: $leave MiB of commit left"
-  foreach ($b in 'pr2240', 'fix') {
-    $hog = Hog $leave
-    Run "low$leave-steps-$b" $b @(3, 4, 256, 16, 1)
-    Run "low$leave-once-$b" $b @(2, 4, 4096, 1, 1)
-    Stop-Process $hog; Start-Sleep 2
-  }
-}
-Write-Host '===== the app'
-foreach ($b in 'nx2', 'pr2240', 'fix') {
+$builds = $Builds -split ','
+Write-Host "===== $Scenario, $Leave MiB left, $Builds"
+if ($Scenario -eq 'normal') { foreach ($b in $builds) { Run "big-$b" $b @(3, 4, 256, 16, 2) } }
+if ($Scenario -eq 'steps') { foreach ($b in $builds) { $hog = Hog $Leave; Run "low$Leave-steps-$b" $b @(3, 4, 256, 16, 1); Stop-Process $hog; Start-Sleep 2 } }
+if ($Scenario -eq 'once') { foreach ($b in $builds) { $hog = Hog $Leave; Run "low$Leave-once-$b" $b @(2, 4, 4096, 1, 1); Stop-Process $hog; Start-Sleep 2 } }
+if ($Scenario -eq 'app') { foreach ($b in $builds) {
   $folder = "$root\packs\pack-$b"
   Remove-Item "$folder\user" -Recurse -Force -ErrorAction SilentlyContinue
   New-Item -ItemType Directory "$folder\user\config" -Force | Out-Null
   Set-Content "$folder\user\config\qt-config.ini" "[UI]`nfirstStart\default=false`nfirstStart=false`nautomatic_reports\default=false`nautomatic_reports=false`nautomatic_reports_asked\default=false`nautomatic_reports_asked=true`n`n[Renderer]`nbackend\use_global=true`nbackend\default=false`nbackend=2`n`n[Core]`nmemory_layout_mode\use_global=true`nmemory_layout_mode\default=false`nmemory_layout_mode=0`n`n[Audio]`noutput_engine\default=false`noutput_engine=null"
-  $hog = Hog 2500
+  $hog = Hog $Leave
   $p = Start-Process "$folder\lichii.exe" -ArgumentList "`"$root\tools\egla937\frozen.nro`"" -WorkingDirectory $folder -PassThru
   foreach ($t in 1..5) { Start-Sleep 12; Shot "app-$b-$($t * 12)s"; Write-Host "app $b $($t * 12)s: running $(-not $p.HasExited)" }
   Dump
@@ -52,5 +44,5 @@ foreach ($b in 'nx2', 'pr2240', 'fix') {
   New-Item -ItemType Directory "out\app-$b" -Force | Out-Null
   Copy-Item "$folder\user\log\*.txt" "out\app-$b" -ErrorAction SilentlyContinue
   Get-Content "$folder\user\log\eden_log.txt" -Encoding UTF8 -ErrorAction SilentlyContinue | Select-String 'HW_Memory|HW.Memory|Kernel|out of memory|Failed' | Select-Object -Last 25 | ForEach-Object { Write-Host "    $_" }
-}
+} }
 exit 0

@@ -87,7 +87,7 @@ static void Costs() {
 }
 static std::vector<void*> g_hog;
 static void Hog(u64 leave) {
-    for (u64 step : {512 * MiB, 64 * MiB, 4 * MiB}) for (;;) { void* p = VirtualAlloc(nullptr, step, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); if (!p) break; g_hog.push_back(p); }
+    for (u64 step : {512 * MiB, 64 * MiB}) for (;;) { void* p = VirtualAlloc(nullptr, step, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); if (!p) break; g_hog.push_back(p); }
     Say("filled with private commit until Windows refused");
     u64 freed = 0; while (freed < leave && !g_hog.empty()) { MEMORY_BASIC_INFORMATION m{}; VirtualQuery(g_hog.back(), &m, sizeof(m)); VirtualFree(g_hog.back(), 0, MEM_RELEASE); g_hog.pop_back(); freed += m.RegionSize; }
     Say("after giving some back");

@@ -7,8 +7,20 @@ permissions:
   actions: read
 jobs:
   run:
+    name: ${{ matrix.scenario }} ${{ matrix.leave }} ${{ matrix.build }}
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [steps, once]
+        leave: [3000, 1200]
+        build: [pr2240, fix]
+        include:
+          - { scenario: normal, leave: 0, build: "nx2,pr2240,fix" }
+          - { scenario: app, leave: 2500, build: nx2 }
+          - { scenario: app, leave: 2500, build: pr2240 }
+          - { scenario: app, leave: 2500, build: fix }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -17,7 +29,8 @@ jobs:
       - run: cl /nologo /O2 /EHsc /std:c++20 /D_WIN32_WINNT=0x0A00 tools\egla937\bench.cpp
       - name: Measure
         shell: powershell
-        run: .\tools\egla937\measure2.ps1
+        timeout-minutes: 15
+        run: .\tools\egla937\measure2.ps1 -Scenario ${{ matrix.scenario }} -Leave ${{ matrix.leave }} -Builds "${{ matrix.build }}"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: results, path: out, retention-days: 7 }
+        with: { name: "results-${{ matrix.scenario }}-${{ matrix.leave }}-${{ strategy.job-index }}", path: out, retention-days: 7 }
