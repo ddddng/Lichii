@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "common/fs/path_util.h"
+#include "common/scope_exit.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/cpu_manager.h"
@@ -111,11 +112,18 @@ TEST_CASE("hid:sys tells an applet which controller a player has", "[hid][npad]"
     const auto nro = SleepingNro();
     std::ofstream{path, std::ios::binary}.write(reinterpret_cast<const char*>(nro.data()),
                                                 static_cast<std::streamsize>(nro.size()));
+    const auto backend = Settings::values.renderer_backend.GetValue();
+    const auto sink = Settings::values.sink_id.GetValue();
+    const bool auto_stub = Settings::values.use_auto_stub.GetValue();
+    SCOPE_EXIT {
+        Settings::values.use_auto_stub.SetValue(auto_stub);
+        Settings::values.sink_id.SetValue(sink);
+        Settings::values.renderer_backend.SetValue(backend);
+    };
     Settings::values.use_multi_core.SetValue(true);
     Settings::values.renderer_backend.SetValue(Settings::RendererBackend::Null);
     Settings::values.sink_id.SetValue(Settings::AudioEngine::Null);
     // Applets always have it; the program loaded here is not one.
-    const bool auto_stub = Settings::values.use_auto_stub.GetValue();
     Settings::values.use_auto_stub.SetValue(true);
 
     Core::System system;
@@ -128,7 +136,7 @@ TEST_CASE("hid:sys tells an applet which controller a player has", "[hid][npad]"
     REQUIRE(system.Load(window, Common::FS::PathToUTF8String(path), params) ==
             Core::SystemResultStatus::Success);
 
-    std::promise<std::array<ExtStyle, 2>> replies;
+    std::promise<std::array<ExtStyle, 3>> replies;
     system.Kernel().RunOnGuestCoreProcess("test", [&] {
         auto& services = system.ServiceManager();
         const auto hid = services.GetService<Service::HID::IHidServer>("hid", true);
@@ -147,7 +155,8 @@ TEST_CASE("hid:sys tells an applet which controller a player has", "[hid][npad]"
             std::make_shared<Service::SessionRequestManager>(system.Kernel(), server);
         replies.set_value(
             {GetNpadSystemExtStyle(system, manager, *hid_sys, NpadIdType::Player1),
-             GetNpadSystemExtStyle(system, manager, *hid_sys, NpadIdType::Player2)});
+             GetNpadSystemExtStyle(system, manager, *hid_sys, NpadIdType::Player2),
+             GetNpadSystemExtStyle(system, manager, *hid_sys, NpadIdType::Invalid)});
     });
     system.GPU().Start();
     system.GetCpuManager().OnGpuReady();
@@ -155,11 +164,10 @@ TEST_CASE("hid:sys tells an applet which controller a player has", "[hid][npad]"
     auto result = replies.get_future();
     const bool replied = result.wait_for(std::chrono::seconds{30}) == std::future_status::ready;
     system.ShutdownMainProcess();
-    Settings::values.use_auto_stub.SetValue(auto_stub);
     REQUIRE(replied);
 
-    const auto [player1, player2] = result.get();
-    for (const ExtStyle& style : {player1, player2}) {
+    const auto [player1, player2, nobody] = result.get();
+    for (const ExtStyle& style : {player1, player2, nobody}) {
         CHECK(style.magic == 0x4f434653); // SFCO
         CHECK(style.result == ResultSuccess.raw);
         CHECK(style.sub_style == 0);
@@ -167,4 +175,5 @@ TEST_CASE("hid:sys tells an applet which controller a player has", "[hid][npad]"
     CHECK(player1.footer_type ==
           static_cast<u64>(Service::HID::AppletFooterUiType::SwitchProController));
     CHECK(player2.footer_type == static_cast<u64>(Service::HID::AppletFooterUiType::None));
+    CHECK(nobody.footer_type == static_cast<u64>(Service::HID::AppletFooterUiType::None));
 }

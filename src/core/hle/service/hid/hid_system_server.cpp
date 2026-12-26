@@ -7,6 +7,7 @@
 #include "core/hle/service/ipc_helpers.h"
 #include "core/hle/service/set/settings_types.h"
 #include "hid_core/hid_result.h"
+#include "hid_core/hid_util.h"
 #include "hid_core/resource_manager.h"
 #include "hid_core/resources/hid_firmware_settings.h"
 #include "hid_core/resources/npad/npad.h"
@@ -346,7 +347,9 @@ void IHidSystemServer::GetNpadSystemExtStyle(HLERequestContext& ctx) {
     const auto npad_id_type{rp.PopEnum<Core::HID::NpadIdType>()};
 
     const AppletFooterUiType footer_type =
-        GetResourceManager()->GetNpad()->GetAppletDetailedUiType(npad_id_type).footer;
+        IsNpadIdValid(npad_id_type)
+            ? GetResourceManager()->GetNpad()->GetAppletDetailedUiType(npad_id_type).footer
+            : AppletFooterUiType::None;
 
     LOG_DEBUG(Service_HID, "called, npad_id_type={}, footer_type={}", npad_id_type, footer_type);
 
