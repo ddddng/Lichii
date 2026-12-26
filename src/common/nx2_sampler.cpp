@@ -518,7 +518,8 @@ double ThreadCpuMs(HANDLE handle) {
 }
 
 std::string SnapshotThreads(unsigned samples, unsigned interval_ms,
-                            const std::function<void(const std::string&)>& unnamed) {
+                            const std::function<void(const std::string&)>& unnamed,
+                            unsigned pause_limit_ms) {
     const HANDLE self = GetCurrentThread();
     const std::vector<Target> targets = FindThreads({"*"});
     const Modules modules = LoadedModules();
@@ -528,7 +529,9 @@ std::string SnapshotThreads(unsigned samples, unsigned interval_ms,
     for (const Target& target : targets) {
         cpu_ms.push_back(ThreadCpuMs(target.handle));
     }
-    for (unsigned round = 0; round < samples; ++round) {
+    const ULONGLONG window_begin = GetTickCount64();
+    bool stopped = false;
+    for (unsigned round = 0; round < samples && !stopped; ++round) {
         if (round != 0) {
             Sleep(interval_ms);
         }
@@ -541,7 +544,13 @@ std::string SnapshotThreads(unsigned samples, unsigned interval_ms,
         if (own_priority != THREAD_PRIORITY_ERROR_RETURN) {
             SetThreadPriority(self, THREAD_PRIORITY_TIME_CRITICAL);
         }
+        const ULONGLONG round_begin = GetTickCount64();
         for (unsigned i = 0; i < targets.size(); ++i) {
+            // Threads that never wait and outrank or equal this one can hold every CPU.
+            if (pause_limit_ms != 0 && GetTickCount64() - round_begin > pause_limit_ms) {
+                stopped = true;
+                break;
+            }
             const HANDLE handle = targets[i].handle;
             const int priority = GetThreadPriority(handle);
             const bool raise = targets[i].base_priority < THREAD_BASE_PRIORITY_LOWRT &&
@@ -576,13 +585,17 @@ std::string SnapshotThreads(unsigned samples, unsigned interval_ms,
             SetThreadPriority(self, own_priority);
         }
     }
-    const double window_ms = static_cast<double>((samples - 1) * interval_ms);
+    const double window_ms = static_cast<double>(GetTickCount64() - window_begin);
     for (size_t i = 0; i < targets.size(); ++i) {
         cpu_ms[i] = ThreadCpuMs(targets[i].handle) - cpu_ms[i];
         CloseHandle(targets[i].handle);
     }
     const auto print = [&](Symbolizer* symbolizer) {
         std::string text = "Host threads. The stack of a thread that was running can be wrong.\n";
+        if (stopped) {
+            text += fmt::format("Stopped early: with every CPU busy, one look took over {} ms.\n",
+                                pause_limit_ms);
+        }
         ModuleTable table;
         for (unsigned thread = 0; thread < targets.size(); ++thread) {
             std::map<std::vector<DWORD64>, unsigned> stacks;
@@ -620,8 +633,9 @@ std::string Sample(const char* names, double seconds, const std::string& out) {
 }
 
 std::string StackSnapshot(unsigned samples, unsigned interval_ms,
-                          const std::function<void(const std::string&)>& unnamed) {
-    return SnapshotThreads(samples, interval_ms, unnamed);
+                          const std::function<void(const std::string&)>& unnamed,
+                          unsigned pause_limit_ms) {
+    return SnapshotThreads(samples, interval_ms, unnamed, pause_limit_ms);
 }
 
 void StartFromEnvironment() {

@@ -365,6 +365,13 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
         looked_sound.push_back(sound_late);
         if (urgent != 0) {
             std::printf("  look %d took %.1f ms\n", i, static_cast<double>(whole.back()) / 1e6);
+            std::printf("    paused for %.1f ms in all\n", [] {
+                s64 sum = 0;
+                for (size_t at = 0; at < StallBench::pause_count; ++at) {
+                    sum += StallBench::pauses[at].ns;
+                }
+                return static_cast<double>(sum) / 1e6;
+            }());
             std::fflush(stdout);
         }
         std::this_thread::sleep_for(20ms);
@@ -376,6 +383,15 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
         std::printf("  %d reports ran meanwhile\n", reports.load());
     }
 
+    std::vector<s64> same_gpu;
+    std::vector<s64> same_sound;
+    for (int i = 0; urgent != 0 && i < looks; ++i) {
+        gpu_gap = 0;
+        sound_late = 0;
+        std::this_thread::sleep_for(std::chrono::nanoseconds{whole[i]});
+        same_gpu.push_back(gpu_gap);
+        same_sound.push_back(sound_late);
+    }
     const auto after = threads.Priorities();
     int changed = 0;
     for (size_t i = 0; i < before.size(); ++i) {
@@ -425,6 +441,8 @@ void Measure(Core::System& system, const char* name, int mode, int busy, int urg
     Print("GPU thread, longest gap in a look", looked_gpu);
     Print("sound thread, latest wake in 0.55 s, no look", quiet_sound);
     Print("sound thread, latest wake in a look", looked_sound);
+    Print("GPU thread, longest gap, as long as each look", same_gpu);
+    Print("sound thread, latest wake, as long as each look", same_sound);
     std::fflush(stdout);
     CHECK(whole.size() == static_cast<size_t>(looks));
 }
@@ -443,10 +461,8 @@ TEST_CASE("How long a look at a stall takes", "[.stall_look]") {
         }
         std::this_thread::sleep_for(200ms);
         std::printf("%u processors\n", std::thread::hardware_concurrency());
-        Measure(context.system, "Full load, report running", 2, 10, 0, true, 60);
-        Measure(context.system, "Full load", 2, 10, 0, false, 60);
-        Measure(context.system, "Overload", 2, 12, 3, false, 8);
-        Measure(context.system, "Overload, old", 0, 12, 3, false, 2);
+        Measure(context.system, "Full load", 2, 10, 0, false, 200);
+        Measure(context.system, "Overload", 2, 12, 3, false, 30);
         event->Signal(kernel);
     }
     service.CloseEvent(event);

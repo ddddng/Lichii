@@ -35,6 +35,9 @@ constexpr s64 BetweenLooks = 30 * Second;
 /// A reading that comes this late: the PC slept or did not get to it.
 constexpr s64 LateReading = 2 * Second;
 constexpr size_t StallsKept = 3;
+/// The game is still running, so a PC with every CPU busy gets a shorter record instead of a longer
+/// stall.
+constexpr unsigned PauseLimitMs = 100;
 
 struct Stall {
     s64 last_frame_ns{};
@@ -62,17 +65,20 @@ Stall Look(System& system, s64 last_frame_ns, const TimedPart<Stall>::Early& ear
                 .before = CurrentMovement()};
     // The game's threads come second: reading them takes the scheduler lock, and letting it go can
     // wake a core.
-    std::string named = Nx2Sampler::StackSnapshot(3, 250, [&](const std::string& unnamed) {
-        stall.after = CurrentMovement();
-        stall.host_done_ns = NowNs();
-        stall.host_threads = unnamed;
-        early(stall);
-        stall.guest_threads = GuestThreadsReport(system, [&](std::string without_stacks) {
-            stall.guest_done_ns = NowNs();
-            stall.guest_threads = std::move(without_stacks);
+    std::string named = Nx2Sampler::StackSnapshot(
+        3, 250,
+        [&](const std::string& unnamed) {
+            stall.after = CurrentMovement();
+            stall.host_done_ns = NowNs();
+            stall.host_threads = unnamed;
             early(stall);
-        });
-    });
+            stall.guest_threads = GuestThreadsReport(system, [&](std::string without_stacks) {
+                stall.guest_done_ns = NowNs();
+                stall.guest_threads = std::move(without_stacks);
+                early(stall);
+            });
+        },
+        PauseLimitMs);
     stall.host_threads = std::move(named);
     return stall;
 }
