@@ -461,6 +461,7 @@ add_executable(tests
     core/bsd_ipv6_ipc.cpp
     core/bsd_airplane_loopback_ipc.cpp
     core/bsd_nosf_nomem_ipc.cpp
+    core/bsd_sockets_stop.cpp
     core/ipv6_sockets.cpp
     core/numeric_name_info.cpp
     core/numeric_name_info_ipc.cpp

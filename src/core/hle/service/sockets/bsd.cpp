@@ -3480,6 +3480,18 @@ BSD_USA::~BSD_USA() {
         room_member->Unbind(proxy_packet_received);
     }
     proxy_packet_received.reset();
+
+    // The table outlives the services. A socket the game left open would keep its port taken until
+    // Lichii exits, and the next game could not bind it.
+    for (s32 fd = 0; fd < static_cast<s32>(MAX_FD); ++fd) {
+        const bool in_use = [fd] {
+            std::scoped_lock table_lock{file_descriptors_mutex};
+            return file_descriptors[fd].has_value();
+        }();
+        if (in_use) {
+            CloseImpl(fd);
+        }
+    }
 }
 
 std::unique_lock<std::mutex> BSD_USA::LockService() noexcept {
