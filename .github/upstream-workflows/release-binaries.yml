@@ -546,10 +546,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          probe_args=()
-          if [ -s "$RUNNER_TEMP/cmake-probes.cmake" ]; then
-            probe_args=(-C "$RUNNER_TEMP/cmake-probes.cmake")
-          fi
           # Line tables for src/ (-g1, -gline-tables-only) don't change the generated code. The
           # package step moves them into the symbols artifact (docs/nx2/symbols.md).
           flags=(
@@ -624,7 +620,7 @@ jobs:
           else
             c++ -v 2>&1 | grep -E '^gcc version|Selected GCC' || true
           fi
-          cmake ${probe_args[@]+"${probe_args[@]}"} -S . -B build/release -G Ninja "${flags[@]}"
+          tools/configure/configure.sh "$RUNNER_TEMP/cmake-probes.cmake" build/release -G Ninja "${flags[@]}" || [ $? = 3 ]
 
       # A profile older than the source only warns: functions changed since training lose their
       # profile data and are optimized as in the ThinLTO build. clang-cl 22 reads LLVM's indexed
@@ -643,10 +639,6 @@ jobs:
           MSYS2_ARG_CONV_EXCL: "*"
         run: |
           set -euo pipefail
-          probe_args=()
-          if [ -s "$RUNNER_TEMP/cmake-probes.cmake" ]; then
-            probe_args=(-C "$(cygpath -m "$RUNNER_TEMP/cmake-probes.cmake")")
-          fi
           base_flags="-DWIN32 -D_WINDOWS -DNOMINMAX"
           # Scope embedded debug info, GHASH, ThinLTO, and PGO to src/ (including dynarmic) so
           # bundled externals compile as cached native objects instead of entering ThinLTO or PDB
@@ -674,7 +666,7 @@ jobs:
           if [ '${{ inputs.nsight_aftermath }}' = true ]; then
             aftermath=(-DENABLE_NSIGHT_AFTERMATH=ON)
           fi
-          cmake ${probe_args[@]+"${probe_args[@]}"} -S . -B build/release -G Ninja "${aftermath[@]}" \
+          tools/configure/configure.sh "$RUNNER_TEMP/cmake-probes.cmake" build/release -G Ninja "${aftermath[@]}" \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=OFF \
             -DLICHII_TESTS=OFF \
@@ -703,18 +695,14 @@ jobs:
             "-DCMAKE_EXE_LINKER_FLAGS=/DEBUG:GHASH /DEBUG:FULL /OPT:REF /OPT:ICF $lto_cache" \
             "-DCMAKE_C_FLAGS=$base_flags" \
             "-DCMAKE_CXX_FLAGS=-EHsc $base_flags" \
-            "-DLICHII_SRC_COMPILE_OPTIONS=$src_flags"
+            "-DLICHII_SRC_COMPILE_OPTIONS=$src_flags" || [ $? = 3 ]
 
       - name: Configure macOS
         if: startsWith(matrix.platform, 'macos')
         shell: bash
         run: |
           set -euo pipefail
-          probe_args=()
-          if [ -s "$RUNNER_TEMP/cmake-probes.cmake" ]; then
-            probe_args=(-C "$RUNNER_TEMP/cmake-probes.cmake")
-          fi
-          cmake ${probe_args[@]+"${probe_args[@]}"} -S . -B build/release -G Ninja \
+          tools/configure/configure.sh "$RUNNER_TEMP/cmake-probes.cmake" build/release -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=OFF \
             -DLICHII_TESTS=OFF \
@@ -737,14 +725,7 @@ jobs:
             -DLICHII_BUILD_PLATFORM=${{ matrix.platform }} \
             -DUSE_DISCORD_PRESENCE=ON \
             -DUSE_CCACHE=ON \
-            -DLICHII_SRC_COMPILE_OPTIONS=-gline-tables-only
-
-      - name: Export CMake feature probes
-        if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          if command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then py=python; else py=python3; fi
-          "$py" tools/ci/cmake_probe_cache.py build/release/CMakeCache.txt "$RUNNER_TEMP/cmake-probes.cmake"
+            -DLICHII_SRC_COMPILE_OPTIONS=-gline-tables-only || [ $? = 3 ]
 
       - name: Save CMake feature probes
         if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'

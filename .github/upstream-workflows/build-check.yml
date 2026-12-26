@@ -241,11 +241,7 @@ jobs:
 
       - name: Configure production and tests
         run: |
-          probe_args=()
-          if [ -s "$RUNNER_TEMP/cmake-probes.cmake" ]; then
-            probe_args=(-C "$RUNNER_TEMP/cmake-probes.cmake")
-          fi
-          cmake ${probe_args[@]+"${probe_args[@]}"} -S . -B build -G Ninja \
+          tools/configure/configure.sh "$RUNNER_TEMP/cmake-probes.cmake" build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=gcc-13 \
             -DCMAKE_CXX_COMPILER=g++-13 \
@@ -269,12 +265,6 @@ jobs:
             -DUSE_FASTER_LINKER=ON \
             "-DCMAKE_AUTOMOC_EXECUTABLE=$GITHUB_WORKSPACE/tools/moc-cache/moc_cache.py" \
             -DUSE_CCACHE=ON
-
-      - name: Export CMake feature probes
-        if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
-        run: |
-          if command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then py=python; else py=python3; fi
-          "$py" tools/ci/cmake_probe_cache.py build/CMakeCache.txt "$RUNNER_TEMP/cmake-probes.cmake"
 
       - name: Save CMake feature probes
         if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
@@ -387,6 +377,9 @@ jobs:
         run: |
           python3 tools/nx2/test_thread_worker_wake.py
           python3 -I tools/nx2/thread_worker_wake.py --cxx g++-13
+
+      - name: Test configuring with stored answers
+        run: python3 -B tools/configure/test_configure.py
 
       - name: Test offline RADV shader checks
         run: python3 tools/nx2/radv_offline/test_checks.py
@@ -729,11 +722,7 @@ jobs:
 
       - name: Configure production and tests
         run: |
-          probe_args=()
-          if [ -s "$RUNNER_TEMP/cmake-probes.cmake" ]; then
-            probe_args=(-C "$(cygpath -m "$RUNNER_TEMP/cmake-probes.cmake")")
-          fi
-          cmake ${probe_args[@]+"${probe_args[@]}"} -S . -B build -G Ninja \
+          tools/configure/configure.sh "$RUNNER_TEMP/cmake-probes.cmake" build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             "-DCMAKE_C_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
             "-DCMAKE_CXX_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
@@ -758,12 +747,6 @@ jobs:
             "-DCMAKE_AUTOMOC_EXECUTABLE=$(cygpath -m "$GITHUB_WORKSPACE/tools/moc-cache/moc_cache.cmd")" \
             -DCMAKE_AUTOGEN_COMMAND_LINE_LENGTH_MAX=1 \
             -DUSE_CCACHE=ON
-
-      - name: Export CMake feature probes
-        if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
-        run: |
-          if command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then py=python; else py=python3; fi
-          "$py" tools/ci/cmake_probe_cache.py build/CMakeCache.txt "$RUNNER_TEMP/cmake-probes.cmake"
 
       - name: Save CMake feature probes
         if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
