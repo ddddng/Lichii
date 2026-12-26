@@ -5,12 +5,8 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
+  build:
+    runs-on: windows-2022
     timeout-minutes: 90
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -169,12 +165,37 @@ jobs:
         env:
           CCACHE_COMPILERCHECK: string:${{ hashFiles('tools/windows/install-llvm.ps1') }}
         run: cmake --build build --parallel --target qt_window_frame_tests
+      - name: Collect
+        run: |
+          mkdir pkg
+          cp "$(find build -name 'qt_window_frame_tests.exe' | head -1)" pkg/
+          "$QT_ROOT_DIR/bin/windeployqt.exe" --release pkg/qt_window_frame_tests.exe
+          cp build/bin/*.dll pkg/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg
+          path: pkg
+  probe:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: pkg
       - name: Probe
         run: |
           mkdir -p shots && cd shots
           cmd //c ver
-          exe=$(find ../build -name 'qt_window_frame_tests.exe' | head -1)
-          "$exe" | tee log.txt || true
+          ../pkg/qt_window_frame_tests.exe 2>&1 | tee log.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

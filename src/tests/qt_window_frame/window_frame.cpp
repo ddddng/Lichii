@@ -545,7 +545,7 @@ private slots:
         QFETCH(bool, surface);
         QFETCH(bool, dark);
         const QByteArray tag = QTest::currentDataTag();
-        const auto name = [&tag](const char* step) { return tag + " " + step; };
+        const auto name = [&tag](const char* step) -> QByteArray { return tag + " " + step; };
         TestClientFrameWindow window;
         window.resize(640, 480);
         window.move(120, 120);
