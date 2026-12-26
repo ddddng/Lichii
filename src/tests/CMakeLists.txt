@@ -162,6 +162,7 @@ add_executable(tests
     core/guest_service_stop.cpp
     core/nx2_web_applet.cpp
     core/swkbd_config_140010.cpp
+    core/scoped_system_test_context.cpp
     core/system_test_context.cpp
     core/kernel_start_commits.h
     core/system_test_context.h
@@ -884,6 +885,7 @@ if (NOT ANDROID)
 
     # Its own program, because it starts and stops SDL's joysticks.
     add_executable(two_controllers_tests
+        core/scoped_system_test_context.cpp
         input_common/two_controllers.cpp
         ../lichii/util/controller_auto_assign.cpp)
     target_link_libraries(two_controllers_tests PRIVATE common core frontend_common hid_core
