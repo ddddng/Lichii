@@ -19,7 +19,6 @@
 
 #include "common/common_types.h"
 #include "common/logging.h"
-#include "common/settings.h"
 #include "video_core/fsr4_support.h"
 #include "video_core/vulkan_common/descriptor_limits.h"
 #include "video_core/vulkan_common/device_buffer_pool.h"
