@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cstdlib>
 #include <cstdio>
 #include <mutex>
@@ -292,6 +293,8 @@ bool DmaPusher::QueueSnapshotCopy(CommandList& list, u64 now) {
     }
     list.copy_job = number;
     list.snapshot_suspensions = now;
+    list.copied_at = std::chrono::steady_clock::now();
+    list.copied_from = 0;
     // The copy covers them.
     list.deferred_entries.clear();
     return true;
@@ -301,6 +304,9 @@ namespace {
 
 static_assert(DmaPusher::DmaRegisterCount == Engines::MaxwellDMA::RegisterCount);
 static_assert(DmaPusher::InlineToMemoryRegisterCount == Engines::KeplerMemory::Regs::NUM_REGS);
+
+/// The first method KeplerCompute has no register for (native_registers).
+constexpr u32 ComputeMethodEnd = 0x1000;
 
 bool IsUnsupportedFermi2DMethod(Engines::EngineTypes type, u32 method) {
     return type == Engines::EngineTypes::Fermi2D && method >= Engines::Fermi2D::Regs::NUM_REGS;
@@ -868,7 +874,9 @@ size_t DmaPusher::ProcessCommands(std::span<const CommandHeader> commands, size_
     auto& split = VideoCommon::GpuSplit::Get();
     const bool split_active = split.Active();
     const bool split_front_macros = split_active && split.FrontMacros();
-    for (size_t index = 0; index < commands.size();) {
+    size_t index = 0;
+    const ParseScope parse_scope{*this, commands, word_offset, index, source};
+    while (index < commands.size()) {
         // Data word of methods command
         if (dma_state.method_count && dma_state.non_incrementing) {
             auto const& command_header = commands[index]; //must ref (MUltiMethod re)
@@ -1217,6 +1225,10 @@ void DmaPusher::CallMethod(u32 argument) {
         if (IsUnsupportedFermi2DMethod(engine_type, dma_state.method)) {
             return;
         }
+        if (engine_type == Engines::EngineTypes::KeplerCompute &&
+            dma_state.method >= ComputeMethodEnd) [[unlikely]] {
+            ReportBadCommands("compute method out of range");
+        }
         if (engine_type == Engines::EngineTypes::Maxwell3D && split.Active() &&
             split.FrontMacros()) {
             auto* const maxwell3d = static_cast<Engines::Maxwell3D*>(subchannel);
@@ -1287,6 +1299,10 @@ void DmaPusher::CallMultiMethod(const u32* base_start, u32 num_methods) {
         const auto engine_type = subchannel_type[dma_state.subchannel];
         if (IsUnsupportedFermi2DMethod(engine_type, dma_state.method)) {
             return;
+        }
+        if (engine_type == Engines::EngineTypes::KeplerCompute &&
+            dma_state.method >= ComputeMethodEnd) [[unlikely]] {
+            ReportBadCommands("compute method out of range");
         }
         if (engine_type == Engines::EngineTypes::Maxwell3D && split.Active() &&
             split.FrontMacros()) {
@@ -1438,6 +1454,8 @@ void DmaPusher::RefreshSnapshot(CommandList& list, u64 now, size_t first_entry) 
     // An older job of the copier (queued at an earlier resume) still writes these words.
     WaitForCopyJob(list);
     list.snapshot_suspensions = now;
+    list.copied_at = std::chrono::steady_clock::now();
+    list.copied_from = first_entry;
     for (size_t i = first_entry; i < list.command_lists.size() && i < list.submitted_offsets.size();
          ++i) {
         const CommandListHeader& entry = list.command_lists[i];
@@ -1452,6 +1470,7 @@ void DmaPusher::RefreshSnapshot(CommandList& list, u64 now, size_t first_entry) 
 }
 
 void DmaPusher::RefreshDeferredEntries(CommandList& list) {
+    list.copied_at = std::chrono::steady_clock::now();
     for (const u32 i : list.deferred_entries) {
         if (i >= list.command_lists.size() || i >= list.submitted_offsets.size()) {
             continue;
@@ -1801,6 +1820,7 @@ bool DmaPusher::FlushGpuWrittenCommands(GPUVAddr address, size_t size) {
 }
 
 void DmaPusher::ReportUnboundSubchannel() {
+    ReportBadCommands("unbound subchannel");
     // Methods sent to a subchannel with no engine (no SetObject yet) are dropped.
     static std::atomic<u32> reported{};
     if (reported.fetch_add(1) < 8) {

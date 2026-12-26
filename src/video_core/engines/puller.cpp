@@ -440,6 +440,7 @@ bool Puller::ResumeAcquire(DmaPusher& dma_pusher) {
     if (pending_acquire) {
         pending_acquire.reset();
         dma_pusher.suspensions.fetch_add(1, std::memory_order_release);
+        dma_pusher.NoteAcquireResumed();
         Nx2SemaphoreWaiters::Get().Remove(this);
     }
     return true;
@@ -600,6 +601,7 @@ void Puller::ProcessSemaphoreTriggerMethod(DmaPusher& dma_pusher) {
             LOG_ERROR(HW_GPU, "Invalid semaphore operation {}", static_cast<u32>(op));
             return;
         }
+        dma_pusher.NoteAcquire(acquire);
         VideoCommon::Nx2Profile::Add(VideoCommon::Nx2Profile::Counter::AcquireChecks, 1);
         auto& stats = VideoCommon::g_acquire_stats;
         u64 release = 0;
@@ -855,6 +857,7 @@ void Puller::CallPullerMethod(DmaPusher& dma_pusher, const MethodCall& method_ca
     }
     default:
         LOG_ERROR(HW_GPU, "Special puller engine method {:X} not implemented", method);
+        DmaPusher::ReportBadCommands("unknown host method");
         if (static bool dumped = false; g_nx2_ampere && !dumped) {
             dumped = true;
             dma_pusher.DumpCurrentEntry("unknown host method");
