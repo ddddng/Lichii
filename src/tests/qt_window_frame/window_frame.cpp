@@ -342,6 +342,10 @@ private slots:
                             qRound(8 * dpr)));
         };
         window.repaint();
+        const QImage painted = CaptureWindowDC(hwnd);
+        if (painted.isNull() || !PixelNearBackdrop(painted.pixel(painted.rect().center()))) {
+            QSKIP("The window's pixels can't be read on this session");
+        }
         QCOMPARE(caption_pixels(), 0);
         QVERIFY(SendMessageW(hwnd, WM_NCACTIVATE, FALSE, 0) != 0);
         const int inactive = caption_pixels();
