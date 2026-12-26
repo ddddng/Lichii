@@ -256,9 +256,6 @@ jobs:
       - name: Test debug adapter
         run: python3 tools/nx2/test_debug_mcp.py
 
-      - name: Test configuring with stored answers
-        run: python3 -B tools/configure/test_configure.py
-
       # docs/nx2/gpu-trace.md: the corpus replays headless on Mesa's CPU Vulkan driver.
       - name: Replay GPU traces on lavapipe
         run: |
@@ -276,6 +273,9 @@ jobs:
         run: |
           python3 tools/nx2/test_thread_worker_wake.py
           python3 -I tools/nx2/thread_worker_wake.py --cxx g++-13
+
+      - name: Test configuring with stored answers
+        run: python3 -B tools/configure/test_configure.py
 
       - name: Test offline RADV shader checks
         run: python3 tools/nx2/radv_offline/test_checks.py
