@@ -50,6 +50,7 @@
 #include "video_core/nx2_list_macro_trace.h"
 #include "video_core/query_dma.h"
 #include "video_core/rasterizer_interface.h"
+#include "video_core/video_core.h"
 
 namespace Tegra {
 
@@ -247,7 +248,10 @@ private:
 
     static void Copy(const Job& job) {
         CommandList& list = *job.list;
-        list.copied_at = std::chrono::steady_clock::now();
+        if (VideoCore::g_reports_bad_commands.load(std::memory_order_relaxed)) {
+            list.copied_at = std::chrono::steady_clock::now();
+            list.copied_from = 0;
+        }
         for (size_t i = 0; i < list.command_lists.size() && i < list.submitted_offsets.size();
              ++i) {
             const CommandListHeader& entry = list.command_lists[i];
@@ -296,7 +300,6 @@ bool DmaPusher::QueueSnapshotCopy(CommandList& list, u64 now) {
     }
     list.copy_job = number;
     list.snapshot_suspensions = now;
-    list.copied_from = 0;
     // The copy covers them.
     list.deferred_entries.clear();
     return true;
@@ -877,7 +880,10 @@ size_t DmaPusher::ProcessCommands(std::span<const CommandHeader> commands, size_
     const bool split_active = split.Active();
     const bool split_front_macros = split_active && split.FrontMacros();
     size_t index = 0;
-    const ParseScope parse_scope{*this, commands, word_offset, index, source};
+    std::optional<ParseScope> parse_scope;
+    if (VideoCore::g_reports_bad_commands.load(std::memory_order_relaxed)) {
+        parse_scope.emplace(*this, commands, word_offset, index, source);
+    }
     while (index < commands.size()) {
         // Data word of methods command
         if (dma_state.method_count && dma_state.non_incrementing) {
@@ -1457,8 +1463,10 @@ void DmaPusher::RefreshSnapshot(CommandList& list, u64 now, size_t first_entry) 
     WaitForCopyJob(list);
     SampleGates(list);
     list.snapshot_suspensions = now;
-    list.copied_at = std::chrono::steady_clock::now();
-    list.copied_from = first_entry;
+    if (VideoCore::g_reports_bad_commands.load(std::memory_order_relaxed)) {
+        list.copied_at = std::chrono::steady_clock::now();
+        list.copied_from = first_entry;
+    }
     for (size_t i = first_entry; i < list.command_lists.size() && i < list.submitted_offsets.size();
          ++i) {
         const CommandListHeader& entry = list.command_lists[i];
@@ -1565,7 +1573,6 @@ void DmaPusher::RefreshBehindGate(CommandList& list, u64 now, size_t first_entry
 }
 
 void DmaPusher::RefreshDeferredEntries(CommandList& list) {
-    list.mapped_copied_at = std::chrono::steady_clock::now();
     for (const u32 i : list.deferred_entries) {
         if (i >= list.command_lists.size() || i >= list.submitted_offsets.size()) {
             continue;
@@ -1578,7 +1585,10 @@ void DmaPusher::RefreshDeferredEntries(CommandList& list) {
         memory_manager.ReadBlockUnsafe(entry.addr, list.submitted_words.data() + offset,
                                        entry.size * sizeof(u32));
     }
-    list.mapped_entries = std::move(list.deferred_entries);
+    if (VideoCore::g_reports_bad_commands.load(std::memory_order_relaxed)) {
+        list.mapped_copied_at = std::chrono::steady_clock::now();
+        list.mapped_entries = std::move(list.deferred_entries);
+    }
     list.deferred_entries.clear();
 }
 

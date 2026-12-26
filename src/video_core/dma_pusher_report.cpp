@@ -14,6 +14,7 @@
 #include "video_core/dma_pusher.h"
 #include "video_core/memory_manager.h"
 #include "video_core/nx2.h"
+#include "video_core/video_core.h"
 
 namespace Tegra {
 
@@ -76,12 +77,15 @@ DmaPusher::ParseScope::~ParseScope() {
 }
 
 void DmaPusher::NoteAcquire(const Engines::Puller::PendingAcquire& acquire) {
+    if (!VideoCore::g_reports_bad_commands.load(std::memory_order_relaxed)) {
+        return;
+    }
     recent_acquires[acquire_count++ % recent_acquires.size()] = {
         .address = acquire.address, .value = acquire.value, .reached = acquire.since};
 }
 
 void DmaPusher::NoteAcquireResumed() {
-    if (acquire_count != 0) {
+    if (acquire_count != 0 && VideoCore::g_reports_bad_commands.load(std::memory_order_relaxed)) {
         recent_acquires[(acquire_count - 1) % recent_acquires.size()].resumed = Clock::now();
     }
 }

@@ -303,7 +303,8 @@ public:
     void DumpCurrentEntry(const char* reason);
     /// Switch 2: logs once per session how the command list this thread parses came to hold
     /// commands that make no sense: its position and age, whether its words changed since, the
-    /// channel's last waits and the lists before it. Does nothing on other threads.
+    /// channel's last waits and the lists before it. Does nothing on other threads, nor in stable
+    /// builds (VideoCore::g_reports_bad_commands).
     static void ReportBadCommands(std::string_view what);
     /// A new session may report again.
     static void ResetBadCommandsReport();

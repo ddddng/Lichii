@@ -29,6 +29,7 @@
 #include "video_core/gpu_split.h"
 #include "video_core/memory_manager.h"
 #include "video_core/nx2.h"
+#include "video_core/video_core.h"
 
 namespace Tegra {
 
@@ -38,6 +39,9 @@ struct BadCommandsTestAccess {
     }
     static const std::vector<std::string>& Report() {
         return DmaPusher::bad_commands_report;
+    }
+    static bool KeptAnything(const DmaPusher& pusher) {
+        return pusher.parse_count != 0 || pusher.acquire_count != 0;
     }
 };
 
@@ -77,8 +81,10 @@ TEST_CASE("Bad commands are reported once with what led to them", "[video_core][
     Tegra::DmaPusher pusher{system, memory, channel};
     pusher.BindRasterizer(&rasterizer);
     const bool ampere = Tegra::g_nx2_ampere.exchange(true);
+    const bool enabled = VideoCore::g_reports_bad_commands.exchange(true);
     SCOPE_EXIT {
         Tegra::g_nx2_ampere.store(ampere);
+        VideoCore::g_reports_bad_commands.store(enabled);
     };
     using Access = Tegra::BadCommandsTestAccess;
     Tegra::DmaPusher::ResetBadCommandsReport();
@@ -160,6 +166,32 @@ TEST_CASE("Bad commands are reported once with what led to them", "[video_core][
         submit(commands + 5 * sizeof(u32), 2);
         run();
         CHECK(reports("of list 0x101014+0x2 (snapshot"));
+    }
+    SECTION("not in a stable build, which keeps nothing for it either") {
+        const bool stable = GENERATE(true, false);
+        VideoCore::g_reports_bad_commands.store(!stable);
+        submit(commands, static_cast<u32>(wait.size()));
+        run();
+        write(commands + 5 * sizeof(u32), std::array{unbound, 0x1234U});
+        write(semaphore, std::array{1U});
+        run();
+        REQUIRE_FALSE(pusher.HasPendingAcquire());
+        CHECK(Access::Report().empty() == stable);
+        CHECK(Access::KeptAnything(pusher) != stable);
+
+        Tegra::CommandList list{1};
+        list.command_lists[0].addr.Assign(commands);
+        list.command_lists[0].size.Assign(2);
+        list.submitted_offsets = {0};
+        list.submitted_words.resize(2);
+        list.deferred_entries = {0};
+        pusher.RefreshDeferredEntries(list);
+        pusher.RefreshSnapshot(list, 0);
+        const std::chrono::steady_clock::time_point never{};
+        CHECK((list.copied_at == never) == stable);
+        CHECK((list.mapped_copied_at == never) == stable);
+        CHECK(list.mapped_entries.empty() == stable);
+        CHECK(list.deferred_entries.empty());
     }
     SECTION("when an old copy runs") {
         write(commands, std::array{unbound, 0x1234U});
