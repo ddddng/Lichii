@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 Lichii Emulator Project
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Prepares an Ubuntu 24.04 machine and builds Lichii with a compiler cache that every checkout
+# Prepares an Ubuntu 24.04 machine that has uv and builds Lichii with a compiler cache that every checkout
 # on the machine shares.
 #
 #   tools/dev-build.sh                 install what is missing, configure, build `tests`
@@ -38,7 +38,8 @@ packages="autoconf gcc-13 g++-13 git glslang-tools libglu1-mesa-dev libegl-dev
 
 install_deps() {
     # shellcheck disable=SC2086
-    if ! dpkg -s $packages >/dev/null 2>&1; then
+    if ! states=$(dpkg-query -W -f='${db:Status-Status}\n' $packages 2>/dev/null) ||
+        echo "$states" | grep -qvx installed; then
         sudo apt-get update -qq
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             $packages >/dev/null
