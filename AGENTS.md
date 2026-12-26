@@ -109,6 +109,7 @@ Users report game bugs with Lichii logs (`eden_log.txt`, `eden_log.txt.old`). Ea
 | 0100000000001000 | HOME Menu |
 | 0100000000001009 | Mii editor applet |
 | 01008EC006BE2000 | Art of Balance (Switch 1) |
+| 0100755004608000 | Arcade Archives MARIO BROS. (Switch 1) |
 | 0400D1E0237CC000 | Monster Hunter Stories 3: Twisted Reflection |
 | 0100A3D008C5C000 | Pokémon Scarlet (Switch 1) |
 | 0400A3D008C5C000 | Pokémon Scarlet - Nintendo Switch 2 Edition |
@@ -132,7 +133,6 @@ Users report game bugs with Lichii logs (`eden_log.txt`, `eden_log.txt.old`). Ea
 | 0400208024DFE000 | MY HERO ACADEMIA: All's Justice |
 | 01007CD01FAE0000 | BAKERU (Switch 1) |
 | 010027502A090000 | SUNSOFT is Back! 2 (Switch 1) |
-| 0100755004608000 | Arcade Archives MARIO BROS. (Switch 1) |
 | 0100704020A44000 | Arcade Archives THE OUTFOXIES (Switch 1) |
 | 0100CE60261E4000 | Arcade Archives QUESTER (Switch 1) |
 | 010046F022B3A000 | Arcade Archives RIDGE RACER (Switch 1) |
@@ -212,4 +212,4 @@ GPU traces, shader caches, shader and RADV dumps, macro captures and bug bundles
 ## Toggles and merging
 
 - Experiment switches (env flags that pick between candidate fixes) never merge to nx2. A proven fix ships as unconditional behaviour, and a disproven one is dropped.
-- Diagnostic tools (frame dump, `EDEN_NX2_REJECT_HASH`, traces, the debug server) stay in nx2, off unless their variable is set.
+- Diagnostic tools (frame dump, `EDEN_NX2_REJECT_HASH`, traces, the debug server) stay in nx2, off unless their variable is set. Exception: the stall recording is always on, but not in stable builds.

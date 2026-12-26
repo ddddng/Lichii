@@ -88,6 +88,7 @@ add_executable(tests
     core/nvhost_ctrl_escalated_wait.cpp
     core/nvmap_device_share.cpp
     core/nx2_closed_session_mappings.cpp
+    core/nx2_copyright_picture.cpp
     core/nx2_queued_release_teardown.cpp
     core/nx2_fence_action.cpp
     core/nx2_frame_interval.cpp
@@ -310,6 +311,7 @@ add_executable(tests
     hid_core/jcms.cpp
     hid_core/nmouse.cpp
     hid_core/npad_assignment.cpp
+    hid_core/npad_system_ext_style.cpp
     hid_core/second_button_binding.cpp
     hid_core/sensor_info.cpp
     hid_core/joycon2link_reconnect_replay.cpp
