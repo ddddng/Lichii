@@ -4761,6 +4761,10 @@ void MainWindow::OnGameListDumpRomFS(u64 program_id, const std::string& game_pat
                                        installed};
         romfs = pm.PatchRomFS(base_nca.get(), base_nca->GetRomFS(), type, packed_update_raw, false);
     }
+    if (romfs == nullptr) {
+        failed();
+        return;
+    }
 
     const auto dump_dir =
         choice->target == DumpRomFSTarget::Normal
