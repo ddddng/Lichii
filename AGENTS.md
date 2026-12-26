@@ -200,6 +200,7 @@ GPU traces, shader caches, shader and RADV dumps, macro captures and bug bundles
 - Hard fixes (emulation, shaders, GPU): the current GPT Astra at high reasoning.
 - When an Astra subagent can't find the cause, switch that subagent to the current Claude Opus at high reasoning.
 - The main thread (Opus) orchestrates and reviews.
+- Don't wait for a GitHub run in a shell loop (`gh run watch`, `sleep`): the machine stays awake and is paid for until it ends. Checks on your own pull request wake you, so end the turn. For any other run, subscribe to its branch's `workflow_run` event.
 
 ## Builds
 
