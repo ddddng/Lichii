@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3]
+        machine: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -242,7 +242,7 @@ jobs:
           key: gcc13-qt683-${{ runner.os }}-${{ github.sha }}
 
       - name: Measure
-        run: tools/ci/measure_shards.sh "$(nproc)" 3
+        run: tools/ci/measure_shards.sh "$(nproc)" 2
 
       - name: Keep the logs
         if: always()
@@ -257,7 +257,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3]
+        machine: [1, 2, 3, 4]
     runs-on: windows-2022
     timeout-minutes: 120
     permissions:
@@ -532,7 +532,7 @@ jobs:
           key: ${{ steps.renhdrum-cache.outputs.cache-primary-key }}
 
       - name: Measure
-        run: tools/ci/measure_shards.sh "$NUMBER_OF_PROCESSORS" 3
+        run: tools/ci/measure_shards.sh "$NUMBER_OF_PROCESSORS" 2
 
       - name: Keep the logs
         if: always()

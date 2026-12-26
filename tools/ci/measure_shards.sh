@@ -18,9 +18,6 @@ one() { # name shards jobs round
 }
 for i in $(seq "$rounds"); do
     one old 4 "$cpus" "$i"
-    one new 16 $((cpus * 2)) "$i-1"
-    one new 16 $((cpus * 2)) "$i-2"
-    one new 16 $((cpus * 2)) "$i-3"
-    [ "$i" -le 2 ] && one more 16 $((cpus * 3)) "$i"
+    for n in 1 2 3 4 5; do one new 16 $((cpus * 2)) "$i-$n"; done
 done
 cat ../measure/results.txt
