@@ -23,10 +23,12 @@
 #include "core/frontend/emu_window.h"
 #include "core/frontend/graphics_context.h"
 #include "core/hle/service/am/applet_manager.h"
+#include "core/hle/service/ldn/lan_protocol.h"
 #include "core/hle/service/server_manager.h"
 #include "core/hle/service/sm/sm.h"
 #include "core/hle/service/sockets/bsd.h"
 #include "core/internal_network/network.h"
+#include "core/internal_network/network_interface.h"
 #include "core/internal_network/sockets.h"
 #include "tests/audio_core/sysmix_test_context.h"
 #include "tests/core/system_test_context.h"
@@ -47,8 +49,8 @@ public:
     }
 };
 
-/// An NRO that binds a UDP socket to the port on 127.0.0.1 through bsd:u, then sleeps in a loop
-/// without ever closing it.
+/// An NRO that starts Wireless Play through ldn:u and binds a UDP socket to the port on 127.0.0.1
+/// through bsd:u, then sleeps in a loop without ever leaving Wireless Play or closing the socket.
 std::vector<u8> BindingNro(u16 port) {
     std::vector<u8> nro(0x3000);
     const auto put = [&nro](size_t offset, u32 value) {
@@ -61,14 +63,24 @@ std::vector<u8> BindingNro(u16 port) {
         put(0x20 + segment * 8, segment * 0x1000);
         put(0x24 + segment * 8, 0x1000);
     }
-    constexpr std::array<u32, 35> code{
+    constexpr std::array<u32, 45> code{
         0x1000fc13, // adr x19, #0x2000
         0xd53bd074, // mrs x20, tpidrro_el0
         0xaa1303e1, // mov x1, x19
         0xd40003e1, // svc #0x1f (ConnectToNamedPort)
         0x2a0103f5, // mov w21, w1
+        0x2a0103f6, // mov w22, w1
         0x91040269, // add x9, x19, #0x100
-        0x94000014, // bl send
+        0x9400001d, // bl send
+        0x91140269, // add x9, x19, #0x500
+        0x9400001b, // bl send
+        0xb9400e95, // ldr w21, [x20, #0xc] (the ldn:u session)
+        0x91180269, // add x9, x19, #0x600
+        0x94000018, // bl send
+        0xb9400e95, // ldr w21, [x20, #0xc] (the IUserLocalCommunicationService session)
+        0x911c0269, // add x9, x19, #0x700
+        0x94000015, // bl send
+        0x2a1603f5, // mov w21, w22 (the sm: session)
         0x91080269, // add x9, x19, #0x200
         0x94000012, // bl send
         0xb9400e95, // ldr w21, [x20, #0xc] (the bsd:u session)
@@ -122,6 +134,12 @@ std::vector<u8> BindingNro(u16 port) {
     message(0x2300, {Request, 11, 0, 0, Sfci, 0, 2, 0, 2, 2, 17});
     // bsd:u Bind(fd, address), whose fd and buffer address the code fills in
     message(0x2400, {Request | 1 << 20, 9, 16, 0, 0, 0, 0, 0, Sfci, 0, 13, 0, 0});
+    // sm: GetService "ldn:u"
+    message(0x2500, {Request, 10, 0, 0, Sfci, 0, 1, 0, 0x3a6e646c, 0x75});
+    // ldn:u CreateUserLocalCommunicationService
+    message(0x2600, {Request, 8, 0, 0, Sfci, 0, 0, 0});
+    // IUserLocalCommunicationService Initialize, which sends the process id
+    message(0x2700, {Request, 0x8000000a, 1, 0, 0, 0, 0, 0, Sfci, 0, 400, 0});
     return nro;
 }
 
@@ -142,6 +160,15 @@ u16 WaitForBoundPort(Core::System& system) {
     return 0;
 }
 
+/// Whether this PC can take the port Wireless Play listens on.
+bool HostCanListenForLan(Network::IPv4Address ip) {
+    Network::Socket socket;
+    return socket.Initialize(Network::Domain::INET, Network::Type::STREAM,
+                             Network::Protocol::TCP) == Network::Errno::SUCCESS &&
+           socket.Bind({Network::Domain::INET, ip, Service::LDN::LanPort}) ==
+               Network::Errno::SUCCESS;
+}
+
 bool HostCanBind(u16 port) {
     Network::Socket socket;
     return socket.Initialize(Network::Domain::INET, Network::Type::DGRAM, Network::Protocol::UDP) ==
@@ -151,13 +178,16 @@ bool HostCanBind(u16 port) {
 
 } // namespace
 
-TEST_CASE("Stopping a game closes the sockets it left open", "[core][sockets]") {
+TEST_CASE("Stopping a game in Wireless Play closes the sockets it left open", "[core][sockets]") {
     ScopedSystemTestContext environment;
     const bool airplane_mode = Settings::values.airplane_mode.GetValue();
+    const bool lan_play = Settings::values.lan_play.GetValue();
     SCOPE_EXIT {
         Settings::values.airplane_mode.SetValue(airplane_mode);
+        Settings::values.lan_play.SetValue(lan_play);
     };
     Settings::values.airplane_mode.SetValue(false);
+    Settings::values.lan_play.SetValue(true);
     Settings::values.use_multi_core.SetValue(true);
     Settings::values.renderer_backend.SetValue(Settings::RendererBackend::Null);
     Settings::values.sink_id.SetValue(Settings::AudioEngine::Null);
@@ -181,9 +211,17 @@ TEST_CASE("Stopping a game closes the sockets it left open", "[core][sockets]") 
         system.Run();
         const u16 bound = WaitForBoundPort(system);
         const bool taken = bound != 0 && !HostCanBind(bound);
+        // Without a network adapter there is no Wireless Play.
+        const auto adapter = Network::GetSelectedNetworkInterface();
+        const bool in_wireless_play = Network::IsDirectLanActive();
         system.ShutdownMainProcess();
         REQUIRE(bound != 0);
         CHECK(taken);
+        CHECK(in_wireless_play == adapter.has_value());
+        CHECK_FALSE(Network::IsDirectLanActive());
+        if (adapter) {
+            CHECK(HostCanListenForLan(Network::TranslateIPv4(adapter->ip_address)));
+        }
         return bound;
     };
 
