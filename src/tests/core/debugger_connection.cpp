@@ -9,7 +9,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/core.h"
+#include "core/core_timing.h"
 #include "core/debugger/debugger.h"
+#include "core/hle/kernel/k_process.h"
+#include "core/hle/kernel/k_thread.h"
+#include "core/hle/kernel/kernel.h"
 #include "tests/core/system_test_context.h"
 
 using boost::asio::ip::tcp;
@@ -63,4 +67,34 @@ TEST_CASE("The GDB stub turns a client away when no process is left", "[core][de
     CHECK(ConnectAndWait(server) == boost::asio::error::eof);
     // It still answers the next one.
     CHECK(ConnectAndWait(server) == boost::asio::error::eof);
+}
+
+// The server listens before the game's first thread exists.
+TEST_CASE("The GDB stub turns a client away when the process has no threads", "[core][debugger]") {
+    ScopedSystemTestContext environment;
+    Core::System system;
+    system.Initialize();
+    auto& kernel = system.Kernel();
+    Kernel::KThread host{kernel};
+    REQUIRE(Kernel::KThread::InitializeDummyThread(system, &host, nullptr).IsSuccess());
+    kernel.SetCurrentEmuThread(&host);
+    REQUIRE(kernel.Initialize().IsSuccess());
+    auto* const process = Kernel::KProcess::Create(kernel);
+    REQUIRE(process->Initialize(kernel, Kernel::Svc::CreateProcessParameter{},
+                                kernel.GetSystemResourceLimit(), false)
+                .IsSuccess());
+    Kernel::KProcess::Register(kernel, process);
+    kernel.AppendNewProcess(process);
+    {
+        const auto server = FreePort();
+        Core::Debugger debugger{system, server.port()};
+        CHECK(ConnectAndWait(server) == boost::asio::error::eof);
+    }
+
+    kernel.RemoveProcess(process);
+    process->Close(kernel);
+    system.CoreTiming().ClearPendingEvents();
+    CHECK(kernel.Shutdown());
+    kernel.SetCurrentEmuThread(nullptr);
+    kernel.UnregisterKernelObject(&host);
 }
