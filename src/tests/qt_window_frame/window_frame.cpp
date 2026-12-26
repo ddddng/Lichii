@@ -344,6 +344,49 @@ private slots:
     }
 
 #ifdef Q_OS_WIN
+    void KeepsWindowsCaptionOffAnInactiveWindow() {
+        TestClientFrameWindow window;
+        window.resize(640, 360);
+        window.move(120, 120);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto hwnd = reinterpret_cast<HWND>(window.internalWinId());
+        // Leave the frame to Windows' own painting, as after borderless fullscreen.
+        const auto policy = DWMNCRP_DISABLED;
+        QVERIFY(SUCCEEDED(
+            DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy))));
+        QVERIFY(SetWindowRgn(hwnd, nullptr, TRUE));
+        QTest::qWait(100);
+
+        const auto buttons = window.WindowButtons();
+        QCOMPARE(buttons.size(), 3);
+        const QPoint center = buttons[1]->mapTo(&window, buttons[1]->rect().center());
+        const qreal dpr = window.devicePixelRatioF();
+        POINT cursor{qRound(center.x() * dpr), qRound(center.y() * dpr)};
+        ClientToScreen(hwnd, &cursor);
+        // The strip above the header's own buttons, where Windows paints its caption.
+        const auto caption_pixels = [&] {
+            const QImage shot = CaptureWindowDC(hwnd);
+            return CountNonBackdropBrightPixels(
+                shot, QRect(shot.width() / 2, qRound(8 * dpr), shot.width() / 2 - qRound(8 * dpr),
+                            qRound(8 * dpr)));
+        };
+        window.repaint();
+        const QImage painted = CaptureWindowDC(hwnd);
+        if (painted.isNull() || !PixelNearBackdrop(painted.pixel(painted.rect().center()))) {
+            QSKIP("The window's pixels can't be read on this session");
+        }
+        QCOMPARE(caption_pixels(), 0);
+        QVERIFY(SendMessageW(hwnd, WM_NCACTIVATE, FALSE, 0) != 0);
+        const int inactive = caption_pixels();
+        window.repaint();
+        SendMessageW(hwnd, WM_NCMOUSEMOVE, HTMAXBUTTON, MAKELPARAM(cursor.x, cursor.y));
+        const int hovered = caption_pixels();
+        SendMessageW(hwnd, WM_NCMOUSELEAVE, 0, 0);
+        QCOMPARE(inactive, 0);
+        QCOMPARE(hovered, 0);
+    }
+
     void SuppressesNativeCaptionPainting() {
         TestClientFrameWindow window;
         window.resize(640, 360);
