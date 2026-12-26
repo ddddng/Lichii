@@ -161,7 +161,10 @@ private:
         std::scoped_lock lk{connection_lock};
 
         // Find the process we are going to debug.
-        SetDebugProcess();
+        if (!SetDebugProcess()) {
+            LOG_WARNING(Debug_GDBStub, "No process is left to debug, closing the connection");
+            return;
+        }
 
         // Ensure everything is stopped.
         PauseEmulation();
@@ -331,8 +334,14 @@ private:
     }
 
 private:
-    void SetDebugProcess() {
-        debug_process = std::move(system.Kernel().GetProcessList().back());
+    /// Returns false when there is no process, as while a game shuts down.
+    bool SetDebugProcess() {
+        auto processes = system.Kernel().GetProcessList();
+        if (processes.empty()) {
+            return false;
+        }
+        debug_process = std::move(processes.back());
+        return true;
     }
 
     Kernel::KProcess::ThreadList& ThreadList() {
