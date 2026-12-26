@@ -46,11 +46,14 @@ install_deps() {
     # Ubuntu 24.04 has CMake 3.28; Lichii needs 3.31.
     if ! cmake --version | awk 'NR == 1 { split($3, v, "."); exit !(v[1] > 3 || v[2] >= 31) }'; then
         uv tool install -q 'cmake>=3.31,<4.3'
+        hash -r
     fi
     if [ ! -d "$qt/lib/cmake/Qt6" ]; then
-        # aqt writes its log into the working directory.
+        # aqt also writes a log into the working directory.
+        log=$(mktemp)
         (cd "${TMPDIR:-/tmp}" && uvx -q --from aqtinstall aqt install-qt linux desktop \
-            "$qt_version" linux_gcc_64 -m qtimageformats -O "$HOME/Qt" >/dev/null)
+            "$qt_version" linux_gcc_64 -m qtimageformats -O "$HOME/Qt" >"$log" 2>&1) ||
+            { cat "$log"; exit 1; }
     fi
 }
 
