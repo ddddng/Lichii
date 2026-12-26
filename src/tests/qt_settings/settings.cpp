@@ -16,6 +16,7 @@
 #include <QHelpEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLockFile>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -445,6 +446,12 @@ private slots:
             });
         };
         QVERIFY(message(QStringLiteral("Found a compatible Lossless.dll")));
+        QLockFile other_import(destination + QStringLiteral(".lock"));
+        QVERIFY(other_import.tryLock(0));
+        steam->click();
+        QVERIFY(!QFile::exists(destination));
+        QVERIFY(message(QStringLiteral("Another import is in progress")));
+        other_import.unlock();
         steam->click();
         QTRY_VERIFY(browse->isEnabled());
         QVERIFY(!steam->isEnabled());
@@ -485,11 +492,22 @@ private slots:
         enabled->checkbox->setChecked(false);
         enabled->checkbox->setChecked(true);
         QTRY_VERIFY(steam->isEnabled());
-        QTimer::singleShot(
-            0, &page, [] { QTest::keyClick(QApplication::activeModalWidget(), Qt::Key_Escape); });
+        bool locked_during_confirmation = false;
+        QTimer::singleShot(0, &page, [&] {
+            locked_during_confirmation = !other_import.tryLock(0) &&
+                                         other_import.error() == QLockFile::LockFailedError;
+            QTest::keyClick(QApplication::activeModalWidget(), Qt::Key_Escape);
+        });
         steam->click();
+        QVERIFY(locked_during_confirmation);
         QCOMPARE(QFileInfo(destination).size(), 3);
         QVERIFY(!QFile::exists(backup));
+        QVERIFY(other_import.tryLock(0));
+        steam->click();
+        QVERIFY(message(QStringLiteral("Another import is in progress")));
+        QCOMPARE(QFileInfo(destination).size(), 3);
+        QVERIFY(!QFile::exists(backup));
+        other_import.unlock();
         QTimer::singleShot(
             0, &page, [] { QTest::keyClick(QApplication::activeModalWidget(), Qt::Key_Return); });
         steam->click();

@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QLockFile>
 #include <QSaveFile>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -162,6 +163,21 @@ void Lsfg4Panel::Import(const QString& path) {
                            Tone::Error);
         return;
     }
+    // Keep inspection, confirmation, backup and replacement together across instances.
+    if (!QDir().mkpath(QFileInfo(destination).absolutePath())) {
+        status->SetMessage(tr("Could not create the model folder. Check folder permissions."),
+                           Tone::Error);
+        return;
+    }
+    QLockFile lock(destination + QStringLiteral(".lock"));
+    lock.setStaleLockTime(0); // The replacement dialog may stay open indefinitely.
+    if (!lock.tryLock(0)) {
+        status->SetMessage(lock.error() == QLockFile::LockFailedError
+                               ? tr("Another import is in progress. Try again when it finishes.")
+                               : tr("Could not lock the model file. Check folder permissions."),
+                           Tone::Error);
+        return;
+    }
     const QFileInfo target(destination);
     if (target.isSymLink()) {
         status->SetMessage(
@@ -197,7 +213,7 @@ void Lsfg4Panel::Import(const QString& path) {
     }
     QSaveFile output(destination);
     const auto size = static_cast<qint64>(bytes.size());
-    if (!QDir().mkpath(target.absolutePath()) || !output.open(QIODevice::WriteOnly) ||
+    if (!output.open(QIODevice::WriteOnly) ||
         output.write(reinterpret_cast<const char*>(bytes.data()), size) != size ||
         !output.commit()) {
         status->SetMessage(tr("Could not save Lossless.dll. Check the user folder permissions."),
