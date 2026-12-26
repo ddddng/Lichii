@@ -373,6 +373,12 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
         if (IsIconic(msg.hwnd)) {
             return false;
         }
+        // Windows 11 paints its caption here despite the -1 below once DWM leaves the frame to it,
+        // as after borderless fullscreen, and its maximize button again on every hover.
+        if (SuppressNonClientPaint(msg.hwnd)) {
+            *result = TRUE;
+            return true;
+        }
         // An lParam of -1 updates the activation state without repainting the non-client area.
         *result = DefWindowProcW(msg.hwnd, WM_NCACTIVATE, msg.wParam, -1);
         return true;
