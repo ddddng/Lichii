@@ -6,8 +6,6 @@
 
 namespace Shader {
 
-inline constexpr int TemporaryRecompile = 1;
-
 enum class Stage : u32 {
     VertexB,
     TessellationControl,
