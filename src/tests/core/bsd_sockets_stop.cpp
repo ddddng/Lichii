@@ -8,6 +8,8 @@
 #include <fstream>
 #include <initializer_list>
 #include <memory>
+#include <optional>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -21,10 +23,12 @@
 #include "core/frontend/emu_window.h"
 #include "core/frontend/graphics_context.h"
 #include "core/hle/service/am/applet_manager.h"
+#include "core/hle/service/server_manager.h"
 #include "core/hle/service/sm/sm.h"
 #include "core/hle/service/sockets/bsd.h"
 #include "core/internal_network/network.h"
 #include "core/internal_network/sockets.h"
+#include "tests/audio_core/sysmix_test_context.h"
 #include "tests/core/system_test_context.h"
 #include "video_core/gpu.h"
 
@@ -188,4 +192,97 @@ TEST_CASE("Stopping a game closes the sockets it left open", "[core][sockets]") 
     // The same game again, in the same process.
     CHECK(play(port) == port);
     CHECK(HostCanBind(port));
+}
+
+TEST_CASE("Stopping a game does not wait for a socket's SO_LINGER", "[sockets][ipc]") {
+    const bool airplane_mode = Settings::values.airplane_mode.GetValue();
+    Settings::values.airplane_mode.SetValue(false);
+    SCOPE_EXIT {
+        Settings::values.airplane_mode.SetValue(airplane_mode);
+    };
+
+    Network::NetworkInstance network_instance;
+    SysmixTests::Context context;
+    auto& kernel = context.system.Kernel();
+    Kernel::KThread client{kernel};
+    Kernel::KAutoObject::Create(&client);
+    REQUIRE(Kernel::KThread::InitializeDummyThread(context.system, &client, &*context.process)
+                .IsSuccess());
+    SCOPE_EXIT {
+        context.process->UnregisterThread(kernel, &client);
+        context.process->Close(kernel);
+        kernel.UnregisterKernelObject(&client);
+    };
+    std::optional<std::jthread> server_thread;
+    Service::ServerManager server{context.system};
+    std::optional<Service::Sockets::BSD_USA> service;
+    kernel
+        .RunOnHostCoreProcess("bsd-linger-notifier",
+                              [&] {
+                                  service.emplace(context.system, "bsd:s", false,
+                                                  Service::Sockets::BSD_USA::CreateSelectNotifier(
+                                                      context.system, server));
+                              })
+        .join();
+    server_thread.emplace(
+        kernel.RunOnHostCoreProcess("bsd-linger-test", [&] { server.LoopProcess(); }));
+    auto manager = std::make_shared<Service::SessionRequestManager>(kernel, server);
+
+    const auto call = [&](u32 command, std::span<const u32> raw, std::span<const u8> in) {
+        std::copy(in.begin(), in.end(), context.backing);
+        std::array<u32_le, IPC::COMMAND_BUFFER_LENGTH> words{};
+        IPC::CommandHeader header{};
+        header.type.Assign(IPC::CommandType::Request);
+        header.enable_handle_descriptor.Assign(1);
+        header.num_buf_a_descriptors.Assign(1);
+        // The descriptor ends at word 8; CMIF starts at word 8, raw at 12.
+        header.data_size.Assign(4 + static_cast<u32>(raw.size()));
+        std::memcpy(words.data(), &header, sizeof(header));
+        IPC::HandleDescriptorHeader handles{};
+        handles.send_current_pid.Assign(1);
+        std::memcpy(words.data() + 2, &handles, sizeof(handles));
+        IPC::BufferDescriptorABW descriptor{};
+        descriptor.size_bits_0_31 = static_cast<u32>(in.size());
+        descriptor.address_bits_0_31 = static_cast<u32>(SysmixTests::Context::Base);
+        std::memcpy(words.data() + 5, &descriptor, sizeof(descriptor));
+        words[8] = 0x49434653;
+        words[10] = command;
+        std::copy(raw.begin(), raw.end(), words.begin() + 12);
+
+        Service::HLERequestContext request{kernel, context.Memory(), nullptr, &client};
+        request.SetSessionRequestManager(manager);
+        REQUIRE(request.PopulateFromIncomingCommandBuffer(words.data()).IsSuccess());
+        service->InvokeRequest(request);
+        REQUIRE(request.CommandBuffer()[6] == ResultSuccess.raw);
+        return static_cast<s32>(request.CommandBuffer()[8]);
+    };
+
+    // A peer that never reads.
+    Network::Socket listener;
+    REQUIRE(listener.Initialize(Network::Domain::INET, Network::Type::STREAM,
+                                Network::Protocol::TCP) == Network::Errno::SUCCESS);
+    REQUIRE(listener.Bind({Network::Domain::INET, {127, 0, 0, 1}, 0}) == Network::Errno::SUCCESS);
+    REQUIRE(listener.Listen(1) == Network::Errno::SUCCESS);
+    const u16 port = listener.GetSockName().first.portno;
+
+    const s32 fd = call(2, std::array{2u, 1u, 6u}, {});
+    REQUIRE(fd >= 0);
+    const auto guest_fd = static_cast<u32>(fd);
+    const std::array<u8, 16> peer{16, 2, static_cast<u8>(port >> 8), static_cast<u8>(port), 127, 0,
+                                  0,  1};
+    REQUIRE(call(14, std::array{guest_fd}, peer) == 0);
+    // SOL_SOCKET, SO_LINGER: on, 10 seconds
+    REQUIRE(call(21, std::array{guest_fd, 0xffffu, 0x80u},
+                 std::array<u8, 8>{1, 0, 0, 0, 10, 0, 0, 0}) == 0);
+    // MSG_DONTWAIT, until neither side takes more
+    const std::vector<u8> data(0xf00);
+    int sent = 0;
+    while (sent < 100000 && call(10, std::array{guest_fd, 0x80u}, data) > 0) {
+        ++sent;
+    }
+    REQUIRE(sent < 100000);
+
+    const auto start = std::chrono::steady_clock::now();
+    service.reset();
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds{5});
 }
