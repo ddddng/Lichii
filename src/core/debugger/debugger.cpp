@@ -160,21 +160,19 @@ private:
 
         std::scoped_lock lk{connection_lock};
 
-        // Find the process we are going to debug.
-        if (!SetDebugProcess()) {
-            LOG_WARNING(Debug_GDBStub, "No process is left to debug, closing the connection");
+        // Find the process we are going to debug. A game that just starts has no thread yet, and
+        // one that shuts down has no process left.
+        auto processes = system.Kernel().GetProcessList();
+        Kernel::KScopedAutoObject<Kernel::KThread> first_thread =
+            FirstLiveThread(processes.empty() ? nullptr : processes.back().GetPointerUnsafe());
+        if (first_thread.IsNull()) {
+            LOG_WARNING(Debug_GDBStub, "There is nothing to debug, closing the connection");
             return;
         }
+        debug_process = std::move(processes.back());
 
         // Ensure everything is stopped.
         PauseEmulation();
-
-        // A game that just starts has no thread yet, one that shuts down has none left.
-        Kernel::KScopedAutoObject<Kernel::KThread> first_thread = FirstThread();
-        if (first_thread.IsNull()) {
-            LOG_WARNING(Debug_GDBStub, "The process has no threads, closing the connection");
-            return;
-        }
 
         // Set up the new frontend.
         frontend = std::make_unique<GDBStub>(*this, system, debug_process.GetPointerUnsafe());
@@ -341,20 +339,17 @@ private:
     }
 
 private:
-    /// Returns false when there is no process, as while a game shuts down.
-    bool SetDebugProcess() {
-        auto processes = system.Kernel().GetProcessList();
-        if (processes.empty()) {
-            return false;
+    Kernel::KScopedAutoObject<Kernel::KThread> FirstLiveThread(Kernel::KProcess* process) {
+        if (process == nullptr) {
+            return {system.Kernel(), nullptr};
         }
-        debug_process = std::move(processes.back());
-        return true;
-    }
-
-    Kernel::KScopedAutoObject<Kernel::KThread> FirstThread() {
-        Kernel::KScopedLightLock ll{debug_process->GetListLock()};
-        auto& threads{ThreadList()};
-        return {system.Kernel(), threads.empty() ? nullptr : std::addressof(threads.front())};
+        Kernel::KScopedLightLock ll{process->GetListLock()};
+        for (auto& thread : process->GetThreadList()) {
+            if (thread.GetState() != Kernel::ThreadState::Terminated) {
+                return {system.Kernel(), std::addressof(thread)};
+            }
+        }
+        return {system.Kernel(), nullptr};
     }
 
     Kernel::KProcess::ThreadList& ThreadList() {
