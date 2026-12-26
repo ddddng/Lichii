@@ -251,7 +251,11 @@ jobs:
           path: ${{ runner.temp }}/cmake-probes.cmake
           key: ${{ steps.probe-cache.outputs.cache-primary-key }}
 
+      # rcc writes each file's time, new in every checkout, into its output, which ccache then never
+      # finds again. Release builds keep the times.
       - name: Build production and tests
+        env:
+          QT_RCC_SOURCE_DATE_OVERRIDE: 1
         run: |
           ccache --zero-stats
           start=$(date +%s)
@@ -639,6 +643,7 @@ jobs:
       # the binary on every call.
       - name: Build production and tests
         env:
+          QT_RCC_SOURCE_DATE_OVERRIDE: 1 # as on Linux
           CCACHE_COMPILERCHECK: string:${{ hashFiles('tools/windows/install-llvm.ps1') }}
         run: |
           ccache --zero-stats
