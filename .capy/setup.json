@@ -2,11 +2,11 @@
   "$schema": "https://api.capy.ai/schemas/setup.v1.json",
   "format_version": 1,
   "scripts": {
-    "initialize": "set -euo pipefail\ntools/dev-build.sh all\ndf -h / | tail -1\ndu -sh build ~/Qt ~/.cache/ccache ~/.cache/lichii-cpm",
+    "initialize": "set -euo pipefail\ntools/dev-build.sh --deps\n# A snapshot build is stopped 35 minutes after it starts, so a slow machine keeps what it has by then.\nstart=$(date +%s)\ntimeout -k 30 25m tools/dev-build.sh tests > /tmp/build.log 2>&1 || echo \"build ended early: $?\"\necho \"build took $(($(date +%s) - start)) s on $(nproc) CPUs, $(grep -m1 'model name' /proc/cpuinfo)\"\ngrep -oE '^\\[[0-9]+/[0-9]+\\]' /tmp/build.log | tail -1\nccache -s | head -5\ndf -h / | tail -1\ndu -sh build ~/Qt ~/.cache/ccache .cache/cpm/",
     "refresh": "tools/dev-build.sh --deps"
   },
   "timeouts": {
-    "initialize": 3600,
+    "initialize": 2000,
     "refresh": 300
   },
   "startup": [],
