@@ -5765,11 +5765,15 @@ private:
                        Nx2IsRgba8Image(image->second.preference)) {
                 const auto layout = Nx2CalculateImageLayout(image->second.preference.data());
                 constexpr u32 BlockWidth = 64 / 4;
-                words[0] = 0xb;
-                words[2] = static_cast<u32>(image->second.offset + index * layout.size);
-                words[3] = static_cast<u32>(layout.size);
-                words[4] = static_cast<u32>(layout.pitch / 64);
-                words[5] = BlockWidth | (1U << (layout.block_height_log2 + 16));
+                constexpr u32 GobHeightLog2 = 3;
+                // The SDK writes whole GOBs, which a lower block has no room for.
+                if (layout.block_height_log2 >= GobHeightLog2) {
+                    words[0] = 0xb;
+                    words[2] = static_cast<u32>(image->second.offset + index * layout.size);
+                    words[3] = static_cast<u32>(layout.size);
+                    words[4] = static_cast<u32>(layout.pitch / 64);
+                    words[5] = BlockWidth | (1U << (layout.block_height_log2 + 16));
+                }
             }
         }
         if (Nx2FirstVideoCommand("nx2:gsv", 961) || words[0] == 0) {

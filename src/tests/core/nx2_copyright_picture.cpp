@@ -134,6 +134,20 @@ TEST_CASE("The SDK can write both pictures of a copyright pool", "[core][nx2_gsv
     CHECK(client.Call(gsv, DescribePoolImage, {id, Count})[0] == 0);
 }
 
+TEST_CASE("The SDK only gets pictures made of whole GOBs", "[core][nx2_gsv]") {
+    Client client;
+    Service::INx2GraphicsSystemSession gsv{client.context.system};
+    const auto kind = [&](u32 block_height_log2) {
+        const u32 id = client.Call(gsv, CreatePool,
+                                   {0, 2, Extent(16, 1), 1, block_height_log2, 1, 0, 0, 0, 0, 0, 0,
+                                    0, 0, 0, 0, 2, 1})[0];
+        return client.Call(gsv, DescribePoolImage, {id, 0})[0];
+    };
+    CHECK(kind(0) == 0);
+    CHECK(kind(2) == 0);
+    CHECK(kind(3) == 11);
+}
+
 TEST_CASE("A movie's pictures keep their description", "[core][nx2_gsv]") {
     Client client;
     Service::INx2GraphicsSystemSession gsv{client.context.system};
