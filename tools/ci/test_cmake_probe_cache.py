@@ -88,6 +88,17 @@ class CMakeProbeCacheTest(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, probes)
 
+    def test_keeps_a_type_size_with_its_check(self) -> None:
+        cache = ("HAVE_HAS_SOCKLEN_T:INTERNAL=TRUE\nHAS_SOCKLEN_T:INTERNAL=4\n"
+                 "HAVE_SIZE_T:INTERNAL=TRUE\nSIZE_T:INTERNAL=SIZE_T_KEYS\n")
+        self.assertEqual(dict(cmake_probe_cache.extract_probes(cache)),
+                         {"HAVE_HAS_SOCKLEN_T": "TRUE", "HAS_SOCKLEN_T": "4"})
+
+    def test_leaves_out_a_result_without_its_definitions(self) -> None:
+        cache = ("TUKLIB_PHYSMEM_FOUND:INTERNAL=1\nTUKLIB_PHYSMEM_SYSCONF:INTERNAL=1\n"
+                 "TUKLIB_PHYSMEM_DEFINITIONS:INTERNAL=TUKLIB_PHYSMEM_SYSCONF\n")
+        self.assertEqual(cmake_probe_cache.extract_probes(cache), [("TUKLIB_PHYSMEM_SYSCONF", "1")])
+
     def test_main_writes_valid_preload_script(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

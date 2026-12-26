@@ -86,6 +86,9 @@ jobs:
       - name: Test CMake feature probe cache extractor
         run: python3 -B tools/ci/test_cmake_probe_cache.py
 
+      - name: Test configuring with stored answers
+        run: python3 -B tools/configure/test_configure.py
+
       - name: Test macOS DMG creation retries against a fake hdiutil
         run: python3 -B tools/ci/test_create_dmg.py
 
@@ -210,11 +213,7 @@ jobs:
 
       - name: Configure production and tests
         run: |
-          probe_args=()
-          if [ -s "$RUNNER_TEMP/cmake-probes.cmake" ]; then
-            probe_args=(-C "$RUNNER_TEMP/cmake-probes.cmake")
-          fi
-          cmake ${probe_args[@]+"${probe_args[@]}"} -S . -B build -G Ninja \
+          tools/configure/configure.sh "$RUNNER_TEMP/cmake-probes.cmake" build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=gcc-13 \
             -DCMAKE_CXX_COMPILER=g++-13 \
@@ -236,12 +235,6 @@ jobs:
             -DUSE_DISCORD_PRESENCE=ON \
             -DUSE_FASTER_LINKER=ON \
             -DUSE_CCACHE=ON
-
-      - name: Export CMake feature probes
-        if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
-        run: |
-          if command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then py=python; else py=python3; fi
-          "$py" tools/ci/cmake_probe_cache.py build/CMakeCache.txt "$RUNNER_TEMP/cmake-probes.cmake"
 
       - name: Save CMake feature probes
         if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
@@ -593,11 +586,7 @@ jobs:
 
       - name: Configure production and tests
         run: |
-          probe_args=()
-          if [ -s "$RUNNER_TEMP/cmake-probes.cmake" ]; then
-            probe_args=(-C "$(cygpath -m "$RUNNER_TEMP/cmake-probes.cmake")")
-          fi
-          cmake ${probe_args[@]+"${probe_args[@]}"} -S . -B build -G Ninja \
+          tools/configure/configure.sh "$RUNNER_TEMP/cmake-probes.cmake" build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             "-DCMAKE_C_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
             "-DCMAKE_CXX_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
@@ -620,12 +609,6 @@ jobs:
             -DENABLE_UPDATE_CHECKER=ON \
             -DUSE_DISCORD_PRESENCE=ON \
             -DUSE_CCACHE=ON
-
-      - name: Export CMake feature probes
-        if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
-        run: |
-          if command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then py=python; else py=python3; fi
-          "$py" tools/ci/cmake_probe_cache.py build/CMakeCache.txt "$RUNNER_TEMP/cmake-probes.cmake"
 
       - name: Save CMake feature probes
         if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
