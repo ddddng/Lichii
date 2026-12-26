@@ -1,0 +1,25 @@
+{
+  "$schema": "https://api.capy.ai/schemas/setup.v1.json",
+  "format_version": 1,
+  "scripts": {
+    "initialize": "set -euo pipefail\ntools/dev-build.sh all\ndf -h / | tail -1\ndu -sh build ~/Qt ~/.cache/ccache ~/.cache/lichii-cpm",
+    "refresh": "tools/dev-build.sh --deps"
+  },
+  "timeouts": {
+    "initialize": 3600,
+    "refresh": 300
+  },
+  "startup": [],
+  "commands": [
+    {
+      "name": "build",
+      "command": "tools/dev-build.sh",
+      "icon": "code"
+    },
+    {
+      "name": "test",
+      "command": "tools/dev-build.sh all && QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --parallel $(nproc)",
+      "icon": "task"
+    }
+  ]
+}
