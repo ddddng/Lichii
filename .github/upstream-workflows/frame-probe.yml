@@ -195,7 +195,11 @@ jobs:
         run: |
           mkdir -p shots && cd shots
           cmd //c ver
-          ../pkg/qt_window_frame_tests.exe 2>&1 | tee log.txt || true
+          for v in 0 A B C; do
+            mkdir $v && pushd $v
+            FRAME_VARIANT=$v ../../pkg/qt_window_frame_tests.exe > log.txt 2>&1 || true
+            popd
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

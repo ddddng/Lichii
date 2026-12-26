@@ -368,6 +368,27 @@ FrameState Describe(QWidget& window, const char* when) {
     }
     std::printf("\n");
     ReleaseDC(nullptr, screen);
+    const QImage grab = QGuiApplication::primaryScreen()
+                            ->grabWindow(0, static_cast<int>(w.left), static_cast<int>(w.top),
+                                         static_cast<int>(w.right - w.left),
+                                         static_cast<int>(w.bottom - w.top))
+                            .toImage();
+    int classic = 0;
+    int first_x = -1;
+    int first_y = -1;
+    for (int y = 0; y < grab.height(); ++y) {
+        for (int x = 0; x < grab.width(); ++x) {
+            const QRgb px = grab.pixel(x, y) & 0xffffff;
+            if (px == 0xbad1ea || px == 0xbad2ea || px == 0x99b4d1 || px == 0xb4b4b4 ||
+                px == 0xb9d1ea || px == 0xf0f0f0) {
+                if (classic++ == 0) {
+                    first_x = x;
+                    first_y = y;
+                }
+            }
+        }
+    }
+    std::printf("CLASSIC %s: %d pixels, first %d,%d\n", when, classic, first_x, first_y);
     QString file = QString::fromLatin1(when).replace(QLatin1Char(' '), QLatin1Char('_'));
     QGuiApplication::primaryScreen()->grabWindow(0).save(QStringLiteral("shot_%1.png").arg(file));
     return inset;
@@ -632,6 +653,23 @@ private slots:
         SetCursorPos(center.x(), center.y());
         QTest::qWait(500);
         Describe(window, name("7 hover").constData());
+        std::printf("== second round\n");
+        const QByteArray geometry2 = window.saveGeometry();
+        window.setProperty(Spotlight::BorderlessFullscreenProperty, true);
+        window.hide();
+        window.setWindowFlags(window.windowFlags() | Qt::FramelessWindowHint);
+        window.setGeometry(screen);
+        window.showNormal();
+        QTest::qWait(700);
+        window.setProperty(Spotlight::BorderlessFullscreenProperty, false);
+        window.hide();
+        window.setWindowFlag(Qt::FramelessWindowHint, false);
+        window.restoreGeometry(geometry2);
+        window.show();
+        QTest::qWait(1000);
+        window.setWindowTitle(QStringLiteral("Lichii idle again"));
+        QTest::qWait(600);
+        Describe(window, name("8 second").constData());
         QCOMPARE(stopped.left, 0);
         QCOMPARE(stopped.top, 0);
     }

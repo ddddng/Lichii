@@ -18,6 +18,7 @@
 #include <QWindow>
 
 #ifdef Q_OS_WIN
+#include <cstdlib>
 #include <QtMath>
 #include <qt_windows.h>
 #include <dwmapi.h>
@@ -341,6 +342,14 @@ qintptr NativeResizeHit(QWidget& window, const MSG& msg) {
 
 } // namespace
 
+static char Variant() {
+    static const char v = [] {
+        const char* e = std::getenv("FRAME_VARIANT");
+        return e ? *e : '0';
+    }();
+    return v;
+}
+
 bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* result) {
     const auto& msg = *static_cast<const MSG*>(message);
     if (msg.message == WM_NCMOUSELEAVE || msg.message == WM_MOUSEMOVE ||
@@ -351,7 +360,8 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
 
     const auto style = GetWindowLongPtrW(msg.hwnd, GWL_STYLE);
     constexpr auto caption_frame = WS_CAPTION | WS_THICKFRAME;
-    if ((style & caption_frame) != caption_frame) {
+    static bool setting = false;
+    if ((style & caption_frame) != caption_frame && !(setting && Variant() == 'C')) {
         return false;
     }
 
@@ -377,16 +387,21 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
         *result = DefWindowProcW(msg.hwnd, WM_NCACTIVATE, msg.wParam, -1);
         return true;
     case WM_SETTEXT:
-    case WM_SETICON:
-        // Without WS_CAPTION DefWindowProc updates the title or icon (taskbar, Alt+Tab) without
-        // painting a caption. Restoring the style without SWP_FRAMECHANGED keeps the frame intact.
-        SetWindowLongPtrW(msg.hwnd, GWL_STYLE, style & ~WS_CAPTION);
+    case WM_SETICON: {
+        const LONG_PTR hidden = Variant() == 'B' ? WS_VISIBLE : WS_CAPTION;
+        if (Variant() == 'A' && SystemRoundsWindows()) {
+            return false;
+        }
+        setting = true;
+        SetWindowLongPtrW(msg.hwnd, GWL_STYLE, style & ~hidden);
         *result = DefWindowProcW(msg.hwnd, msg.message, msg.wParam, msg.lParam);
         if (IsWindow(msg.hwnd)) {
             SetWindowLongPtrW(msg.hwnd, GWL_STYLE,
-                              GetWindowLongPtrW(msg.hwnd, GWL_STYLE) | (style & WS_CAPTION));
+                              GetWindowLongPtrW(msg.hwnd, GWL_STYLE) | (style & hidden));
         }
+        setting = false;
         return true;
+    }
     case WM_NCCALCSIZE: {
         auto& bounds = msg.wParam ? reinterpret_cast<NCCALCSIZE_PARAMS*>(msg.lParam)->rgrc[0]
                                   : *reinterpret_cast<RECT*>(msg.lParam);
