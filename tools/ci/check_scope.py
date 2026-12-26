@@ -5,8 +5,8 @@
 """Decides which build-check jobs the changed files on stdin need, as GitHub step outputs.
 
 A file builds unless it is listed here as one that neither the build nor its tests read, so a new
-folder builds until someone adds it. An empty list, or one as long as the API's limit and so maybe
-cut off, runs everything.
+folder builds until someone adds it. A list as long as the limit may be cut off and runs everything;
+a limit of 0 says that the changes are unknown. An empty list, as in a manual run, leaves out ARM.
 
 usage: check_scope.py <file limit of the API>
 """
@@ -32,7 +32,7 @@ SCRIPTS = re.compile(
 
 def scope(files: list[str], limit: int) -> dict[str, bool]:
     if not files or len(files) >= limit:
-        return {"build": True, "arm": bool(files), "scripts": True}
+        return {"build": True, "arm": len(files) >= limit, "scripts": True}
     return {
         "build": any(READ.match(f) or not UNREAD.match(f) for f in files),
         "arm": any(ARM.match(f) for f in files),

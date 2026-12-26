@@ -51,12 +51,17 @@ class CheckScopeTest(unittest.TestCase):
 
     def test_unknown_changes_run_everything(self) -> None:
         self.assertEqual(needed(*["docs/a.md"] * 300), {"build", "arm", "scripts"})
+        self.assertEqual(needed(limit=0), {"build", "arm", "scripts"})
+        self.assertEqual(needed("docs/a.md", limit=0), {"build", "arm", "scripts"})
+
+    def test_a_manual_run_leaves_out_arm(self) -> None:
         self.assertEqual(needed(), {"build", "scripts"})
 
     def test_the_build_reads_nothing_else_that_is_skipped(self) -> None:
         """Fails when CMake or a Qt resource file starts to use a file that doesn't build."""
         found = subprocess.run(
-            ["git", "grep", "-hoE", r"^[^#]*(docs|\.github|tools/(bug-reports-server|modstore-server|ci))/[^ <\")]*",
+            ["git", "grep", "-hoE",
+             r"^[^#]*((docs|\.github|tools/(bug-reports-server|modstore-server|ci))/[^ <\")]*|[^ <>\"/]+\.md\b)",
              "--", "CMakeLists.txt", ":(glob)src/**/CMakeLists.txt", ":(glob)src/**/*.cmake",
              ":(glob)src/**/*.qrc", "externals/CMakeLists.txt", "CMakeModules",
              ":(glob)tools/*/CMakeLists.txt"],
