@@ -311,6 +311,7 @@ add_executable(tests
     hid_core/jcms.cpp
     hid_core/nmouse.cpp
     hid_core/npad_assignment.cpp
+    hid_core/npad_system_ext_style.cpp
     hid_core/second_button_binding.cpp
     hid_core/sensor_info.cpp
     hid_core/joycon2link_reconnect_replay.cpp
