@@ -351,7 +351,7 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
 
     const auto style = GetWindowLongPtrW(msg.hwnd, GWL_STYLE);
     constexpr auto caption_frame = WS_CAPTION | WS_THICKFRAME;
-    if ((style & caption_frame) != caption_frame) {
+    if ((style & caption_frame) != caption_frame && !caption_hidden) {
         return false;
     }
 
@@ -380,12 +380,15 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
     case WM_SETICON:
         // Without WS_CAPTION DefWindowProc updates the title or icon (taskbar, Alt+Tab) without
         // painting a caption. Restoring the style without SWP_FRAMECHANGED keeps the frame intact.
+        // Windows 11 may compute the frame again meanwhile, which has to stay without a border.
+        caption_hidden = true;
         SetWindowLongPtrW(msg.hwnd, GWL_STYLE, style & ~WS_CAPTION);
         *result = DefWindowProcW(msg.hwnd, msg.message, msg.wParam, msg.lParam);
         if (IsWindow(msg.hwnd)) {
             SetWindowLongPtrW(msg.hwnd, GWL_STYLE,
                               GetWindowLongPtrW(msg.hwnd, GWL_STYLE) | (style & WS_CAPTION));
         }
+        caption_hidden = false;
         return true;
     case WM_NCCALCSIZE: {
         auto& bounds = msg.wParam ? reinterpret_cast<NCCALCSIZE_PARAMS*>(msg.lParam)->rgrc[0]
