@@ -71,6 +71,7 @@ add_executable(tests
     core/guest_memory_commit.cpp
     core/kernel_core_threads.cpp
     core/kernel_finish_termination.cpp
+    core/debugger_connection.cpp
     core/kernel_starved_worker.cpp
     core/ldn_ssid.cpp
     core/nx2_thread_stats.cpp
