@@ -169,6 +169,13 @@ private:
         // Ensure everything is stopped.
         PauseEmulation();
 
+        // A game that just starts has no thread yet, one that shuts down has none left.
+        Kernel::KScopedAutoObject<Kernel::KThread> first_thread = FirstThread();
+        if (first_thread.IsNull()) {
+            LOG_WARNING(Debug_GDBStub, "The process has no threads, closing the connection");
+            return;
+        }
+
         // Set up the new frontend.
         frontend = std::make_unique<GDBStub>(*this, system, debug_process.GetPointerUnsafe());
 
@@ -180,7 +187,7 @@ private:
         AsyncReceiveInto(state->client_socket, state->client_data, [&](auto d) { ClientData(d); });
 
         // Set the active thread.
-        UpdateActiveThread();
+        state->active_thread = std::move(first_thread);
 
         // Set up the frontend.
         frontend->Connected();
@@ -342,6 +349,12 @@ private:
         }
         debug_process = std::move(processes.back());
         return true;
+    }
+
+    Kernel::KScopedAutoObject<Kernel::KThread> FirstThread() {
+        Kernel::KScopedLightLock ll{debug_process->GetListLock()};
+        auto& threads{ThreadList()};
+        return {system.Kernel(), threads.empty() ? nullptr : std::addressof(threads.front())};
     }
 
     Kernel::KProcess::ThreadList& ThreadList() {
