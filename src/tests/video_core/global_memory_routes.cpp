@@ -507,6 +507,16 @@ TEST_CASE("Only compute programs that can index their storage buffers use one ar
     CHECK_FALSE(chosen([](IR::Program& program) { program.info.uses_atomic_f32_add = true; }));
     CHECK_FALSE(chosen(
         [](IR::Program& program) { program.info.storage_buffers_descriptors.resize(1); }));
+    // The programs of #619 keep the routing NVIDIA's Linux driver is known to run
+    const auto kept = [&](u64 hash) {
+        Fixture fixture;
+        Optimization::ChooseStorageBufferArray(fixture.program, host);
+        Vulkan::KeepKnownRouting(fixture.program, hash);
+        return fixture.program.info.storage_buffer_array;
+    };
+    CHECK_FALSE(kept(0xf98012dc9a4465ff));
+    CHECK_FALSE(kept(0xe78efceda31f97a8));
+    CHECK(kept(0x1234));
 }
 
 TEST_CASE("Task and mesh programs search the bound buffers inline",
