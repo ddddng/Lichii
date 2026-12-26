@@ -355,7 +355,16 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
     if (msg.message == WM_NCMOUSELEAVE || msg.message == WM_MOUSEMOVE ||
         (msg.message == WM_SHOWWINDOW && !msg.wParam)) {
         SetHoveredMaximize(nullptr);
+        if (msg.message == WM_NCMOUSELEAVE && Variant() >= 'D' &&
+            SuppressNonClientPaint(msg.hwnd)) {
+            *result = 0;
+            return true;
+        }
         return false;
+    }
+    if (msg.message == WM_STYLECHANGED && Variant() == 'F') {
+        const int policy = 2;
+        DwmSetWindowAttribute(msg.hwnd, 2, &policy, sizeof(policy));
     }
 
     const auto style = GetWindowLongPtrW(msg.hwnd, GWL_STYLE);
@@ -374,7 +383,7 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
         *result = 0;
         return true;
     case WM_NCPAINT:
-        if (SuppressNonClientPaint(msg.hwnd)) {
+        if (Variant() == 'E' || SuppressNonClientPaint(msg.hwnd)) {
             *result = 0;
             return true;
         }
@@ -389,7 +398,7 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
     case WM_SETTEXT:
     case WM_SETICON: {
         const LONG_PTR hidden = Variant() == 'B' ? WS_VISIBLE : WS_CAPTION;
-        if (Variant() == 'A' && SystemRoundsWindows()) {
+        if (Variant() >= 'A' && Variant() != 'B' && Variant() != 'C' && SystemRoundsWindows()) {
             return false;
         }
         setting = true;
@@ -453,6 +462,10 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
             TrackMouseEvent(&track);
         }
         SetHoveredMaximize(button);
+        if (button && Variant() >= 'D' && SuppressNonClientPaint(msg.hwnd)) {
+            *result = 0;
+            return true;
+        }
         return false;
     }
     case WM_NCLBUTTONDOWN:

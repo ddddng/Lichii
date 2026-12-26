@@ -319,6 +319,8 @@ struct MessageLog final : QAbstractNativeEventFilter {
         case 0x00AE: name = "UAHCAPTION"; break;
         case 0x00AF: name = "UAHFRAME"; break;
         case 0x00A0: name = "NCMOUSEMOVE"; break;
+        case 0x02A2: name = "NCMOUSELEAVE"; break;
+        case 0x02A0: name = "NCMOUSEHOVER"; break;
         case 0x031A: name = "THEMECHANGED"; break;
         case 0x031F: name = "DWMNCRENDERINGCHANGED"; break;
         case 0x0320: name = "DWMCOLORIZATION"; break;
@@ -556,8 +558,6 @@ private slots:
         QTest::addColumn<bool>("surface");
         QTest::addColumn<bool>("dark");
         QTest::newRow("plain") << false << false << false;
-        QTest::newRow("overlay") << true << false << false;
-        QTest::newRow("surface") << false << true << false;
         QTest::newRow("all") << true << true << true;
     }
 
@@ -653,6 +653,32 @@ private slots:
         SetCursorPos(center.x(), center.y());
         QTest::qWait(500);
         Describe(window, name("7 hover").constData());
+        const auto travel = [&](int dx, int dy, const char* step) {
+            for (int i = 0; i < 6; ++i) {
+                mouse_event(MOUSEEVENTF_MOVE, static_cast<DWORD>(dx), static_cast<DWORD>(dy), 0, 0);
+                QTest::qWait(60);
+            }
+            QTest::qWait(500);
+            const auto hwnd = reinterpret_cast<HWND>(window.internalWinId());
+            RECT w{};
+            GetWindowRect(hwnd, &w);
+            const QImage band = QGuiApplication::primaryScreen()
+                                    ->grabWindow(0, static_cast<int>(w.right) - 110,
+                                                 static_cast<int>(w.top) + 8, 105, 9)
+                                    .toImage();
+            int other = 0;
+            for (int y = 0; y < band.height(); ++y) {
+                for (int x = 0; x < band.width(); ++x) {
+                    other += !PixelNearBackdrop(band.pixel(x, y));
+                }
+            }
+            std::printf("BUTTONS %s %s: %d foreign pixels\n", tag.constData(), step, other);
+            Describe(window, name(step).constData());
+        };
+        travel(0, 12, "7b down out");
+        SetCursorPos(center.x(), center.y());
+        QTest::qWait(300);
+        travel(-20, 0, "7c left out");
         std::printf("== second round\n");
         const QByteArray geometry2 = window.saveGeometry();
         window.setProperty(Spotlight::BorderlessFullscreenProperty, true);

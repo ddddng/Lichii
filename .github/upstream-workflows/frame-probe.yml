@@ -195,7 +195,7 @@ jobs:
         run: |
           mkdir -p shots && cd shots
           cmd //c ver
-          for v in 0 A B C; do
+          for v in A D E F; do
             mkdir $v && pushd $v
             FRAME_VARIANT=$v ../../pkg/qt_window_frame_tests.exe > log.txt 2>&1 || true
             popd
