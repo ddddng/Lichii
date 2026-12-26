@@ -875,6 +875,11 @@ if (NOT ANDROID)
                                  input_common/switch2_protocol.cpp)
     target_link_libraries(tests PRIVATE SDL3::SDL3)
 
+    if (ENABLE_CUBEB AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_sources(tests PRIVATE audio_core/cubeb_alsa.cpp)
+        target_link_libraries(tests PRIVATE cubeb::cubeb)
+    endif()
+
     if (ENABLE_RENHDRUM)
         add_executable(renhdrum_tests input_common/renhdrum.cpp)
         target_link_libraries(renhdrum_tests PRIVATE input_common common renhdrum SDL3::SDL3
