@@ -3,8 +3,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstring>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -139,14 +137,18 @@ std::vector<std::string> DmaPusher::DescribeBadCommands(std::string_view what) {
 
     if (parse.source != "prefetch" && !dma_pushbuffer.empty()) {
         const CommandList& list = dma_pushbuffer.front();
+        const u32 entry = static_cast<u32>(dma_pushbuffer_subindex);
+        std::string copied = entry < list.copied_from ? "before the channel's last wait"
+                                                      : Ago(list.copied_at, now);
+        if (std::ranges::binary_search(list.mapped_entries, entry) &&
+            list.mapped_copied_at > list.copied_at) {
+            copied = Ago(list.mapped_copied_at, now) + ", after its GPU map";
+        }
         lines.push_back(fmt::format(
             "  List {} of {} in its submission: submitted {}, copied {}; {} waits and resumes "
             "since the channel started, {} at the copy; {} parked methods",
-            dma_pushbuffer_subindex + 1, list.command_lists.size(), Ago(list.submitted_at, now),
-            dma_pushbuffer_subindex < list.copied_from ? "before the channel's last wait"
-                                                       : Ago(list.copied_at, now),
-            suspensions.load(), list.snapshot_suspensions,
-            parked_methods.size()));
+            entry + 1, list.command_lists.size(), Ago(list.submitted_at, now), copied,
+            suspensions.load(), list.snapshot_suspensions, parked_methods.size()));
 
         std::vector<CommandHeader> memory(size);
         memory_manager.ReadBlockUnsafe(parse.address, memory.data(), size * sizeof(CommandHeader));
@@ -156,14 +158,15 @@ std::vector<std::string> DmaPusher::DescribeBadCommands(std::string_view what) {
             Difference(parse.words, in_memory.subspan(parse.word_offset)),
             memory_manager.GpuToCpuAddress(parse.address).value_or(0),
             IsGpuWrittenCommands(parse.address, size * sizeof(CommandHeader))));
-        const size_t copy = dma_pushbuffer_subindex < list.submitted_offsets.size()
-                                ? list.submitted_offsets[dma_pushbuffer_subindex]
-                                : list.submitted_words.size();
+        const size_t copy = entry < list.submitted_offsets.size() ? list.submitted_offsets[entry]
+                                                                  : list.submitted_words.size();
         if (copy + size <= list.submitted_words.size()) {
-            const std::span<const CommandHeader> copied{list.submitted_words.data() + copy, size};
+            const std::span<const CommandHeader> copy_words{list.submitted_words.data() + copy,
+                                                            size};
             lines.push_back(fmt::format("  Copy against memory now: {}; copy against what ran: {}",
-                                        Difference(copied, in_memory),
-                                        Difference(copied.subspan(parse.word_offset), parse.words)));
+                                        Difference(copy_words, in_memory),
+                                        Difference(copy_words.subspan(parse.word_offset),
+                                                   parse.words)));
         }
         constexpr size_t Before = 8;
         constexpr size_t Shown = 16;
@@ -177,12 +180,9 @@ std::vector<std::string> DmaPusher::DescribeBadCommands(std::string_view what) {
     for (size_t i = 0; i < std::min(acquire_count, recent_acquires.size()); ++i) {
         const RecentAcquire& acquire =
             recent_acquires[(acquire_count - 1 - i) % recent_acquires.size()];
-        std::optional<u32> word;
-        if (const u8* const pointer = std::as_const(memory_manager).GetPointer(acquire.address)) {
-            std::memcpy(&word.emplace(), pointer, sizeof(u32));
-        }
         lines.push_back(fmt::format("  Semaphore {:#x} for {:#x} (now {:#x}): reached {}, {}",
-                                    acquire.address, acquire.value, word.value_or(0),
+                                    acquire.address, acquire.value,
+                                    memory_manager.Read<u32>(acquire.address),
                                     Ago(acquire.reached, now),
                                     acquire.resumed == Clock::time_point{}
                                         ? std::string{"no wait"}

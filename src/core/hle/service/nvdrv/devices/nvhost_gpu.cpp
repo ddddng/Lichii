@@ -463,6 +463,7 @@ NvResult nvhost_gpu::SubmitGPFIFOImpl(IoctlSubmitGpfifo& params, Tegra::CommandL
     const auto bind_id = channel_state->bind_id;
 
     if (g_nx2_driver) {
+        entries.submitted_at = std::chrono::steady_clock::now();
         for ([[maybe_unused]] const auto& entry : entries.command_lists) {
             LOG_TRACE(Service_NVDRV, "nx2 GPFIFO entry raw={:#018x} addr={:#x} size={:#x}", entry.raw,
                      entry.addr.Value(), entry.size.Value());
@@ -487,7 +488,6 @@ NvResult nvhost_gpu::SubmitGPFIFOImpl(IoctlSubmitGpfifo& params, Tegra::CommandL
             return value == nullptr || value[0] != '0';
         }();
         if (snapshot && channel_state->memory_manager && channel_state->payload) {
-            entries.submitted_at = std::chrono::steady_clock::now();
             entries.copied_at = entries.submitted_at;
             // Before the copy: a suspension during it must count as one after it.
             entries.snapshot_suspensions =

@@ -178,6 +178,9 @@ struct CommandList final {
     std::chrono::steady_clock::time_point submitted_at{};
     std::chrono::steady_clock::time_point copied_at{};
     size_t copied_from = 0; ///< The first entry that copy covered
+    /// The entries copied on their own once their GPU map had run (RefreshDeferredEntries).
+    std::vector<u32> mapped_entries;
+    std::chrono::steady_clock::time_point mapped_copied_at{};
 };
 
 /// FNV-1a over pushbuffer words (EDEN_NX2_PB_CHECK).

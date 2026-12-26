@@ -246,6 +246,7 @@ private:
 
     static void Copy(const Job& job) {
         CommandList& list = *job.list;
+        list.copied_at = std::chrono::steady_clock::now();
         for (size_t i = 0; i < list.command_lists.size() && i < list.submitted_offsets.size();
              ++i) {
             const CommandListHeader& entry = list.command_lists[i];
@@ -293,7 +294,6 @@ bool DmaPusher::QueueSnapshotCopy(CommandList& list, u64 now) {
     }
     list.copy_job = number;
     list.snapshot_suspensions = now;
-    list.copied_at = std::chrono::steady_clock::now();
     list.copied_from = 0;
     // The copy covers them.
     list.deferred_entries.clear();
@@ -1226,7 +1226,7 @@ void DmaPusher::CallMethod(u32 argument) {
             return;
         }
         if (engine_type == Engines::EngineTypes::KeplerCompute &&
-            dma_state.method >= ComputeMethodEnd) [[unlikely]] {
+            dma_state.method >= ComputeMethodEnd) {
             ReportBadCommands("compute method out of range");
         }
         if (engine_type == Engines::EngineTypes::Maxwell3D && split.Active() &&
@@ -1301,7 +1301,7 @@ void DmaPusher::CallMultiMethod(const u32* base_start, u32 num_methods) {
             return;
         }
         if (engine_type == Engines::EngineTypes::KeplerCompute &&
-            dma_state.method >= ComputeMethodEnd) [[unlikely]] {
+            dma_state.method >= ComputeMethodEnd) {
             ReportBadCommands("compute method out of range");
         }
         if (engine_type == Engines::EngineTypes::Maxwell3D && split.Active() &&
@@ -1470,7 +1470,7 @@ void DmaPusher::RefreshSnapshot(CommandList& list, u64 now, size_t first_entry) 
 }
 
 void DmaPusher::RefreshDeferredEntries(CommandList& list) {
-    list.copied_at = std::chrono::steady_clock::now();
+    list.mapped_copied_at = std::chrono::steady_clock::now();
     for (const u32 i : list.deferred_entries) {
         if (i >= list.command_lists.size() || i >= list.submitted_offsets.size()) {
             continue;
@@ -1483,6 +1483,7 @@ void DmaPusher::RefreshDeferredEntries(CommandList& list) {
         memory_manager.ReadBlockUnsafe(entry.addr, list.submitted_words.data() + offset,
                                        entry.size * sizeof(u32));
     }
+    list.mapped_entries = std::move(list.deferred_entries);
     list.deferred_entries.clear();
 }
 

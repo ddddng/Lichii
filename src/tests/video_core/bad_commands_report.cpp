@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <fmt/format.h>
 
 #include "common/page_table.h"
@@ -167,6 +168,24 @@ TEST_CASE("Bad commands are reported once with what led to them", "[video_core][
         run();
         CHECK(reports("Words that ran against memory now: 2 differ, first word 0x0"));
         CHECK(reports("copy against what ran: none differ"));
+    }
+    SECTION("with the time each entry was copied") {
+        // The second entry waited for a GPU map: Push copies only that one.
+        write(commands, std::array{unbound, 0x1234U});
+        const bool first_is_bad = GENERATE(true, false);
+        Tegra::CommandList list{2};
+        list.command_lists[0].addr.Assign(first_is_bad ? commands : commands + 0x100);
+        list.command_lists[0].size.Assign(2);
+        list.command_lists[1].addr.Assign(commands);
+        list.command_lists[1].size.Assign(2);
+        list.submitted_at = list.copied_at = std::chrono::steady_clock::now();
+        list.submitted_offsets = {0, 2};
+        list.submitted_words = {{.argument = first_is_bad ? unbound : nop}, {}, {}, {}};
+        list.deferred_entries = {1};
+        pusher.Push(std::move(list));
+        run();
+        CHECK(reports(first_is_bad ? "List 1 of 2" : "List 2 of 2"));
+        CHECK(reports("after its GPU map") != first_is_bad);
     }
     SECTION("with the headers that led there") {
         const std::array words{nop, 0U, nop, 0U, unbound, 0x1234U};
