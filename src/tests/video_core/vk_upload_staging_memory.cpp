@@ -68,6 +68,9 @@ struct UploadMemoryTestAccess {
     static Vulkan::Image& Get(Vulkan::TextureCache& cache, ImageId id) {
         return cache.slot_images[id];
     }
+    static const auto& Images(const Vulkan::TextureCache& cache) {
+        return cache.slot_images;
+    }
     static void Refresh(Vulkan::TextureCache& cache, ImageId id) {
         cache.RefreshContents(cache.slot_images[id], id);
     }
@@ -1391,6 +1394,93 @@ TEST_CASE("A DMA copy out of a multisampled image without memory writes nothing"
     drawn->guest.device.ReadBlockUnsafe(GuestTextures::CpuAddr + Drawn::GuestBytes, words.data(),
                                         Drawn::GuestBytes);
     CHECK(std::ranges::all_of(words, [&](u32 texel) { return texel == drawn->word; }));
+}
+
+// A compute shader that stores into an R16 image by bytes writes to an R32 copy of it, and the copy
+// is copied back over the image.
+TEST_CASE("An R16 image without memory for its R32 copy keeps its contents",
+          "[video_core][vulkan][upload_staging_memory]") {
+    using Access = VideoCommon::UploadMemoryTestAccess;
+    using VideoCore::Surface::PixelFormat;
+    constexpr u32 Size = 512;
+    constexpr size_t GuestBytes = size_t{Size} * Size * 2;
+    constexpr u16 Half = 0x3800;
+    const auto h = std::make_unique<Harness>();
+    const auto guest = std::make_unique<GuestTextures>(*h, std::vector<u8>(GuestBytes));
+    auto& cache = *guest->cache;
+    VideoCommon::ImageInfo info;
+    info.format = PixelFormat::R16_FLOAT;
+    info.type = VideoCommon::ImageType::e2D;
+    info.size = {Size, Size, 1};
+    info.block = {0, 4, 0};
+    info.layer_stride = VideoCommon::CalculateLayerStride(info);
+    info.maybe_unaligned_layer_stride = VideoCommon::CalculateLayerSize(info);
+    REQUIRE(VideoCommon::CalculateGuestSizeInBytes(info) == GuestBytes);
+    const auto id = Access::Insert(cache, info, GuestTextures::GpuAddr, GuestTextures::CpuAddr);
+    Access::RegisterAllocation(cache, id);
+    auto& image = Access::Get(cache, id);
+    h->runtime->TransitionImageLayout(image);
+    h->scheduler->RequestOutsideRenderPassOperationContext();
+    h->scheduler->Record([handle = image.Handle()](Vulkan::vk::CommandBuffer cmdbuf) {
+        cmdbuf.ClearColorImage(handle, VK_IMAGE_LAYOUT_GENERAL,
+                               VkClearColorValue{.float32 = {0.5f, 0.0f, 0.0f, 0.0f}},
+                               VkImageSubresourceRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1});
+    });
+    Access::MarkDrawn(cache, id);
+    h->scheduler->Finish();
+    const Vulkan::ImageView view(
+        *h->runtime,
+        VideoCommon::ImageViewInfo(VideoCommon::ImageViewType::e2D, PixelFormat::R16_FLOAT,
+                                   {{0, 0}, {1, 1}}),
+        id, image, Access::Images(cache));
+
+    const bool refused = GENERATE(true, false);
+    CAPTURE(refused);
+    // Device buffers have memory blocks of their own. With one there, the buffer the copies go
+    // through needs no new memory, but the R32 image does once the images' blocks are full.
+    const auto buffer = h->allocator->CreateBuffer(
+        {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+         .size = 0x100,
+         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+         .sharingMode = VK_SHARING_MODE_EXCLUSIVE},
+        Vulkan::MemoryUsage::DeviceLocal);
+    std::vector<Vulkan::vk::Image> images;
+    if (refused) {
+        refusals = 0;
+        no_memory = true;
+        while (auto filler = h->allocator->TryCreateImage(
+                   {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+                    .imageType = VK_IMAGE_TYPE_2D,
+                    .format = VK_FORMAT_R32_UINT,
+                    .extent = {Size / 2, Size, 1},
+                    .mipLevels = 1,
+                    .arrayLayers = 1,
+                    .samples = VK_SAMPLE_COUNT_1_BIT,
+                    .tiling = VK_IMAGE_TILING_OPTIMAL,
+                    .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                             VK_IMAGE_USAGE_TRANSFER_DST_BIT})) {
+            images.push_back(std::move(filler));
+        }
+        REQUIRE(refusals != 0);
+    }
+    std::optional<Vulkan::ByteAddressedShadow> shadow;
+    REQUIRE_NOTHROW(shadow = h->runtime->CreateByteAddressedShadow(view));
+    no_memory = false;
+    CHECK(shadow.has_value() == !refused);
+    if (shadow) {
+        h->scheduler->RequestOutsideRenderPassOperationContext();
+        h->scheduler->Record([copy = *shadow](Vulkan::vk::CommandBuffer cmdbuf) {
+            Vulkan::TextureCacheRuntime::CopyByteAddressedShadow(cmdbuf, copy, false);
+            Vulkan::TextureCacheRuntime::CopyByteAddressedShadow(cmdbuf, copy, true);
+        });
+        h->runtime->RetireByteAddressedShadow(*shadow);
+        h->scheduler->Finish();
+    }
+    cache.DownloadMemory(GuestTextures::CpuAddr, GuestBytes);
+    std::vector<u16> texels(GuestBytes / sizeof(u16));
+    guest->device.ReadBlockUnsafe(GuestTextures::CpuAddr, texels.data(), GuestBytes);
+    CAPTURE(texels[0]);
+    CHECK(std::ranges::all_of(texels, [](u16 texel) { return texel == Half; }));
 }
 
 TEST_CASE("ETC2 and EAC images hold decoded texels on a device that can't sample them",
