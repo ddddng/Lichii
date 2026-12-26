@@ -3,6 +3,12 @@
 
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+# Optimizing the tests' own files takes longer than running them faster saves. The code they test
+# keeps its flags, apart from what sits in headers and the sources a test program compiles itself.
+if (NOT MSVC)
+    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release,RelWithDebInfo>>:-O1>)
+endif()
+
 add_executable(tests
     common/addon_config.cpp
     common/atomic_ref.cpp
