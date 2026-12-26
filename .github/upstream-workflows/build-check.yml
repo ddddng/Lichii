@@ -263,7 +263,6 @@ jobs:
           key: ${{ steps.probe-cache.outputs.cache-primary-key }}
 
       - name: Build production and tests
-        id: build
         run: |
           ccache --zero-stats
           start=$(date +%s)
@@ -273,6 +272,7 @@ jobs:
             export CCACHE_REMOTE_STORAGE="file://$PWD/.ccache-pr|update-mtime=true"
           fi
           cmake --build build --parallel "$(nproc)"
+          echo "PR_OBJECTS_BUILT=true" >> "$GITHUB_ENV"
           test -x build/bin/renhdrum_tests
           ccache --show-stats
           ccache --evict-older-than "$(( $(date +%s) - start + 60 ))s"
@@ -298,7 +298,7 @@ jobs:
         if: github.event_name == 'pull_request' && !cancelled() && env.PR_OBJECTS_START != ''
         run: |
           new=$(ccache --print-stats | awk '$1 == "cache_miss" { print $2 }')
-          if [ '${{ steps.build.outcome }}' = success ]; then
+          if [ "${PR_OBJECTS_BUILT:-}" = true ]; then
             find .ccache-pr -type f ! -newermt "@$(( PR_OBJECTS_START - 60 ))" -delete
           fi
           echo "$new files compiled; keeping $(du -sh .ccache-pr | cut -f1) that nx2's cache lacks"
@@ -703,7 +703,6 @@ jobs:
       # The install script pins clang-cl by checksum, so it identifies the compiler without hashing
       # the binary on every call.
       - name: Build production and tests
-        id: build
         env:
           CCACHE_COMPILERCHECK: string:${{ hashFiles('tools/windows/install-llvm.ps1') }}
         run: |
@@ -715,6 +714,7 @@ jobs:
             export CCACHE_REMOTE_STORAGE="file:///$(cygpath -m "$PWD")/.ccache-pr|update-mtime=true"
           fi
           cmake --build build --parallel
+          echo "PR_OBJECTS_BUILT=true" >> "$GITHUB_ENV"
           test -f build/bin/renhdrum_tests.exe
           ccache --show-stats -v
           ccache --evict-older-than "$(( $(date +%s) - start + 60 ))s"
@@ -736,7 +736,7 @@ jobs:
         if: github.event_name == 'pull_request' && !cancelled() && env.PR_OBJECTS_START != ''
         run: |
           new=$(ccache --print-stats | awk '$1 == "cache_miss" { print $2 }')
-          if [ '${{ steps.build.outcome }}' = success ]; then
+          if [ "${PR_OBJECTS_BUILT:-}" = true ]; then
             find .ccache-pr -type f ! -newermt "@$(( PR_OBJECTS_START - 60 ))" -delete
           fi
           echo "$new files compiled; keeping $(du -sh .ccache-pr | cut -f1) that nx2's cache lacks"
