@@ -654,11 +654,11 @@ target_compile_definitions(tests PRIVATE
     LICHII_NEXTENDO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/common/nextendo_fixtures"
     LICHII_TESTS_LOG_DIR="${CMAKE_CURRENT_BINARY_DIR}/test-log")
 
-# Shard the Catch2 test binary across 4 CTest jobs so `ctest --parallel` uses all runner cores
-# instead of running the full suite serially in one process. All shards share a fixed RNG seed
-# so every process partitions the exact same shuffled test order without skipping or duplicating
-# cases while keeping slow suites spread evenly across shards.
-set(LICHII_TEST_SHARDS 4 CACHE STRING "Number of parallel Catch2 shards for the tests target")
+# Shard the Catch2 test binary across 16 CTest jobs instead of running the full suite serially in one
+# process. Many tests wait rather than work, so CI runs twice as many jobs as it has CPUs. All shards
+# share a fixed RNG seed so every process partitions the exact same shuffled test order without
+# skipping or duplicating cases while keeping slow suites spread evenly across shards.
+set(LICHII_TEST_SHARDS 16 CACHE STRING "Number of parallel Catch2 shards for the tests target")
 if (LICHII_TEST_SHARDS GREATER 1)
     math(EXPR _last_shard "${LICHII_TEST_SHARDS} - 1")
     foreach(_shard RANGE 0 ${_last_shard})
