@@ -16,77 +16,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
-    name: Detect source changes
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
-    outputs:
-      build: ${{ steps.files.outputs.build }}
-      arm: ${{ steps.files.outputs.arm }}
-      scripts: ${{ steps.files.outputs.scripts }}
-    steps:
-      - name: Check out the CI scripts
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          sparse-checkout: tools/ci
-          persist-credentials: false
-
-      # nx2 compares with the last commit that passed, not with the push before: a newer push
-      # replaces a waiting run, whose changes would then never be built.
-      - name: Find the jobs that the changed files need
-        id: files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -o pipefail
-          limit=300
-          files=""
-          if [ -n "$PR" ]; then
-            limit=3000
-            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
-          elif [ "$GITHUB_EVENT_NAME" = push ]; then
-            limit=0
-            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-check.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
-              --jq '.workflow_runs[0].head_sha // ""')
-            # After a force push the comparison leaves out what was dropped, so everything runs.
-            if [ -n "$passed" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$passed...$GITHUB_SHA" --jq .status)" = ahead ]; then
-              limit=300
-              files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$passed...$GITHUB_SHA" --jq '.files[] | .filename, (.previous_filename // empty)')
-            fi
-          fi
-          printf '%s' "$files" | python3 -B tools/ci/check_scope.py "$limit" | tee -a "$GITHUB_OUTPUT"
-
-  scripts:
-    name: CI script tests
-    needs: changes
-    if: needs.changes.outputs.scripts == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Check out source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-
-      - name: Test the scripts of the workflows
-        run: |
-          for test in tools/ci/test_*.py; do
-            echo "== $test"
-            python3 -B "$test"
-          done
-
-      - name: Test crash address lookup and the symbols archive
-        run: python3 -B tools/nx2/test_symbolize.py
-
   linux-gcc:
     name: Linux GCC 13 production build and tests
-    needs: changes
-    if: needs.changes.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -136,7 +71,7 @@ jobs:
           cmake --version
 
       - name: Drop superseded apt packages
-        if: github.ref == 'refs/heads/nx2'
+        if: false
         id: apt-trim
         run: |
           if [ "$(find "$RUNNER_TEMP/apt-archives" -maxdepth 1 -name '*.deb' | wc -l)" = "$APT_DEBS_RESTORED" ]; then
@@ -176,7 +111,7 @@ jobs:
           cache: false
 
       - name: Save Qt cache
-        if: github.ref == 'refs/heads/nx2' && steps.qt-cache.outputs.cache-hit != 'true'
+        if: false && steps.qt-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -267,7 +202,7 @@ jobs:
             -DUSE_CCACHE=ON
 
       - name: Save CMake feature probes
-        if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
+        if: false && steps.probe-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -298,7 +233,7 @@ jobs:
       # filled the repository's 10 GB cache budget and evicted the release builds' caches. The save comes
       # before the tests, so that pull requests started meanwhile already get it.
       - name: Save dependencies and compiler objects
-        if: github.ref == 'refs/heads/nx2' && !cancelled()
+        if: false && !cancelled()
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
@@ -306,270 +241,23 @@ jobs:
             .ccache
           key: gcc13-qt683-${{ runner.os }}-${{ github.sha }}
 
-      - name: Run tests
-        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel "$(nproc)"
+      - name: Measure
+        run: tools/ci/measure_shards.sh "$(nproc)" 3
 
-      - name: Test the moc result cache
-        run: python3 -B tools/moc-cache/test_moc_cache.py
-
-      - name: Test debug adapter
-        run: python3 tools/nx2/test_debug_mcp.py
-
-      - name: Save RenHDrum
-        if: github.ref == 'refs/heads/nx2' && steps.renhdrum-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
-          path: build/src/input_common/renhdrum
-          key: ${{ steps.renhdrum-cache.outputs.cache-primary-key }}
-
-      # docs/nx2/gpu-trace.md: the corpus replays headless on Mesa's CPU Vulkan driver.
-      - name: Replay GPU traces on lavapipe
-        run: |
-          python3 tools/nx2/test_trace_replay.py
-          python3 -I tools/nx2/trace_replay.py check --cli build/bin/eden-cli \
-            --corpus tests/gpu_traces/corpus.json
-
-      # ccache writes only what it compiled here, so the folder holds what nx2's cache lacks. Saving
-      # starts at 200 compiled files: fewer take little time to compile again, and an entry for
-      # every push would fill the repository's 10 GB.
-      - name: Choose which of this pull request's objects to keep
-        id: pr-objects
-        if: github.event_name == 'pull_request' && !cancelled() && env.PR_OBJECTS_START != ''
-        run: |
-          new=$(ccache --print-stats | awk '$1 == "cache_miss" { print $2 }')
-          if [ "${PR_OBJECTS_BUILT:-}" = true ]; then
-            find .ccache-pr -type f ! -newermt "@$(( PR_OBJECTS_START - 60 ))" -delete
-          fi
-          echo "$new files compiled; keeping $(du -sh .ccache-pr | cut -f1) that nx2's cache lacks"
-          echo "save=$([ "$new" -ge 200 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
-      - name: Save this pull request's objects
-        if: steps.pr-objects.outputs.save == 'true' && !cancelled()
-        continue-on-error: true
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: .ccache-pr
-          key: pr-objects-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      # A pull request from a fork has a read-only token and keeps its older entries.
-      - name: Delete this pull request's older objects
-        if: steps.pr-objects.outputs.save == 'true' && !cancelled()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: tools/ci/prune-caches.sh '^pr-objects-${{ runner.os }}-' 'pr-objects-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}'
-
-      - name: Delete pull requests' objects that nothing used for 3 hours
-        if: github.ref == 'refs/heads/nx2' && !cancelled()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: tools/ci/prune-pr-objects.sh 3
-
-      - name: Test cache metrics and bench
-        run: |
-          python3 tools/nx2/test_cache_metrics.py
-          python3 tools/nx2/test_cache_bench.py
-          python3 tools/nx2/test_cache_records.py
-
-      - name: Test ThreadWorker wake-ups
-        run: |
-          python3 tools/nx2/test_thread_worker_wake.py
-          python3 -I tools/nx2/thread_worker_wake.py --cxx g++-13
-
-      - name: Test configuring with stored answers
-        run: python3 -B tools/configure/test_configure.py
-
-      - name: Test offline RADV shader checks
-        run: python3 tools/nx2/radv_offline/test_checks.py
-
-      - name: Test the release job matrix
-        run: python3 -B tools/ci/test_release_matrix.py
-
-      - name: Test Linux switch discovery
-        run: CXX=g++-13 python3 tools/nx2/test_switches.py
-
-      - name: Delete superseded caches
-        if: github.ref == 'refs/heads/nx2' && !cancelled()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tools/ci/prune-caches.sh '^gcc13-qt683-${{ runner.os }}-' 'gcc13-qt683-${{ runner.os }}-${{ github.sha }}'
-          tools/ci/prune-caches.sh '^apt-build-check-linux-v[0-9]+-' '${{ steps.apt-cache.outputs.cache-primary-key }}'
-          img_re=$(printf '%s' '${{ steps.runner-env.outputs.image_version }}' | sed 's/[][\\.^$*+?(){}|]/\\&/g')
-          tools/ci/prune-caches.sh "^cmake-probes-v[0-9]+-build-check-linux-${img_re}-" '${{ steps.probe-cache.outputs.cache-primary-key }}'
-          tools/ci/prune-caches.sh "^renhdrum-v[0-9]+-${{ runner.os }}-${img_re}-" '${{ steps.renhdrum-cache.outputs.cache-primary-key }}'
-
-  linux-arm64-nce:
-    name: Linux ARM64 NCE build and synthetic guests
-    needs: changes
-    if: needs.changes.outputs.build == 'true' && (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'capy/nce-') || needs.changes.outputs.arm == 'true')
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      actions: write
-    env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 1G
-      CCACHE_COMPILERCHECK: content
-    steps:
-      - name: Check out source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-
-      - name: Install Linux dependencies
-        run: |
-          test "$(uname -m)" = aarch64
-          test "$(getconf PAGESIZE)" = 4096
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            autoconf g++-13 git glslang-tools libpulse-dev libtool libudev-dev \
-            mold ninja-build libavfilter-dev libavcodec-dev libswscale-dev pkg-config \
-            zlib1g-dev libva-dev libvdpau-dev spirv-tools spirv-headers libusb-1.0-0-dev \
-            libopus-dev libasound2-dev ccache \
-            libdbus-1-dev libdecor-0-dev libdrm-dev libegl-dev libgbm-dev libgles-dev libibus-1.0-dev \
-            libjack-jackd2-dev libpipewire-0.3-dev libsndio-dev libwayland-dev libx11-dev libx11-xcb-dev \
-            libxcursor-dev libxext-dev libxfixes-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev \
-            libxtst-dev
-          cmake --version
-
-      - name: Restore ARM64 dependencies and compiler objects
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: |
-            .cache/cpm
-            .ccache
-          key: gcc13-arm64-nce-${{ github.sha }}
-          restore-keys: |
-            gcc13-arm64-nce-
-
-      - name: Configure headless build and tests
-        run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER=gcc-13 \
-            -DCMAKE_CXX_COMPILER=g++-13 \
-            -DENABLE_WERROR=ON \
-            -DBUILD_TESTING=ON \
-            -DLICHII_TESTS=ON \
-            -DENABLE_QT=OFF \
-            -DLICHII_CMD=OFF \
-            -DLICHII_ROOM=OFF \
-            -DLICHII_ROOM_STANDALONE=OFF \
-            -DLICHII_USE_BUNDLED_SDL3=ON \
-            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
-            -DVulkanHeaders_FORCE_BUNDLED=ON \
-            -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
-            -DUSE_FASTER_LINKER=ON \
-            -DUSE_CCACHE=ON
-
-      - name: Build and run NCE and JIT tests
-        run: |
-          ccache --zero-stats
-          start=$(date +%s)
-          cmake --build build --parallel "$(nproc)" --target config_tests arm_cpu_guest_tests
-          ccache --show-stats
-          ccache --evict-older-than "$(( $(date +%s) - start + 60 ))s"
-          ctest --test-dir build --output-on-failure --no-tests=error -R '^config_tests$|^arm_cpu_guest_'
-
-      - name: Compare native dispatch with Dynarmic
-        run: |
-          for backend in nce dynarmic dynarmic nce; do
-            build/bin/arm_cpu_guest_tests "$backend" --benchmark
-          done
-
-      # Only nx2 saves and prunes: saving per-PR entries filled ~3 GB of the 10 GB repo cache
-      # budget and evicted the release builds' caches.
-      - name: Save ARM64 dependencies and compiler objects
-        if: github.ref == 'refs/heads/nx2' && !cancelled()
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: |
-            .cache/cpm
-            .ccache
-          key: gcc13-arm64-nce-${{ github.sha }}
-
-      - name: Delete superseded ARM64 caches
-        if: github.ref == 'refs/heads/nx2' && !cancelled()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: tools/ci/prune-caches.sh '^gcc13-arm64-nce-' 'gcc13-arm64-nce-${{ github.sha }}'
-
-  macos-arm64-hypervisor:
-    name: Apple Silicon Hypervisor build and signing
-    needs: changes
-    if: needs.changes.outputs.build == 'true' && (startsWith(github.head_ref, 'capy/nce-macos') || needs.changes.outputs.arm == 'true')
-    runs-on: macos-15
-    timeout-minutes: 90
-    env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_COMPILERCHECK: content
-    steps:
-      - name: Check out source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-
-      - name: Install dependencies
-        env:
-          HOMEBREW_NO_INSTALL_CLEANUP: 1
-          HOMEBREW_NO_AUTO_UPDATE: 1
-          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-          HOMEBREW_NO_INSTALL_UPGRADE: 1
-          HOMEBREW_NO_ANALYTICS: 1
-        run: |
-          test "$(uname -m)" = arm64
-          brew install boost cmake ffmpeg fmt glslang libusb lz4 ninja \
-            nlohmann-json openssl pkg-config sdl3 spirv-tools vulkan-loader zlib ccache
-
-      # The nightly release build saves these every few hours. Its objects fit only while this job
-      # uses the same build folder and compiler options; "Hits" in the build step shows it.
-      - name: Restore the release build's compiler objects
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: |
-            .ccache
-            .lto-cache
-          key: objects-macos-arm64-v4-
-          restore-keys: |
-            objects-macos-arm64-v4-
-
-      - name: Configure headless build and tests
-        run: |
-          cmake -S . -B build/release -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_TESTING=ON -DLICHII_TESTS=ON \
-            -DENABLE_QT=OFF -DLICHII_CMD=ON \
-            -DLICHII_ROOM=OFF -DLICHII_ROOM_STANDALONE=OFF \
-            "-DCMAKE_PREFIX_PATH=$(brew --prefix);$(brew --prefix zlib)" \
-            "-DOPENSSL_ROOT_DIR=$(brew --prefix openssl)" \
-            -DVulkanHeaders_FORCE_BUNDLED=ON -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
-            -DENABLE_UPDATE_CHECKER=ON -DUSE_CCACHE=ON \
-            -DLICHII_SRC_COMPILE_OPTIONS=-gline-tables-only
-
-      - name: Build and verify both executable signatures
-        run: |
-          ccache --zero-stats
-          cmake --build build/release --parallel 3 --target arm_cpu_guest_tests lichii-cmd
-          ccache --show-stats
-          for binary in build/release/bin/arm_cpu_guest_tests build/release/bin/eden-cli; do
-            codesign --verify --strict "$binary"
-            codesign -d --entitlements - "$binary" | grep -F com.apple.security.hypervisor
-            if otool -L "$binary" | grep -F /usr/lib/libhvf.dylib; then
-              exit 1
-            fi
-          done
-          ctest --test-dir build/release --output-on-failure --no-tests=error -R '^arm_cpu_guest_dynarmic$'
+          name: measure-linux-gcc-${{ matrix.machine }}
+          path: measure
+          retention-days: 7
 
   windows-clang-cl:
     name: Windows clang-cl production build and tests
-    needs: changes
-    if: needs.changes.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
     runs-on: windows-2022
     timeout-minutes: 120
     permissions:
@@ -615,7 +303,7 @@ jobs:
         run: ./tools/windows/install-llvm.ps1
 
       - name: Save LLVM cache
-        if: github.ref == 'refs/heads/nx2' && steps.llvm-cache.outputs.cache-hit != 'true'
+        if: false && steps.llvm-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -642,7 +330,7 @@ jobs:
           cache: false
 
       - name: Save Qt cache
-        if: github.ref == 'refs/heads/nx2' && steps.qt-cache.outputs.cache-hit != 'true'
+        if: false && steps.qt-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -749,7 +437,7 @@ jobs:
             -DUSE_CCACHE=ON
 
       - name: Save CMake feature probes
-        if: github.ref == 'refs/heads/nx2' && steps.probe-cache.outputs.cache-hit != 'true'
+        if: false && steps.probe-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -778,7 +466,7 @@ jobs:
           python tools/moc-cache/moc_cache.py --evict-older-than "$(( $(date +%s) - start + 60 ))s"
 
       - name: Save dependencies and compiler objects
-        if: github.ref == 'refs/heads/nx2' && !cancelled()
+        if: false && !cancelled()
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
@@ -836,24 +524,21 @@ jobs:
           done
 
       - name: Save RenHDrum
-        if: github.ref == 'refs/heads/nx2' && steps.renhdrum-cache.outputs.cache-hit != 'true'
+        if: false && steps.renhdrum-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: build/src/input_common/renhdrum
           key: ${{ steps.renhdrum-cache.outputs.cache-primary-key }}
 
-      - name: Run tests
-        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel "$NUMBER_OF_PROCESSORS"
+      - name: Measure
+        run: tools/ci/measure_shards.sh "$NUMBER_OF_PROCESSORS" 3
 
-      - name: Delete superseded caches
-        if: github.ref == 'refs/heads/nx2' && !cancelled()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tools/ci/prune-caches.sh '^clang-cl-ccache-qt683-${{ runner.os }}-' 'clang-cl-ccache-qt683-${{ runner.os }}-${{ github.sha }}'
-          img_re=$(printf '%s' '${{ steps.runner-env.outputs.image_version }}' | sed 's/[][\\.^$*+?(){}|]/\\&/g')
-          tools/ci/prune-caches.sh "^cmake-probes-v[0-9]+-build-check-windows-${img_re}-" '${{ steps.probe-cache.outputs.cache-primary-key }}'
-          tools/ci/prune-caches.sh "^renhdrum-v[0-9]+-${{ runner.os }}-${img_re}-" '${{ steps.renhdrum-cache.outputs.cache-primary-key }}'
-          tools/ci/prune-caches.sh '^llvm-win64-v[0-9]+-' '${{ steps.llvm-cache.outputs.cache-primary-key }}'
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: measure-windows-clang-cl-${{ matrix.machine }}
+          path: measure
+          retention-days: 7
+
