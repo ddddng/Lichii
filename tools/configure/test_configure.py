@@ -12,7 +12,8 @@ import unittest
 
 SCRIPT = pathlib.Path(__file__).with_name("configure.sh")
 
-# With LOSES_SIZE set, stored answers lose a definition, as enet's HAS_SOCKLEN_T once did.
+# With LOSES_SIZE set, stored answers lose a definition, as enet's HAS_SOCKLEN_T once did, and with
+# LOSES_HEADER a generated file.
 FAKE_CMAKE = """#!/usr/bin/env bash
 echo "$*" >> "$CALLS"
 stored=no
@@ -20,6 +21,7 @@ if [ "$1" = -C ]; then stored=yes; grep -q HAVE_SIZE "$2" || exit 1; shift 2; fi
 build=$4
 mkdir -p "$build/CMakeFiles"
 echo "$stored" > "$build/CMakeFiles/record"
+if [ "$stored" = no ] || [ -z "${LOSES_HEADER:-}" ]; then echo > "$build/config.h"; fi
 printf 'HAVE_SIZE:INTERNAL=TRUE\\nSIZE:INTERNAL=4\\nSTORED:STRING=%s\\n' "$stored" > "$build/CMakeCache.txt"
 defines="-DHAS_SIZE=1"
 if [ "$stored" = yes ] && [ -n "${LOSES_SIZE:-}" ]; then defines=; fi
@@ -61,6 +63,15 @@ class ConfigureTest(unittest.TestCase):
         self.assertEqual(self.configure().returncode, 0)
         self.assertEqual(len(self.calls()), 3)
 
+    def test_keeps_files_restored_before(self) -> None:
+        restored = self.build / "src/input common/library.a"
+        restored.parent.mkdir(parents=True)
+        restored.write_text("library")
+        result = self.configure()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(restored.read_text(), "library")
+        self.assertIn("SIZE", self.answers.read_text())
+
     def test_refuses_answers_that_change_the_build(self) -> None:
         result = self.configure(LOSES_SIZE="1")
         self.assertEqual(result.returncode, 3)
@@ -68,6 +79,11 @@ class ConfigureTest(unittest.TestCase):
         self.assertFalse(self.answers.exists())
         self.assertEqual(os.listdir(self.build.parent), ["release"])
         self.assertIn("-DHAS_SIZE=1", (self.build / "build.ninja").read_text())
+
+    def test_reports_a_missing_generated_file(self) -> None:
+        result = self.configure(LOSES_HEADER="1")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("only in one folder: config.h", result.stdout)
 
 
 if __name__ == "__main__":

@@ -86,9 +86,6 @@ jobs:
       - name: Test CMake feature probe cache extractor
         run: python3 -B tools/ci/test_cmake_probe_cache.py
 
-      - name: Test configuring with stored answers
-        run: python3 -B tools/configure/test_configure.py
-
       - name: Test macOS DMG creation retries against a fake hdiutil
         run: python3 -B tools/ci/test_create_dmg.py
 
@@ -258,6 +255,9 @@ jobs:
 
       - name: Test debug adapter
         run: python3 tools/nx2/test_debug_mcp.py
+
+      - name: Test configuring with stored answers
+        run: python3 -B tools/configure/test_configure.py
 
       # docs/nx2/gpu-trace.md: the corpus replays headless on Mesa's CPU Vulkan driver.
       - name: Replay GPU traces on lavapipe

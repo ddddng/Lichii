@@ -7,7 +7,7 @@
 Compares build.ninja, which holds every compile and link command, and the files that configuring
 generated. CMake's own records may differ: they list which checks ran.
 
-usage: compare_configures.py <build folder> <build folder>
+usage: compare_configures.py <build folder> <build folder> [<list of files to leave out>]
 """
 
 from __future__ import annotations
@@ -17,7 +17,9 @@ import sys
 
 OWN_FOLDERS = {"CMakeFiles", "cmake.tmp"}
 # compile_commands.json repeats build.ninja.
-OWN_FILES = {"CMakeCache.txt", "compile_commands.json", ".ninja_log", ".ninja_deps"}
+# xz leaves the program of one of its checks behind (tuklib_integer.cmake).
+OWN_FILES = {"CMakeCache.txt", "compile_commands.json", ".ninja_log", ".ninja_deps",
+             "tuklib_integer_strict_align.c", "tuklib_integer_strict_align.a"}
 # The line after this one, and the rule that runs CMake again, list CMake's own input files.
 CMAKE_INPUTS = "# A missing CMake input file is not an error."
 
@@ -45,9 +47,10 @@ def generated(root: pathlib.Path) -> dict[str, pathlib.Path]:
     }
 
 
-def differences(first: pathlib.Path, second: pathlib.Path) -> list[str]:
+def differences(first: pathlib.Path, second: pathlib.Path, left_out: set[str]) -> list[str]:
     before, after = generated(first), generated(second)
-    found = [f"only in one folder: {name}" for name in sorted(before.keys() ^ after.keys())]
+    one_sided = (before.keys() ^ after.keys()) - left_out
+    found = [f"only in one folder: {name}" for name in sorted(one_sided)]
     for name in sorted(before.keys() & after.keys()):
         if before[name].read_bytes() == after[name].read_bytes():
             continue
@@ -61,7 +64,9 @@ def differences(first: pathlib.Path, second: pathlib.Path) -> list[str]:
 
 
 if __name__ == "__main__":
-    result = differences(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))
+    listed = pathlib.Path(sys.argv[3]).read_text(encoding="utf-8") if len(sys.argv) > 3 else ""
+    left_out = {name.removeprefix("./") for name in listed.splitlines()}
+    result = differences(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), left_out)
     for difference in result[:20]:
         print(difference[:2000])
     print(f"{len(result)} files differ between {sys.argv[1]} and {sys.argv[2]}")
