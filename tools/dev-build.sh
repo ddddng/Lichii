@@ -44,7 +44,8 @@ install_deps() {
             $packages >/dev/null
     fi
     # Ubuntu 24.04 has CMake 3.28; Lichii needs 3.31.
-    if ! cmake --version | awk 'NR == 1 { split($3, v, "."); exit !(v[1] > 3 || v[2] >= 31) }'; then
+    if ! cmake --version 2>/dev/null |
+        awk 'NR == 1 { split($3, v, "."); new = v[1] > 3 || v[2] >= 31 } END { exit !new }'; then
         uv tool install -q 'cmake>=3.31,<4.3'
         hash -r
     fi
@@ -59,12 +60,6 @@ install_deps() {
 
 install_deps
 [ "$1" = --deps ] && exit 0
-
-# CMake fixes the dependency cache to <checkout>/.cache/cpm. Another checkout reuses one download.
-if [ ! -e "$root/.cache/cpm" ]; then
-    mkdir -p "$HOME/.cache/lichii-cpm" "$root/.cache"
-    ln -s "$HOME/.cache/lichii-cpm" "$root/.cache/cpm"
-fi
 
 # Relative paths let checkouts in different folders share objects.
 export CCACHE_BASEDIR="$root" CCACHE_NOHASHDIR=true CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-10G}"
