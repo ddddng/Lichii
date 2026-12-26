@@ -82,6 +82,16 @@ class MocCacheTest(unittest.TestCase):
         self.generate("-DB")
         self.assertEqual(self.runs(), 5)
 
+    def test_replaces_a_damaged_result(self) -> None:
+        first = self.generate()
+        (entry,) = (self.root / "ccache/moc").glob("*.json")
+        for damaged in ("", "null", '{"inputs": null}', '{"inputs": {}}',
+                        '{"inputs": {}, "output": 1, "depfile": "", "stderr": ""}'):
+            entry.write_text(damaged)
+            self.assertEqual(self.generate(), first, damaged)
+        self.assertEqual(self.generate(), first)
+        self.assertEqual(self.runs(), 6)
+
     def test_reads_arguments_from_a_response_file(self) -> None:
         for name in ("a.rsp", "b.rsp"):
             response = self.root / name

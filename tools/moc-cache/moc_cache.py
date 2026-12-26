@@ -71,11 +71,14 @@ def restore(entry: pathlib.Path, output: str) -> bool:
         stored = json.loads(entry.read_bytes())
         if any(digest(path) != expected for path, expected in stored["inputs"].items()):
             return False
-    except (OSError, ValueError, KeyError):
+        generated = stored["output"].encode("latin-1")
+        depfile = stored["depfile"].encode("latin-1")
+        stderr = str(stored["stderr"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
-    pathlib.Path(output).write_bytes(stored["output"].encode("latin-1"))
-    pathlib.Path(output + ".d").write_bytes(stored["depfile"].encode("latin-1"))
-    sys.stderr.write(stored["stderr"])
+    pathlib.Path(output).write_bytes(generated)
+    pathlib.Path(output + ".d").write_bytes(depfile)
+    sys.stderr.write(stderr)
     os.utime(entry)
     return True
 
