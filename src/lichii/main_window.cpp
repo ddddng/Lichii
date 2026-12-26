@@ -5789,9 +5789,10 @@ void MainWindow::SetBigPictureMode(bool enabled, bool play_boot) {
             loading_screen->SetBigPictureMode(true);
         }
         game_list->SetBigPictureViewOverride(true);
-        ui->action_Grid_View->setChecked(true);
-        ui->action_Tree_View->setChecked(false);
-        ui->action_Carousel_View->setChecked(true);
+        const auto view = game_list->EffectiveViewMode();
+        ui->action_Grid_View->setChecked(view != Settings::GameListMode::TreeView);
+        ui->action_Tree_View->setChecked(view == Settings::GameListMode::TreeView);
+        ui->action_Carousel_View->setChecked(view == Settings::GameListMode::CarouselView);
         CheckIconSize();
         launcher->SetBigPictureMode(true);
         if (big_picture_nav != nullptr) {
