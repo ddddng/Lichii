@@ -199,6 +199,11 @@ TEST_CASE("Stopping a game in Wireless Play closes the sockets it left open", "[
         .applet_id = Service::AM::AppletId::Application,
         .applet_type = Service::AM::AppletType::Application,
     };
+    // Without a network adapter there is no Wireless Play.
+    const auto adapter = Network::GetSelectedNetworkInterface();
+    if (adapter && !HostCanListenForLan(Network::TranslateIPv4(adapter->ip_address))) {
+        SKIP("Port " << Service::LDN::LanPort << " is in use");
+    }
     const auto play = [&](u16 port) {
         const auto path = environment.Directory() / "bind.nro";
         const auto nro = BindingNro(port);
@@ -211,8 +216,6 @@ TEST_CASE("Stopping a game in Wireless Play closes the sockets it left open", "[
         system.Run();
         const u16 bound = WaitForBoundPort(system);
         const bool taken = bound != 0 && !HostCanBind(bound);
-        // Without a network adapter there is no Wireless Play.
-        const auto adapter = Network::GetSelectedNetworkInterface();
         const bool in_wireless_play = Network::IsDirectLanActive();
         system.ShutdownMainProcess();
         REQUIRE(bound != 0);
