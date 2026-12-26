@@ -8,7 +8,11 @@
 #include <cstring>
 
 #include <QAbstractButton>
+#include <QAbstractNativeEventFilter>
 #include <QApplication>
+#include <QScreen>
+#include <QPointer>
+#include <QTimer>
 #include <QFile>
 #include <QHBoxLayout>
 #include <QImage>
@@ -279,6 +283,109 @@ LRESULT HitTestAtClient(HWND hwnd, int client_x, int client_y) {
 }
 #endif
 
+
+#ifdef Q_OS_WIN
+struct MessageLog final : QAbstractNativeEventFilter {
+    QWidget* window;
+    bool on = true;
+    explicit MessageLog(QWidget* window_) : window(window_) {
+        qApp->installNativeEventFilter(this);
+    }
+    ~MessageLog() override {
+        qApp->removeNativeEventFilter(this);
+    }
+    bool nativeEventFilter(const QByteArray& type, void* message, qintptr*) override {
+        if (!on || type != QByteArrayLiteral("windows_generic_MSG")) {
+            return false;
+        }
+        const auto& msg = *static_cast<const MSG*>(message);
+        if (!window->internalWinId() || msg.hwnd != reinterpret_cast<HWND>(window->internalWinId())) {
+            return false;
+        }
+        const char* name = nullptr;
+        switch (msg.message) {
+        case 0x000C: name = "SETTEXT"; break;
+        case 0x0005: name = "SIZE"; break;
+        case 0x0006: name = "ACTIVATE"; break;
+        case 0x0018: name = "SHOWWINDOW"; break;
+        case 0x0046: name = "POSCHANGING"; break;
+        case 0x0047: name = "POSCHANGED"; break;
+        case 0x007C: name = "STYLECHANGING"; break;
+        case 0x007D: name = "STYLECHANGED"; break;
+        case 0x0080: name = "SETICON"; break;
+        case 0x0083: name = "NCCALCSIZE"; break;
+        case 0x0085: name = "NCPAINT"; break;
+        case 0x0086: name = "NCACTIVATE"; break;
+        case 0x00AE: name = "UAHCAPTION"; break;
+        case 0x00AF: name = "UAHFRAME"; break;
+        case 0x00A0: name = "NCMOUSEMOVE"; break;
+        case 0x031A: name = "THEMECHANGED"; break;
+        case 0x031F: name = "DWMNCRENDERINGCHANGED"; break;
+        case 0x0320: name = "DWMCOLORIZATION"; break;
+        default: return false;
+        }
+        unsigned flags = 0;
+        if (msg.message == 0x46 || msg.message == 0x47) {
+            flags = reinterpret_cast<const WINDOWPOS*>(msg.lParam)->flags;
+        }
+        std::printf("  msg %-22s w=%llx style=%08llx posflags=%04x\n", name,
+                    static_cast<unsigned long long>(msg.wParam),
+                    static_cast<unsigned long long>(GetWindowLongPtrW(msg.hwnd, GWL_STYLE)), flags);
+        return false;
+    }
+};
+
+struct FrameState {
+    int left, top, right, bottom;
+};
+
+FrameState Describe(QWidget& window, const char* when) {
+    const auto hwnd = reinterpret_cast<HWND>(window.internalWinId());
+    RECT w{}, c{};
+    GetWindowRect(hwnd, &w);
+    GetClientRect(hwnd, &c);
+    POINT origin{0, 0};
+    ClientToScreen(hwnd, &origin);
+    BOOL nc = FALSE;
+    DwmGetWindowAttribute(hwnd, DWMWA_NCRENDERING_ENABLED, &nc, sizeof(nc));
+    const FrameState inset{static_cast<int>(origin.x - w.left), static_cast<int>(origin.y - w.top),
+                           static_cast<int>(w.right - origin.x - c.right),
+                           static_cast<int>(w.bottom - origin.y - c.bottom)};
+    std::printf("STATE %-28s style=%08llx win=%ld,%ld %ldx%ld client=%ldx%ld inset=%d,%d,%d,%d "
+                "dwm_nc=%d fg=%d qt=%dx%d\n",
+                when, static_cast<unsigned long long>(GetWindowLongPtrW(hwnd, GWL_STYLE)), w.left,
+                w.top, w.right - w.left, w.bottom - w.top, c.right, c.bottom, inset.left, inset.top,
+                inset.right, inset.bottom, nc, GetForegroundWindow() == hwnd, window.width(),
+                window.height());
+    HDC screen = GetDC(nullptr);
+    std::printf("PIXELS %s:", when);
+    for (int x = 0; x < 12; ++x) {
+        std::printf(" %06lx", GetPixel(screen, w.left + x, (w.top + w.bottom) / 2));
+    }
+    std::printf(" | top");
+    for (int y = 0; y < 12; ++y) {
+        std::printf(" %06lx", GetPixel(screen, w.left + 200, w.top + y));
+    }
+    std::printf("\n");
+    ReleaseDC(nullptr, screen);
+    QString file = QString::fromLatin1(when).replace(QLatin1Char(' '), QLatin1Char('_'));
+    QGuiApplication::primaryScreen()->grabWindow(0).save(QStringLiteral("shot_%1.png").arg(file));
+    return inset;
+}
+
+class SurfaceWidget final : public QWidget {
+public:
+    explicit SurfaceWidget(QWidget* parent) : QWidget(parent) {
+        setAttribute(Qt::WA_NativeWindow);
+        setAttribute(Qt::WA_PaintOnScreen);
+        setAttribute(Qt::WA_DontCreateNativeAncestors);
+    }
+    QPaintEngine* paintEngine() const override {
+        return nullptr;
+    }
+};
+#endif
+
 } // namespace
 
 class WindowFrameTests final : public QObject {
@@ -420,6 +527,113 @@ private slots:
             qInfo("Window DC did not expose painted framebuffer pixels on this session; skipping "
                   "pixel assertion");
         }
+    }
+
+    // MainWindow::ShowFullscreen, HideFullscreen, StoppingOverlay and OnEmulationStopped.
+    void ProbeStopFromBorderless_data() {
+        QTest::addColumn<bool>("overlay");
+        QTest::addColumn<bool>("surface");
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("plain") << false << false << false;
+        QTest::newRow("overlay") << true << false << false;
+        QTest::newRow("surface") << false << true << false;
+        QTest::newRow("all") << true << true << true;
+    }
+
+    void ProbeStopFromBorderless() {
+        QFETCH(bool, overlay);
+        QFETCH(bool, surface);
+        QFETCH(bool, dark);
+        const QByteArray tag = QTest::currentDataTag();
+        const auto name = [&tag](const char* step) { return tag + " " + step; };
+        TestClientFrameWindow window;
+        window.resize(640, 480);
+        window.move(120, 120);
+        SurfaceWidget* game = surface ? new SurfaceWidget(&window) : nullptr;
+        if (game) {
+            game->setGeometry(0, 64, 640, 416);
+        }
+        MessageLog log(&window);
+        std::printf("== show\n");
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::qWait(400);
+        const auto apply = [&](bool no_frame) {
+            if (!dark) {
+                return;
+            }
+            const auto hwnd = reinterpret_cast<HWND>(window.internalWinId());
+            const int corners = no_frame ? 1 : 2;
+            DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners));
+            const COLORREF border = no_frame ? 0xFFFFFFFE : 0xFFFFFFFF;
+            DwmSetWindowAttribute(hwnd, 34, &border, sizeof(border));
+        };
+        apply(false);
+        Describe(window, name("1 start").constData());
+        const QByteArray geometry = window.saveGeometry();
+
+        std::printf("== fullscreen\n");
+        window.setProperty(Spotlight::BorderlessFullscreenProperty, true);
+        window.hide();
+        window.setWindowState(window.windowState() & ~Qt::WindowMaximized);
+        window.setWindowFlags(window.windowFlags() | Qt::FramelessWindowHint);
+        const auto screen = window.screen()->geometry().adjusted(0, 0, 0, 1);
+        window.setGeometry(screen);
+        window.raise();
+        window.showNormal();
+        SetWindowPos(reinterpret_cast<HWND>(window.winId()), nullptr, 0, 0, screen.width(),
+                     screen.height(), SWP_NOACTIVATE | SWP_NOZORDER);
+        apply(true);
+        QTest::qWait(700);
+        Describe(window, name("2 fullscreen").constData());
+
+        std::printf("== leave fullscreen\n");
+        window.setProperty(Spotlight::BorderlessFullscreenProperty, false);
+        window.hide();
+        window.setWindowFlag(Qt::FramelessWindowHint, false);
+        window.restoreGeometry(geometry);
+        window.raise();
+        window.show();
+        apply(false);
+        Describe(window, name("3 left").constData());
+        QPointer<QWidget> shade;
+        if (overlay) {
+            shade = new QWidget(&window, Qt::Tool | Qt::FramelessWindowHint);
+            shade->setAttribute(Qt::WA_TranslucentBackground);
+            shade->setWindowModality(Qt::WindowModal);
+            QTest::qWait(150);
+            shade->setGeometry(QRect{window.mapToGlobal(QPoint{}), window.size()});
+            shade->show();
+        }
+        QTest::qWait(1000);
+        Describe(window, name("4 stopping").constData());
+        std::printf("== stopped\n");
+        if (shade) {
+            shade->deleteLater();
+        }
+        if (game) {
+            game->hide();
+            delete game;
+        }
+        window.setWindowTitle(QStringLiteral("Lichii idle"));
+        QTest::qWait(600);
+        const auto stopped = Describe(window, name("5 stopped").constData());
+        std::printf("== click\n");
+        RECT r{};
+        GetWindowRect(reinterpret_cast<HWND>(window.internalWinId()), &r);
+        SetCursorPos((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+        QTest::qWait(500);
+        Describe(window, name("6 clicked").constData());
+        std::printf("== hover maximize\n");
+        const auto buttons = window.WindowButtons();
+        const QPoint center = buttons[1]->mapToGlobal(buttons[1]->rect().center());
+        SetCursorPos(center.x(), center.y());
+        QTest::qWait(500);
+        Describe(window, name("7 hover").constData());
+        QCOMPARE(stopped.left, 0);
+        QCOMPARE(stopped.top, 0);
     }
 
     void PreservesHitTestResizeMaximizeRestoreAndFullscreen() {
