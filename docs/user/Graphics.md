@@ -21,6 +21,9 @@ Each game keeps its own model selection.
 
 Lichii checks the file for each model separately. If the panel says 3.1 requires FP16,
 your GPU and Vulkan driver must support shader float16 to use that file for 3.1.
+For 3.1 files that require shader translation, you need Vulkan 1.2 or both
+`VK_KHR_shader_float_controls` and `VK_KHR_spirv_1_4`. Detection checks file contents.
+It cannot confirm that a particular GPU can run the model.
 If a file contains only one supported model, select
 that model or import a compatible copy from Steam. Replacing a shared file can affect
 other games. The confirmation warns if you would lose a model.
@@ -30,12 +33,18 @@ Lichii reads the models as data without running the DLL. Importing immediately u
 a replacement, Lichii saves the previous file beside it as `Lossless.dll.bak` or a numbered
 backup. To restore it, close Lichii and copy the backup back to `Lossless.dll`.
 
+If an import stays locked, check every computer sharing the user directory.
+Close all instances of Lichii before removing a leftover `lossless/Lossless.dll.lock`.
+
 The importer accepts up to 64 MiB for LSFG 4.0 and 128 MiB for LSFG 3.1. To use a larger
 compatible 3.1 file, close Lichii, back up the current DLL and copy the file manually to
 `lossless/Lossless.dll`. The panel cannot verify files over the limit.
 
 Before switching to an older build, back up your settings and keep a copy of the DLL
-that worked there. Older builds and builds compiled without LSFG 4.0 require native
+that worked there. In the newer build, change **LSFG 4.0** to **Optical Flow** in both
+global settings and any per-game overrides before starting a game in the older build.
+An older build can interpret the 4.0 selection as **FlyHigh** and use it immediately.
+Older builds and builds compiled without LSFG 4.0 require native
 FP16 shaders for LSFG 3.1. A newer build can also use a Steam DLL without those shaders.
 If 3.1 stops working after a downgrade, close Lichii and restore the compatible DLL
 from the backup above. Restoring settings alone will not restore the model.
