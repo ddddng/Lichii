@@ -571,8 +571,15 @@ private slots:
         QVERIFY(!browse->isVisible());
         enabled->checkbox->setChecked(true);
         QTRY_VERIFY(browse->isEnabled() && browse->isVisible());
+        // Switching models starts a scan synchronously. Take the lock before the event
+        // loop can deliver the watcher's completion, even if the worker already finished.
         type->combobox->setCurrentIndex(
             type->combobox->findData(static_cast<u32>(Settings::FrameGenType::Lsfg)));
+        QVERIFY(message(QStringLiteral("Checking the installed model")));
+        QVERIFY(other_import.tryLock(0));
+        QTRY_VERIFY(message(QStringLiteral("Another import is in progress")));
+        QVERIFY(!steam->isEnabled() && !browse->isEnabled());
+        other_import.unlock();
         QTRY_VERIFY(browse->isVisible() && browse->isEnabled());
         QVERIFY(!steam->isEnabled());
         QVERIFY(!message(QStringLiteral("Turn HDR off")));

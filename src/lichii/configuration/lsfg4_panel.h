@@ -31,6 +31,7 @@ protected:
 
 private:
     void Scan();
+    bool ImportInProgress() const;
     void WaitForImport();
     void Import(const QString& path);
 

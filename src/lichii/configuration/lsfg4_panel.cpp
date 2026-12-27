@@ -136,6 +136,16 @@ void Lsfg4Panel::showEvent(QShowEvent* event) {
     Scan();
 }
 
+bool Lsfg4Panel::ImportInProgress() const {
+    const QString lock_path = destination + QStringLiteral(".lock");
+    if (!QFileInfo::exists(lock_path)) {
+        return false;
+    }
+    QLockFile lock(lock_path);
+    lock.setStaleLockTime(0); // The replacement dialog may stay open indefinitely.
+    return !lock.tryLock(0) && lock.error() == QLockFile::LockFailedError;
+}
+
 void Lsfg4Panel::WaitForImport() {
     status->SetMessage(tr("Another import is in progress. This panel will refresh automatically."));
     scanning = true;
@@ -153,15 +163,9 @@ void Lsfg4Panel::Scan() {
     if (scanning) {
         return;
     }
-    // A replacement dialog can stay open indefinitely. Only read the model after it closes.
-    const QString lock_path = destination + QStringLiteral(".lock");
-    if (QFileInfo::exists(lock_path)) {
-        QLockFile lock(lock_path);
-        lock.setStaleLockTime(0);
-        if (!lock.tryLock(0) && lock.error() == QLockFile::LockFailedError) {
-            WaitForImport();
-            return;
-        }
+    if (ImportInProgress()) {
+        WaitForImport();
+        return;
     }
     scanning = true;
     steam->setEnabled(false);
@@ -176,6 +180,11 @@ void Lsfg4Panel::Scan() {
             if (isVisible()) {
                 Scan();
             }
+            return;
+        }
+        // Another instance may have started replacing the model during the scan.
+        if (ImportInProgress()) {
+            WaitForImport();
             return;
         }
         steam_path = result.source;
