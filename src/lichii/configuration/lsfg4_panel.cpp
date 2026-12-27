@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <tuple>
+
 #include <QCheckBox>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -31,6 +34,11 @@ using VideoCore::FrameGen::ReadLosslessModels;
 
 bool Supports(LosslessModels models, FrameGenType type) {
     return type == FrameGenType::Lsfg4 ? models.lsfg4 : models.classic;
+}
+
+auto ModelStamp(const QString& path) {
+    const QFileInfo file(path);
+    return std::tuple{file.exists(), file.size(), file.lastModified(), file.metadataChangeTime()};
 }
 
 struct ScanResult {
@@ -172,17 +180,19 @@ void Lsfg4Panel::Scan() {
     browse->setEnabled(false);
     status->SetMessage(tr("Checking the installed model and Steam libraries…"));
     auto* watcher = new QFutureWatcher<ScanResult>(this);
-    connect(watcher, &QFutureWatcher<ScanResult>::finished, this, [this, watcher, type = selected] {
+    const auto type = selected;
+    const auto stamp = ModelStamp(destination);
+    connect(watcher, &QFutureWatcher<ScanResult>::finished, this, [this, watcher, type, stamp] {
         const auto result = watcher->result();
         watcher->deleteLater();
         scanning = false;
-        if (selected != type) {
+        // A different instance may have completed its import and released the lock by now.
+        if (selected != type || ModelStamp(destination) != stamp) {
             if (isVisible()) {
                 Scan();
             }
             return;
         }
-        // Another instance may have started replacing the model during the scan.
         if (ImportInProgress()) {
             WaitForImport();
             return;
@@ -227,7 +237,7 @@ void Lsfg4Panel::Scan() {
                                Tone::Warning);
         }
     });
-    watcher->setFuture(QtConcurrent::run(FindModel, destination, selected));
+    watcher->setFuture(QtConcurrent::run(FindModel, destination, type));
 }
 
 void Lsfg4Panel::Import(const QString& path) {

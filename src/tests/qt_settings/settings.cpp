@@ -28,6 +28,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextDocument>
+#include <QThreadPool>
 #include <QTimer>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -532,6 +533,19 @@ private slots:
         QVERIFY(!steam->isEnabled());
         QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
         QVERIFY(!QFile::exists(backup));
+        QVERIFY(QFile::remove(destination));
+        // Finish the scan of the empty folder without processing its queued GUI callback.
+        // A competing import commits and releases its lock before that callback runs.
+        enabled->checkbox->setChecked(false);
+        enabled->checkbox->setChecked(true);
+        QVERIFY(message(QStringLiteral("Checking the installed model")));
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QVERIFY(other_import.tryLock(0));
+        QVERIFY(QFile::copy(copy, destination));
+        other_import.unlock();
+        QTRY_VERIFY(browse->isEnabled());
+        QVERIFY(!steam->isEnabled());
+        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
         QVERIFY(QFile::remove(destination));
         QVERIFY(QFile::copy(bad.fileName(), destination));
         enabled->checkbox->setChecked(false);
