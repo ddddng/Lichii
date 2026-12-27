@@ -36,6 +36,7 @@ private:
     void Import(const QString& path);
 
     GraphicsPanel::Notice* status;
+    GraphicsPanel::Notice* import_error;
     GraphicsPanel::Notice* requirements;
     QAbstractButton* steam;
     QAbstractButton* browse;

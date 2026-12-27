@@ -405,8 +405,9 @@ private slots:
         QVERIFY(temp.isValid());
         const auto original = GetEdenPath(EdenPath::LosslessDir);
         // Keep the files used by Browse outside the watched model directory.
-        QVERIFY(QDir(temp.path()).mkdir(QStringLiteral("lossless")));
-        const auto dir = QDir(temp.filePath(QStringLiteral("lossless"))).filesystemPath();
+        QDir root(temp.filePath(QStringLiteral("user")));
+        QVERIFY(root.mkpath(QStringLiteral("lossless")));
+        const auto dir = QDir(root.filePath(QStringLiteral("lossless"))).filesystemPath();
         const bool native_disabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
         const bool global = Settings::IsConfiguringGlobal();
         SCOPE_EXIT {
@@ -534,8 +535,32 @@ private slots:
         QVERIFY(QFile::remove(destination));
         QTRY_VERIFY_WITH_TIMEOUT(steam->isEnabled(), 3000);
         QVERIFY(message(QStringLiteral("Found LSFG 3.1 and 4.0")));
+        if (per_game) {
+            // A directory at the target forces a backup failure after taking the import lock.
+            QVERIFY(QDir().mkdir(destination));
+            QTimer::singleShot(0, &page, [] {
+                QTest::keyClick(QApplication::activeModalWidget(), Qt::Key_Return);
+            });
+            steam->click();
+            QVERIFY(message(QStringLiteral("Could not back up")));
+            QVERIFY(other_import.tryLock(0));
+            QTRY_VERIFY(message(QStringLiteral("Another import is in progress")));
+            other_import.unlock();
+            QTRY_VERIFY(steam->isEnabled());
+            QVERIFY(message(QStringLiteral("Could not back up")));
+            QVERIFY(QDir().rmdir(destination));
+        } else {
+            // Recreate the folder while the panel stays open, then replace the DLL again.
+            QVERIFY(root.rename(QStringLiteral("lossless"), QStringLiteral("previous")));
+            QVERIFY(root.mkdir(QStringLiteral("lossless")));
+            QVERIFY(QFile::copy(copy, destination));
+            QTRY_VERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 detected")));
+            QVERIFY(QFile::remove(destination));
+            QTRY_VERIFY(steam->isEnabled());
+        }
         QVERIFY(other_import.tryLock(0));
         steam->click();
+        QVERIFY(!message(QStringLiteral("Could not back up")));
         QVERIFY(QFile::copy(copy, destination));
         QTest::qWait(600); // Keep the lock across a retry, even with a valid model on disk.
         QVERIFY(message(QStringLiteral("Another import is in progress")));

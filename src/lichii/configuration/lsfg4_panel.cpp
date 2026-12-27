@@ -88,13 +88,27 @@ Lsfg4Panel::Lsfg4Panel(QWidget* parent)
     : QWidget(parent),
       destination(QFileInfo(VideoCore::FrameGen::GetLosslessDllPath()).filePath()) {
     // Atomic replacements can preserve size and timestamps and invalidate a file watch.
-    auto* changes = new QFileSystemWatcher({QFileInfo(destination).absolutePath()}, this);
+    const auto folder = QFileInfo(destination).absolutePath();
+    const auto parent_path = QFileInfo(folder).absolutePath();
+    auto* changes = new QFileSystemWatcher({parent_path, folder}, this);
     // Coalesce lock, backup and commit notifications from one import.
     auto* refresh = new QTimer(this);
     refresh->setSingleShot(true);
     refresh->setInterval(250);
     connect(changes, &QFileSystemWatcher::directoryChanged, refresh,
-            [refresh] { refresh->start(); });
+            [changes, refresh, folder, parent_path](const QString& path) {
+                // A rename can leave Qt watching the old directory under the same path.
+                // Rebind even if the replacement already exists when the event arrives.
+                if (path == parent_path) {
+                    if (changes->directories().contains(folder)) {
+                        changes->removePath(folder);
+                    }
+                    if (QFileInfo(folder).isDir()) {
+                        changes->addPath(folder);
+                    }
+                }
+                refresh->start();
+            });
     connect(refresh, &QTimer::timeout, this, [this] {
         if (scanning) {
             rescan = true;
@@ -107,6 +121,10 @@ Lsfg4Panel::Lsfg4Panel(QWidget* parent)
                                     tr("Import Lossless.dll once. All games share this file."),
                                     QStringLiteral("lightning"));
     status = card.status;
+    // Lock cleanup triggers a scan even on failure. Keep its result separate from the error.
+    import_error = new GraphicsPanel::Notice;
+    import_error->hide();
+    card.body->addWidget(import_error);
     requirements = new GraphicsPanel::Notice;
     requirements->hide();
     card.body->addWidget(requirements);
@@ -118,6 +136,7 @@ Lsfg4Panel::Lsfg4Panel(QWidget* parent)
     card.actions->addWidget(browse);
     card.actions->addStretch();
     connect(steam, &QAbstractButton::clicked, this, [this] {
+        import_error->hide();
         if (steam_path.isEmpty()) {
             Scan();
         } else {
@@ -138,6 +157,9 @@ Lsfg4Panel::Lsfg4Panel(QWidget* parent)
 void Lsfg4Panel::SetRequirements(FrameGenType type, Settings::RendererBackend backend,
                                  Settings::HdrMode hdr, bool locked_) {
     const bool changed = selected != type;
+    if (changed) {
+        import_error->hide();
+    }
     selected = type;
     locked = locked_;
     QString warning;
@@ -161,6 +183,7 @@ void Lsfg4Panel::SetRequirements(FrameGenType type, Settings::RendererBackend ba
 
 void Lsfg4Panel::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
+    import_error->hide();
     Scan();
 }
 
@@ -271,25 +294,30 @@ void Lsfg4Panel::Scan() {
 }
 
 void Lsfg4Panel::Import(const QString& path) {
+    import_error->hide();
+    const auto report_error = [this](const QString& message, Tone tone = Tone::Error,
+                                     const QString& details = {}) {
+        import_error->SetMessage(message, tone, details);
+        import_error->show();
+    };
     // Validate the exact bytes being saved, even if Steam updated the file since the scan.
     std::vector<u8> bytes;
     LosslessModels models;
     const auto result = ReadLosslessModels(QFileInfo(path).filesystemFilePath(), bytes, models);
     if (result == LosslessStatus::FileTooLarge) {
-        status->SetMessage(tr("File exceeds the import size limit. See the Graphics guide "
-                              "for manual LSFG 3.1 setup."), Tone::Warning);
+        report_error(tr("File exceeds the import size limit. See the Graphics guide "
+                        "for manual LSFG 3.1 setup."), Tone::Warning);
         return;
     }
     if (result != LosslessStatus::Ok) {
-        status->SetMessage(result == LosslessStatus::MissingShaders
-                               ? tr("This file has no supported LSFG model. Choose "
-                                    "Lossless.dll from the latest Steam release.")
-                               : tr("Cannot read this file. Choose a readable Lossless.dll."),
-                           Tone::Error);
+        report_error(result == LosslessStatus::MissingShaders
+                         ? tr("This file has no supported LSFG model. Choose "
+                              "Lossless.dll from the latest Steam release.")
+                         : tr("Cannot read this file. Choose a readable Lossless.dll."));
         return;
     }
     if (!Supports(models, selected)) {
-        status->SetMessage(
+        report_error(
             models.classic
                 ? tr("This file only supports LSFG 3.1. Select 3.1 or choose another file.")
                 : tr("This file only supports LSFG 4.0. Select 4.0 or choose another file."),
@@ -298,8 +326,7 @@ void Lsfg4Panel::Import(const QString& path) {
     }
     // Keep inspection, confirmation, backup and replacement together across instances.
     if (!QDir().mkpath(QFileInfo(destination).absolutePath())) {
-        status->SetMessage(tr("Could not create the model folder. Check folder permissions."),
-                           Tone::Error);
+        report_error(tr("Could not create the model folder. Check folder permissions."));
         return;
     }
     QLockFile lock(destination + QStringLiteral(".lock"));
@@ -308,16 +335,14 @@ void Lsfg4Panel::Import(const QString& path) {
         if (lock.error() == QLockFile::LockFailedError) {
             WaitForImport();
         } else {
-            status->SetMessage(tr("Could not lock the model file. Check folder permissions."),
-                               Tone::Error);
+            report_error(tr("Could not lock the model file. Check folder permissions."));
         }
         return;
     }
     const QFileInfo target(destination);
     if (target.isSymLink()) {
-        status->SetMessage(
-            tr("The installed Lossless.dll is a link. Replace it manually in the user folder."),
-            Tone::Error);
+        report_error(
+            tr("The installed Lossless.dll is a link. Replace it manually in the user folder."));
         return;
     }
     if (target.exists()) {
@@ -357,8 +382,7 @@ void Lsfg4Panel::Import(const QString& path) {
             backup = destination + QStringLiteral(".bak.%1").arg(i);
         }
         if (!target.isFile() || !QFile::copy(destination, backup)) {
-            status->SetMessage(tr("Could not back up Lossless.dll. The existing file was kept."),
-                               Tone::Error);
+            report_error(tr("Could not back up Lossless.dll. The existing file was kept."));
             return;
         }
     }
@@ -367,8 +391,8 @@ void Lsfg4Panel::Import(const QString& path) {
     if (!output.open(QIODevice::WriteOnly) ||
         output.write(reinterpret_cast<const char*>(bytes.data()), size) != size ||
         !output.commit()) {
-        status->SetMessage(tr("Could not save Lossless.dll. Check the user folder permissions."),
-                           Tone::Error, output.errorString());
+        report_error(tr("Could not save Lossless.dll. Check the user folder permissions."),
+                     Tone::Error, output.errorString());
         return;
     }
     lock.unlock();
