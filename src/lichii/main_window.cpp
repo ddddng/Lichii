@@ -1804,15 +1804,16 @@ void MainWindow::InitializeWidgets() {
     }
 
 #ifdef HAS_LSFG4
-    auto* model = frame_gen->addAction(tr("LSFG 4.0 model…"), this, [this] {
+    auto* model = frame_gen->addAction(tr("Lossless Scaling models…"), this, [this] {
         if (!emulation_running && !PcTrial::SettingsLocked()) {
             Lsfg4Panel::OpenDialog(this);
         }
     });
     connect(frame_gen, &QMenu::aboutToShow, model, [this, model] {
-        model->setVisible(Settings::values.frame_gen.GetValue() &&
-                          Settings::values.frame_gen_type.GetValue() ==
-                              Settings::FrameGenType::Lsfg4);
+        const auto type = Settings::values.frame_gen_type.GetValue();
+        model->setVisible(
+            Settings::values.frame_gen.GetValue() &&
+            (type == Settings::FrameGenType::Lsfg || type == Settings::FrameGenType::Lsfg4));
         model->setEnabled(!emulation_running && !PcTrial::SettingsLocked());
     });
 #endif
@@ -8866,16 +8867,21 @@ void MainWindow::UpdateFrameGenButton() {
         unavailable = tr("This build was compiled without frame generation.");
         break;
     case VideoCore::FrameGenState::UnsupportedGpu:
-        unavailable = tr("This GPU lacks Vulkan features LSFG needs (Vulkan memory model and null "
-                         "descriptors). Lichii Optical Flow Frame Generation may still work.");
+        unavailable = tr("This GPU lacks a Vulkan feature required by LSFG. "
+                         "Try Lichii Optical Flow Frame Generation.");
         break;
     case VideoCore::FrameGenState::UnsupportedSurface:
         unavailable = tr("This GPU can't write to the window's swapchain format from a shader, so "
                          "generated frames can't be presented.");
         break;
     case VideoCore::FrameGenState::MissingLosslessDll:
+#ifdef HAS_LSFG4
+        unavailable = tr("Check LSFG 3.1 in Graphics → Frame rate. Import Lossless.dll from "
+                         "your Steam copy of Lossless Scaling.");
+#else
         unavailable = tr("LSFG needs Lossless.dll from Lossless Scaling in the \"lossless\" folder "
                          "of the user directory. It is missing or could not be loaded.");
+#endif
         break;
     case VideoCore::FrameGenState::NvidiaFrameGen:
         break;
@@ -8895,7 +8901,7 @@ void MainWindow::UpdateFrameGenButton() {
     const QString fallback =
         dlssg_fallback   ? tr(" NVIDIA DLSS Frame Generation can't run for this game or setup, so "
                                 "Lichii Optical Flow Frame Generation runs instead; the log says why.")
-        : lsfg4_fallback ? tr(" LSFG 4.0 is unavailable. Check the LSFG 4.0 model in Graphics, "
+        : lsfg4_fallback ? tr(" LSFG 4.0 is unavailable. Check Lossless Scaling in Graphics, "
                               "SDR output and the log. Lichii Optical Flow is running instead.")
         : flyhigh_fallback
             ? tr(" FlyHigh can't run yet (its model is not downloaded, or the log says why), so "

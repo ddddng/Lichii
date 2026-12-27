@@ -4166,7 +4166,11 @@ QString SettingsPage::ClosedSettingLabel(const QComboBox* source, u32 setting_id
     } else if (setting_id == Settings::values.frame_gen_type.Id()) {
         switch (static_cast<Settings::FrameGenType>(value)) {
         case Settings::FrameGenType::Lsfg:
+#ifdef HAS_LSFG4
+            return tr("LSFG 3.1");
+#else
             return tr("LSFG");
+#endif
         case Settings::FrameGenType::Lsfg4:
             return tr("LSFG 4.0");
         case Settings::FrameGenType::OpticalFlow:

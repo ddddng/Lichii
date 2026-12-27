@@ -24,25 +24,45 @@
 namespace {
 
 using GraphicsPanel::Tone;
+using Settings::FrameGenType;
+using VideoCore::FrameGen::LosslessModels;
 using VideoCore::FrameGen::LosslessStatus;
-using VideoCore::FrameGen::ReadLsfg4Model;
+using VideoCore::FrameGen::ReadLosslessModels;
+
+bool Supports(LosslessModels models, FrameGenType type) {
+    return type == FrameGenType::Lsfg4 ? models.lsfg4 : models.classic;
+}
 
 struct ScanResult {
     LosslessStatus installed;
+    LosslessModels models;
+    LosslessModels available;
     QString source;
     bool found = false;
     bool identical = false;
 };
 
-ScanResult FindModel(const QString& destination) {
+ScanResult FindModel(const QString& destination, FrameGenType selected) {
     std::vector<u8> installed;
-    ScanResult result{ReadLsfg4Model(QFileInfo(destination).filesystemFilePath(), installed), {}};
+    ScanResult result{};
+    result.installed =
+        ReadLosslessModels(QFileInfo(destination).filesystemFilePath(), installed, result.models);
     for (const QString& path : Lsfg4::FindSteamModels(Lsfg4::SteamRoots())) {
         result.found = true;
         std::vector<u8> candidate;
-        if (ReadLsfg4Model(QFileInfo(path).filesystemFilePath(), candidate) == LosslessStatus::Ok) {
+        LosslessModels models;
+        if (ReadLosslessModels(QFileInfo(path).filesystemFilePath(), candidate, models) !=
+                LosslessStatus::Ok ||
+            !Supports(models, selected)) {
+            continue;
+        }
+        const bool both = models.lsfg4 && models.classic;
+        if (result.source.isEmpty() || both) {
+            result.available = models;
             result.source = path;
-            result.identical = result.installed == LosslessStatus::Ok && installed == candidate;
+            result.identical = installed == candidate;
+        }
+        if (both) {
             break;
         }
     }
@@ -55,8 +75,8 @@ Lsfg4Panel::Lsfg4Panel(QWidget* parent)
     : QWidget(parent),
       destination(QFileInfo(VideoCore::FrameGen::GetLosslessDllPath()).filePath()) {
     using Spotlight::PillButton;
-    GraphicsPanel::RuntimeCard card(this, tr("LSFG 4.0 model"),
-                                    tr("Shared by all games. Requires Vulkan and SDR output."),
+    GraphicsPanel::RuntimeCard card(this, tr("Lossless Scaling"),
+                                    tr("Import Lossless.dll once. All games share this file."),
                                     QStringLiteral("lightning"));
     status = card.status;
     requirements = new GraphicsPanel::Notice;
@@ -87,23 +107,28 @@ Lsfg4Panel::Lsfg4Panel(QWidget* parent)
     });
 }
 
-void Lsfg4Panel::SetRequirements(Settings::RendererBackend backend, Settings::HdrMode hdr,
-                                 bool locked_) {
+void Lsfg4Panel::SetRequirements(FrameGenType type, Settings::RendererBackend backend,
+                                 Settings::HdrMode hdr, bool locked_) {
+    const bool changed = selected != type;
+    selected = type;
     locked = locked_;
     QString warning;
     if (locked) {
         warning = tr("Stop emulation before changing the model.");
     } else if (backend != Settings::RendererBackend::Vulkan) {
-        warning = tr("Select Vulkan to use LSFG 4.0.");
-    } else if (hdr == Settings::HdrMode::On) {
+        warning = tr("Select Vulkan to use Lossless Scaling.");
+    } else if (selected == FrameGenType::Lsfg4 && hdr == Settings::HdrMode::On) {
         warning = tr("Turn HDR off to use LSFG 4.0.");
-    } else if (hdr == Settings::HdrMode::Auto) {
+    } else if (selected == FrameGenType::Lsfg4 && hdr == Settings::HdrMode::Auto) {
         warning = tr("Auto HDR can enable HDR output. Turn HDR off to ensure SDR.");
     }
     requirements->SetMessage(warning, Tone::Warning);
     requirements->setVisible(!warning.isEmpty());
     steam->setEnabled(!locked && !scanning && !identical);
     browse->setEnabled(!locked && !scanning);
+    if (changed && isVisible() && (type == FrameGenType::Lsfg || type == FrameGenType::Lsfg4)) {
+        Scan();
+    }
 }
 
 void Lsfg4Panel::showEvent(QShowEvent* event) {
@@ -143,48 +168,78 @@ void Lsfg4Panel::Scan() {
     browse->setEnabled(false);
     status->SetMessage(tr("Checking the installed model and Steam libraries…"));
     auto* watcher = new QFutureWatcher<ScanResult>(this);
-    connect(watcher, &QFutureWatcher<ScanResult>::finished, this, [this, watcher] {
+    connect(watcher, &QFutureWatcher<ScanResult>::finished, this, [this, watcher, type = selected] {
         const auto result = watcher->result();
         watcher->deleteLater();
         scanning = false;
+        if (selected != type) {
+            if (isVisible()) {
+                Scan();
+            }
+            return;
+        }
         steam_path = result.source;
         steam->setToolTip(QDir::toNativeSeparators(steam_path).toHtmlEscaped());
         steam->setText(steam_path.isEmpty() ? tr("Scan Steam again") : tr("Import from Steam"));
         identical = result.identical;
         steam->setEnabled(!locked && !identical);
         browse->setEnabled(!locked);
-        if (result.installed == LosslessStatus::Ok) {
-            status->SetMessage(tr("LSFG 4.0 model ready."), Tone::Ready, destination);
+        if (result.models.classic && result.models.lsfg4) {
+            status->SetMessage(tr("LSFG 3.1 and 4.0 are ready. No further import needed."),
+                               Tone::Ready, destination);
+        } else if (Supports(result.models, selected)) {
+            status->SetMessage(result.models.classic ? tr("LSFG 3.1 only. This model is ready.")
+                                                     : tr("LSFG 4.0 only. This model is ready."),
+                               Tone::Ready, destination);
         } else if (!steam_path.isEmpty()) {
             status->SetMessage(
-                tr("Found a compatible Lossless.dll in Steam. Import it to use LSFG 4.0."),
+                result.available.classic && result.available.lsfg4
+                    ? tr("Found LSFG 3.1 and 4.0 in Steam. Import once to use either model.")
+                    : tr("Found a compatible Lossless.dll in Steam for the selected model."),
                 Tone::Info, steam_path);
+        } else if (result.installed == LosslessStatus::Ok) {
+            status->SetMessage(
+                result.models.classic
+                    ? tr("Only LSFG 3.1 is installed. Select 3.1 or update Lossless Scaling in "
+                         "Steam.")
+                    : tr("Only LSFG 4.0 is installed. Select 4.0 or choose a file with 3.1."),
+                Tone::Warning);
         } else if (result.installed == LosslessStatus::UnreadableFile) {
             status->SetMessage(tr("Cannot read the installed Lossless.dll. Choose another file."),
                                Tone::Error);
         } else if (result.found || result.installed == LosslessStatus::MissingShaders) {
-            status->SetMessage(tr("No supported 4.0 model in Lossless.dll. Update Lossless Scaling "
-                                  "in Steam or choose another file."),
-                               Tone::Warning);
+            status->SetMessage(
+                tr("Selected model not found in Lossless.dll. Update Lossless Scaling "
+                   "in Steam or choose another file."),
+                Tone::Warning);
         } else {
             status->SetMessage(tr("Model missing. Install Lossless Scaling in Steam or browse to "
                                   "your Lossless.dll."),
                                Tone::Warning);
         }
     });
-    watcher->setFuture(QtConcurrent::run(FindModel, destination));
+    watcher->setFuture(QtConcurrent::run(FindModel, destination, selected));
 }
 
 void Lsfg4Panel::Import(const QString& path) {
     // Validate the exact bytes being saved, even if Steam updated the file since the scan.
     std::vector<u8> bytes;
-    const auto result = ReadLsfg4Model(QFileInfo(path).filesystemFilePath(), bytes);
+    LosslessModels models;
+    const auto result = ReadLosslessModels(QFileInfo(path).filesystemFilePath(), bytes, models);
     if (result != LosslessStatus::Ok) {
         status->SetMessage(result == LosslessStatus::MissingShaders
-                               ? tr("This file has no supported LSFG 4.0 model. Choose "
+                               ? tr("This file has no supported LSFG model. Choose "
                                     "Lossless.dll from the latest Steam release.")
                                : tr("Cannot read this file. Choose a readable Lossless.dll."),
                            Tone::Error);
+        return;
+    }
+    if (!Supports(models, selected)) {
+        status->SetMessage(
+            models.classic
+                ? tr("This file only supports LSFG 3.1. Select 3.1 or choose another file.")
+                : tr("This file only supports LSFG 4.0. Select 4.0 or choose another file."),
+            Tone::Warning);
         return;
     }
     // Keep inspection, confirmation, backup and replacement together across instances.
@@ -213,17 +268,24 @@ void Lsfg4Panel::Import(const QString& path) {
     }
     if (target.exists()) {
         std::vector<u8> existing;
-        if (ReadLsfg4Model(target.filesystemFilePath(), existing) == LosslessStatus::Ok &&
+        LosslessModels previous;
+        if (ReadLosslessModels(target.filesystemFilePath(), existing, previous) ==
+                LosslessStatus::Ok &&
             existing == bytes) {
-            status->SetMessage(tr("This LSFG 4.0 model is already installed."), Tone::Ready,
-                               destination);
+            lock.unlock();
+            Scan();
             return;
         }
-        Spotlight::ConfirmDialog confirm(
-            this, tr("Replace Lossless.dll?"),
-            tr("All games and the original LSFG use this file. A backup will be saved in the same "
-               "folder. This change takes effect immediately."),
-            tr("Replace"), QStringLiteral("download-simple"));
+        QString details =
+            tr("All games share this file. A backup will be saved in the same folder. "
+               "This change takes effect immediately.");
+        if (previous.classic && !models.classic) {
+            details += tr(" The replacement removes LSFG 3.1 support.");
+        } else if (previous.lsfg4 && !models.lsfg4) {
+            details += tr(" The replacement removes LSFG 4.0 support.");
+        }
+        Spotlight::ConfirmDialog confirm(this, tr("Replace Lossless.dll?"), details, tr("Replace"),
+                                         QStringLiteral("download-simple"));
         if (confirm.exec() != QDialog::Accepted) {
             return;
         }
@@ -261,16 +323,17 @@ void Lsfg4Panel::AddToSettings(Spotlight::SettingsPage* page, int category, QWid
     }
     auto* panel = new Lsfg4Panel(page);
     if (!page->AddAdvancedWidget(category, QStringLiteral("lsfg4_model"), panel,
-                                 tr("LSFG 4.0 model Lossless.dll Steam import"))) {
+                                 tr("LSFG 3.1 4.0 models Lossless.dll Steam import"))) {
         return;
     }
     const auto* renderer = SettingsPage::Editor(graphics, values.renderer_backend);
     const auto* hdr = SettingsPage::Editor(graphics, values.hdr_mode);
     const auto update = [=] {
-        const bool visible =
-            enabled->checkbox->isChecked() && type->combobox->currentData().toUInt() ==
-                                                  static_cast<u32>(Settings::FrameGenType::Lsfg4);
+        const auto selected = static_cast<FrameGenType>(type->combobox->currentData().toUInt());
+        const bool visible = enabled->checkbox->isChecked() &&
+                             (selected == FrameGenType::Lsfg || selected == FrameGenType::Lsfg4);
         panel->SetRequirements(
+            selected,
             renderer && renderer->combobox
                 ? static_cast<Settings::RendererBackend>(renderer->combobox->currentData().toUInt())
                 : Settings::values.renderer_backend.GetValue(),
@@ -293,7 +356,8 @@ void Lsfg4Panel::OpenDialog(QWidget* parent) {
     QDialog dialog(parent);
     auto* root = GraphicsPanel::DialogLayout(&dialog, tr("Frame generation"), 520);
     auto* panel = new Lsfg4Panel(&dialog);
-    panel->SetRequirements(Settings::values.renderer_backend.GetValue(),
+    panel->SetRequirements(Settings::values.frame_gen_type.GetValue(),
+                           Settings::values.renderer_backend.GetValue(),
                            Settings::values.hdr_mode.GetValue(), false);
     root->addWidget(panel);
     GraphicsPanel::DialogButtons(root, &dialog, tr("Close"), {});

@@ -20,7 +20,8 @@ class Lsfg4Panel final : public QWidget {
 
 public:
     explicit Lsfg4Panel(QWidget* parent);
-    void SetRequirements(Settings::RendererBackend backend, Settings::HdrMode hdr, bool locked);
+    void SetRequirements(Settings::FrameGenType type, Settings::RendererBackend backend,
+                         Settings::HdrMode hdr, bool locked);
     static void OpenDialog(QWidget* parent);
     static void AddToSettings(Spotlight::SettingsPage* page, int category, QWidget* graphics,
                               bool locked);
@@ -39,6 +40,7 @@ private:
     QAbstractButton* browse;
     QString destination;
     QString steam_path;
+    Settings::FrameGenType selected = Settings::FrameGenType::Lsfg4;
     bool scanning = false;
     bool locked = false;
     bool identical = false;

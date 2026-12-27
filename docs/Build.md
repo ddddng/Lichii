@@ -43,7 +43,7 @@ On Windows or Linux, install the Vulkan SDK (headers and loader library) and con
 `-DENABLE_LSFG=ON -DENABLE_LSFG4=ON`. This builds the pinned [LSFG4-VK](https://github.com/AreChen/LSFG4-VK)
 runtime from source. The default build leaves this dependency off. Building and testing the
 frame-selection logic does not require a model. For playback, see the
-[graphics guide](user/Graphics.md#lsfg-40).
+[graphics guide](user/Graphics.md#lsfg-31-and-40).
 
 ### Option A: Qt Creator
 

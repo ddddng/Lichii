@@ -77,7 +77,11 @@ static const std::map<Settings::NvidiaDlssPreset, QString> nvidia_dlss_preset_te
 };
 
 static const std::map<Settings::FrameGenType, QString> frame_gen_type_texts_map = {
+#ifdef HAS_LSFG4
+    {Settings::FrameGenType::Lsfg, QStringLiteral(QT_TRANSLATE_NOOP("MainWindow", "LSFG 3.1"))},
+#else
     {Settings::FrameGenType::Lsfg, QStringLiteral(QT_TRANSLATE_NOOP("MainWindow", "LSFG"))},
+#endif
     {Settings::FrameGenType::OpticalFlow,
      QStringLiteral(QT_TRANSLATE_NOOP("MainWindow", "Optical Flow"))},
     {Settings::FrameGenType::NvidiaDlssG,

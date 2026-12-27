@@ -371,13 +371,19 @@ private slots:
         QFile file(temp.filePath(QStringLiteral("Lossless.dll")));
         const auto path = QFileInfo(file).filesystemFilePath();
         std::vector<u8> bytes;
+        LosslessModels models{true, true};
+        QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::NotInstalled);
+        QVERIFY(!models.classic && !models.lsfg4);
         QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::NotInstalled);
         QVERIFY(file.open(QIODevice::WriteOnly));
         QCOMPARE(file.write("MZ not a model"), 14);
         file.close();
         QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::MissingShaders);
+        QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::MissingShaders);
+        QVERIFY(!models.classic && !models.lsfg4);
         QVERIFY(file.resize(65 * 1024 * 1024));
         QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::UnreadableFile);
+        QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::UnreadableFile);
     }
 
     void Lsfg4Import_data() {
@@ -390,7 +396,7 @@ private slots:
     void Lsfg4Import() {
         QFETCH(bool, per_game);
         if (!qEnvironmentVariableIsSet("LICHII_TEST_LSFG4_STEAM")) {
-            QSKIP("Requires a local Steam copy of Lossless Scaling with the 4.0 model");
+            QSKIP("Requires a local Steam copy of Lossless Scaling with both models");
         }
         using namespace Common::FS;
         using namespace VideoCore::FrameGen;
@@ -417,8 +423,9 @@ private slots:
         auto* hdr = builder.BuildWidget(&Settings::values.hdr_mode, apply);
         QVERIFY(enabled && enabled->checkbox && type && type->combobox && hdr && hdr->combobox);
         enabled->checkbox->setChecked(true);
-        type->combobox->setCurrentIndex(
-            type->combobox->findData(static_cast<u32>(Settings::FrameGenType::Lsfg4)));
+        const auto initial =
+            per_game ? Settings::FrameGenType::Lsfg : Settings::FrameGenType::Lsfg4;
+        type->combobox->setCurrentIndex(type->combobox->findData(static_cast<u32>(initial)));
         hdr->combobox->setCurrentIndex(
             hdr->combobox->findData(static_cast<u32>(Settings::HdrMode::Off)));
         Spotlight::SettingsPage page(nullptr, per_game);
@@ -445,7 +452,7 @@ private slots:
                 return label->isVisible() && label->text().contains(text);
             });
         };
-        QVERIFY(message(QStringLiteral("Found a compatible Lossless.dll")));
+        QVERIFY(message(QStringLiteral("Import once to use either model")));
         QLockFile other_import(destination + QStringLiteral(".lock"));
         QVERIFY(other_import.tryLock(0));
         steam->click();
@@ -454,21 +461,39 @@ private slots:
         QVERIFY(!steam->isEnabled() && !browse->isEnabled());
         other_import.unlock();
         QTRY_VERIFY(steam->isEnabled() && browse->isEnabled());
-        QVERIFY(message(QStringLiteral("Found a compatible Lossless.dll")));
+        QVERIFY(message(QStringLiteral("Import once to use either model")));
         steam->click();
         QTRY_VERIFY(browse->isEnabled());
         QVERIFY(!steam->isEnabled());
         std::vector<u8> bytes;
         QCOMPARE(ReadLsfg4Model(GetLosslessDllPath(), bytes), LosslessStatus::Ok);
-        QVERIFY(message(QStringLiteral("model ready")));
+        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
+        LosslessModels models;
+        std::vector<u8> inspected;
+        QCOMPARE(ReadLosslessModels(GetLosslessDllPath(), inspected, models), LosslessStatus::Ok);
+        QVERIFY(models.classic && models.lsfg4 && inspected == bytes);
+        QCOMPARE(GetInstalledLosslessStatus(), LosslessStatus::Ok);
+        ShaderModules modules;
+        auto variant = ShaderVariant::NativeFp16;
+        QCOMPARE(LoadShaderModules(variant, modules), LosslessStatus::Ok);
+        QCOMPARE(variant, ShaderVariant::ClassicDxbc);
+        QCOMPARE(modules.size(), 25U);
+        ShaderModules cached;
+        variant = ShaderVariant::NativeFp32;
+        QCOMPARE(LoadShaderModules(variant, cached), LosslessStatus::Ok);
+        QCOMPARE(variant, ShaderVariant::ClassicDxbc);
+        QVERIFY(modules == cached);
         const QString copy = temp.filePath(QStringLiteral("Manual copy.dll"));
         QVERIFY(QFile::rename(destination, copy));
-        const auto choose = [&](const QString& file) {
-            QTimer::singleShot(0, &page, [file] {
+        const auto choose = [&](const QString& file, std::function<void()> on_confirm = {}) {
+            QTimer::singleShot(0, &page, [file, on_confirm, &page] {
                 auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
                 QVERIFY(dialog);
                 dialog->selectFile(file);
                 static_cast<QDialog*>(dialog)->accept();
+                if (on_confirm) {
+                    QTimer::singleShot(0, &page, on_confirm);
+                }
             });
             browse->click();
         };
@@ -478,7 +503,7 @@ private slots:
         bad.close();
         choose(bad.fileName());
         QVERIFY(!QFile::exists(destination));
-        QVERIFY(message(QStringLiteral("no supported LSFG 4.0 model")));
+        QVERIFY(message(QStringLiteral("no supported LSFG model")));
         choose(copy);
         QTRY_VERIFY(browse->isEnabled());
         std::vector<u8> imported;
@@ -488,6 +513,7 @@ private slots:
         QCOMPARE(ReadLsfg4Model(GetLosslessDllPath(), imported), LosslessStatus::Ok);
         QVERIFY(imported == bytes);
         choose(copy);
+        QTRY_VERIFY(browse->isEnabled());
         const auto backup = destination + QStringLiteral(".bak");
         QVERIFY(!QFile::exists(backup));
         QVERIFY(QFile::remove(destination));
@@ -504,7 +530,7 @@ private slots:
         other_import.unlock();
         QTRY_VERIFY(browse->isEnabled());
         QVERIFY(!steam->isEnabled());
-        QVERIFY(message(QStringLiteral("model ready")));
+        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
         QVERIFY(!QFile::exists(backup));
         QVERIFY(QFile::remove(destination));
         QVERIFY(QFile::copy(bad.fileName(), destination));
@@ -535,6 +561,9 @@ private slots:
         QCOMPARE(QFileInfo(backup).size(), 3);
         QCOMPARE(ReadLsfg4Model(GetLosslessDllPath(), imported), LosslessStatus::Ok);
         QVERIFY(imported == bytes);
+        type->combobox->setCurrentIndex(
+            type->combobox->findData(static_cast<u32>(Settings::FrameGenType::Lsfg4)));
+        QTRY_VERIFY(browse->isEnabled());
         hdr->combobox->setCurrentIndex(
             hdr->combobox->findData(static_cast<u32>(Settings::HdrMode::On)));
         QVERIFY(message(QStringLiteral("Turn HDR off")));
@@ -544,6 +573,48 @@ private slots:
         QTRY_VERIFY(browse->isEnabled() && browse->isVisible());
         type->combobox->setCurrentIndex(
             type->combobox->findData(static_cast<u32>(Settings::FrameGenType::Lsfg)));
+        QTRY_VERIFY(browse->isVisible() && browse->isEnabled());
+        QVERIFY(!steam->isEnabled());
+        QVERIFY(!message(QStringLiteral("Turn HDR off")));
+        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
+        // Damage one model in a disposable copy. The other must remain detectable, and
+        // choosing the wrong file must never overwrite the shared installation.
+        ShaderResources resources;
+        QCOMPARE(ReadShaderResources(GetLosslessDllPath(), resources), LosslessStatus::Ok);
+        const u32 damaged_id = per_game ? 401 : PerformanceShader::MIPMAPS;
+        QVERIFY(resources.contains(damaged_id));
+        const auto resource = std::ranges::search(imported, resources.at(damaged_id));
+        QVERIFY(!resource.empty());
+        *resource.begin() ^= 1;
+        QFile partial(temp.filePath(QStringLiteral("Partial.dll")));
+        QVERIFY(partial.open(QIODevice::WriteOnly));
+        const auto size = static_cast<qint64>(imported.size());
+        QCOMPARE(partial.write(reinterpret_cast<const char*>(imported.data()), size), size);
+        partial.close();
+        QCOMPARE(ReadLosslessModels(QFileInfo(partial).filesystemFilePath(), inspected, models),
+                 LosslessStatus::Ok);
+        QCOMPARE(models.classic, per_game);
+        QCOMPARE(models.lsfg4, !per_game);
+        if (per_game) {
+            choose(partial.fileName(), [] {
+                auto* dialog = QApplication::activeModalWidget();
+                QVERIFY(dialog);
+                const bool warned =
+                    std::ranges::any_of(dialog->findChildren<QLabel*>(), [](const auto* label) {
+                        return label->text().contains(QStringLiteral("removes LSFG 4.0"));
+                    });
+                QTest::keyClick(dialog, Qt::Key_Escape);
+                QVERIFY(warned);
+            });
+        } else {
+            choose(partial.fileName());
+            QVERIFY(message(QStringLiteral("only supports LSFG 4.0")));
+        }
+        QCOMPARE(ReadLsfg4Model(GetLosslessDllPath(), imported), LosslessStatus::Ok);
+        QVERIFY(imported == bytes);
+        QVERIFY(!QFile::exists(backup + QStringLiteral(".1")));
+        type->combobox->setCurrentIndex(
+            type->combobox->findData(static_cast<u32>(Settings::FrameGenType::OpticalFlow)));
         QVERIFY(!browse->isVisible());
     }
 #endif

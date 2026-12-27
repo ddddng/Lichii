@@ -4,35 +4,43 @@ Graphical enhancements and visual quality improvments. This doesn't cover textur
 
 ## Visual Enhancements
 
-### LSFG 4.0
+### LSFG 3.1 and 4.0
 
-In [builds with LSFG 4.0 enabled](../Build.md#optional-lsfg-40-backend), you can choose it
-separately from the original **Lossless Scaling (LSFG)**. Existing profiles keep their selection.
+In [builds with LSFG 4.0 enabled](../Build.md#optional-lsfg-40-backend), one `Lossless.dll`
+can supply both models. **If both are ready, just switch Type under Frame generation.**
+Each game keeps its own model selection.
 
-1. Install or update your copy of Lossless Scaling in Steam. Stop emulation, select
-   **Vulkan** in Graphics and turn **HDR output** off.
-2. In **Graphics → Frame rate**, enable **Frame generation** and choose
-   **Lossless Scaling (LSFG 4.0)**. Lichii checks your Steam libraries automatically.
-3. Click **Import from Steam**. If Lichii cannot find it, open Lossless Scaling in your
-   Steam library, choose **Manage → Browse local files**, then use **Browse…** in Lichii
-   to select `Lossless.dll`. If the model is already ready, skip this step.
+1. Update Lossless Scaling in Steam using the default branch. Stop emulation and select
+   **Vulkan** in Graphics. For **LSFG 4.0**, turn **HDR output** off.
+2. In **Graphics → Frame rate**, enable **Frame generation** and choose **LSFG 3.1**
+   (the original LSFG option) or **LSFG 4.0**.
+3. Click **Import from Steam** under **Lossless Scaling**. If Steam is on another PC or
+   detection fails, open Lossless Scaling in Steam, choose **Manage → Browse local files**,
+   then use **Browse…** in Lichii to select `Lossless.dll`. You don't need `lsfg-vk.dll`.
 4. Set **Target frame rate** to **0** and start with **Multiplier** at **2×**.
 
-Lichii reads the model from the file without loading the DLL as executable code. Importing
-updates `lossless/Lossless.dll` in the user directory immediately, even in per-game settings.
-All games and the original LSFG share this file. When you confirm a replacement, Lichii saves
-the previous file beside it as `Lossless.dll.bak` or a numbered backup. To restore it, close
-Lichii and copy the backup back to `Lossless.dll`.
+Lichii checks each model separately. If a file contains only one supported model, select
+that model or import a compatible copy from Steam. Replacing a shared file can affect
+other games. The confirmation warns if you would lose a model.
+
+Lichii reads the models as data without running the DLL. Importing immediately updates
+`lossless/Lossless.dll` in the user directory, even from per-game settings. When you confirm
+a replacement, Lichii saves the previous file beside it as `Lossless.dll.bak` or a numbered
+backup. To restore it, close Lichii and copy the backup back to `Lossless.dll`.
 
 Before using a build that predates LSFG 4.0, back up your settings. Older builds may save
 a different frame generator automatically on exit. When you upgrade again, restore your
 settings or select **LSFG 4.0** again.
 
-Fixed 3× and 4× are available if the GPU and display can keep up. Target Frame Rate mode
+Choose a multiplier that fits your display. For a game running at 30 FPS, try 2× at 60 Hz,
+3× at 90 Hz or 4× at 120 Hz. If the game slows down, lower the multiplier. A fixed multiplier
+can make the game wait for the display even when the GPU has time to spare.
+
+With LSFG 4.0, Target Frame Rate mode
 adds at most one midpoint per game frame. If the game or display stalls, Lichii can skip
 intermediate frames. It never substitutes a one-third sample for a midpoint.
 
-Check the status bar during play. **Optical Flow** means the built-in backend took over.
+If you selected LSFG 4.0 and the status bar shows **Optical Flow**, the built-in backend took over.
 Check the log for model or GPU errors and make sure HDR is off. If the presentation format
 also prevents Optical Flow, the status bar shows **Unavailable**.
 
