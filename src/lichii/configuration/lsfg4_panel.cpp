@@ -25,6 +25,7 @@
 #include "lichii/configuration/lsfg4_steam.h"
 #include "lichii/configuration/shared_widget.h"
 #include "lichii/spotlight/confirm.h"
+#include "lichii/spotlight/dialog.h"
 #include "lichii/spotlight/settings_page.h"
 #include "qt_common/abstract/file_picker.h"
 #include "video_core/frame_gen/lossless_dll.h"
@@ -37,7 +38,7 @@ using VideoCore::FrameGen::LosslessModels;
 using VideoCore::FrameGen::LosslessStatus;
 using VideoCore::FrameGen::ReadLosslessModels;
 
-// The desktop dialog can run out of vertical space on small or scaled displays.
+// The dialog can run out of vertical space on small or scaled displays.
 // Keep its footer outside the scroll area and size to the wrapped notices when possible.
 class ModelScrollArea final : public QScrollArea {
 public:
@@ -521,16 +522,13 @@ void Lsfg4Panel::AddToSettings(Spotlight::SettingsPage* page, int category, QWid
 
 void Lsfg4Panel::OpenDialog(QWidget* parent) {
     ModelDialog dialog(parent);
+    dialog.setProperty(Spotlight::ScrollableBodyProperty, true);
     auto* root = GraphicsPanel::DialogLayout(&dialog, tr("Frame generation"), 520);
     auto* panel = new Lsfg4Panel(&dialog);
     panel->SetRequirements(Settings::values.frame_gen_type.GetValue(),
                            Settings::values.renderer_backend.GetValue(),
                            Settings::values.hdr_mode.GetValue(), false);
-    if (Spotlight::IsBigPictureActive()) {
-        root->addWidget(panel);
-    } else {
-        root->addWidget(new ModelScrollArea(panel));
-    }
+    root->addWidget(new ModelScrollArea(panel));
     GraphicsPanel::DialogButtons(root, &dialog, tr("Close"), {});
     dialog.exec();
 }
