@@ -83,6 +83,7 @@
 #include "lichii/spotlight/theme.h"
 #include "lichii/spotlight/top_bar.h"
 #include "lichii/spotlight/widgets.h"
+#include "lichii/util/util.h"
 #include "qt_common/abstract/file_picker.h"
 #include "qt_common/config/qt_config.h"
 #include "qt_common/config/shared_translation.h"
@@ -1536,6 +1537,9 @@ void ConfigureDialog::BuildGeneral(int general, int controls) {
 #ifndef _WIN32
     removed.append(QStringLiteral("enable_screenshot_save_as"));
 #endif
+    if (RunningUnderGamescope()) {
+        removed.append(QStringLiteral("screenshot_flash"));
+    }
 
     settings_page->SetAdvancedSections(
         general,
@@ -1607,6 +1611,8 @@ void ConfigureDialog::BuildGeneral(int general, int controls) {
                             {QStringLiteral("screenshot_path_edit"),
                              QStringLiteral("enable_screenshot_save_as|%1|%2")
                                  .arg(tr("Ask where to save"), tr("Windows")),
+                             QStringLiteral("screenshot_flash"),
+                             QStringLiteral("screenshot_sound"),
                              QStringLiteral("screenshot_height|%1").arg(tr("Height"))},
                             ui_tab_name},
             AdvancedSection{
