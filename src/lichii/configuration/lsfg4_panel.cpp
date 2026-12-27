@@ -15,6 +15,7 @@
 #include <QLockFile>
 #include <QSaveFile>
 #include <QScreen>
+#include <QScrollArea>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -35,6 +36,36 @@ using Settings::FrameGenType;
 using VideoCore::FrameGen::LosslessModels;
 using VideoCore::FrameGen::LosslessStatus;
 using VideoCore::FrameGen::ReadLosslessModels;
+
+// The desktop dialog can run out of vertical space on small or scaled displays.
+// Keep its footer outside the scroll area and size to the wrapped notices when possible.
+class ModelScrollArea final : public QScrollArea {
+public:
+    explicit ModelScrollArea(QWidget* panel) {
+        setFrameShape(QFrame::NoFrame);
+        setWidgetResizable(true);
+        setFocusPolicy(Qt::NoFocus);
+        setWidget(panel);
+        viewport()->setAutoFillBackground(false);
+        panel->setAutoFillBackground(false);
+    }
+
+    bool hasHeightForWidth() const override {
+        return true;
+    }
+
+    int heightForWidth(int available) const override {
+        return widget()->heightForWidth(available);
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == widget() && event->type() == QEvent::LayoutRequest) {
+            updateGeometry();
+        }
+        return QScrollArea::eventFilter(watched, event);
+    }
+};
 
 class ModelDialog final : public QDialog {
 public:
@@ -495,7 +526,11 @@ void Lsfg4Panel::OpenDialog(QWidget* parent) {
     panel->SetRequirements(Settings::values.frame_gen_type.GetValue(),
                            Settings::values.renderer_backend.GetValue(),
                            Settings::values.hdr_mode.GetValue(), false);
-    root->addWidget(panel);
+    if (Spotlight::IsBigPictureActive()) {
+        root->addWidget(panel);
+    } else {
+        root->addWidget(new ModelScrollArea(panel));
+    }
     GraphicsPanel::DialogButtons(root, &dialog, tr("Close"), {});
     dialog.exec();
 }

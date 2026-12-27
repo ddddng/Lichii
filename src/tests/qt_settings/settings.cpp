@@ -426,6 +426,17 @@ private slots:
                         QStringLiteral("An import failed. Please try again. ").repeated(12));
                     const int needed = label->heightForWidth(label->width());
                     QTRY_VERIFY_WITH_TIMEOUT(label->height() >= needed, 250);
+                    if (!big_picture) {
+                        // Constrain the window like a scaled desktop with little vertical space.
+                        dialog->setMaximumHeight(350);
+                        auto* scroll = dialog->findChild<QScrollArea*>();
+                        QVERIFY(scroll);
+                        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+                        auto* close = FindButton(*dialog, QStringLiteral("Close"));
+                        QVERIFY(close && close->isVisible() && !scroll->isAncestorOf(close));
+                        const auto center = close->mapTo(dialog, close->rect().center());
+                        QVERIFY(dialog->rect().contains(center));
+                    }
                     return;
                 }
             }
