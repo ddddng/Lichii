@@ -184,13 +184,14 @@ void Lsfg4FrameGen::Process(Scheduler& scheduler, VkImage source, u64 count, boo
                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL),
         };
         size_t barrier_count = 2;
+        const auto prior_access =
+            count == 0 ? VkAccessFlags{} : VkAccessFlags{VK_ACCESS_SHADER_WRITE_BIT};
         // A reduced presentation budget may have left some outputs unconsumed.
         // Order their writes as well as the images copied by Generate.
         if (count == 0 || generate) {
             for (const auto& output : outputs) {
                 after[barrier_count++] =
-                    Transition(*output, count == 0 ? VkAccessFlags{} : VK_ACCESS_SHADER_WRITE_BIT,
-                               VK_ACCESS_SHADER_WRITE_BIT,
+                    Transition(*output, prior_access, VK_ACCESS_SHADER_WRITE_BIT,
                                count == 0 ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
                                VK_IMAGE_LAYOUT_GENERAL);
             }
