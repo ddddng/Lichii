@@ -38,6 +38,9 @@ constexpr size_t DATA_DIRECTORY_OFFSET_PE32 = 96;
 constexpr size_t DATA_DIRECTORY_OFFSET_PE32_PLUS = 112;
 constexpr size_t RESOURCE_DATA_DIRECTORY_INDEX = 2;
 
+// Each resource leaf searches the section table. Match the LSFG4 reader's section limit.
+constexpr size_t MAX_PE_SECTIONS = 96;
+constexpr size_t MAX_RESOURCE_ENTRIES = 16'384;
 constexpr size_t RESOURCE_DIRECTORY_SIZE = 16;
 constexpr size_t RESOURCE_NAMED_COUNT_OFFSET = 12;
 constexpr size_t RESOURCE_ID_COUNT_OFFSET = 14;
@@ -141,7 +144,7 @@ private:
                                 std::vector<Section>& out_sections) {
     u16 section_count{};
     u16 optional_header_size{};
-    if (!reader.Read(pe_offset + 4 + 2, section_count) ||
+    if (!reader.Read(pe_offset + 4 + 2, section_count) || section_count > MAX_PE_SECTIONS ||
         !reader.Read(pe_offset + 4 + OPTIONAL_HEADER_SIZE_OFFSET, optional_header_size)) {
         return false;
     }
@@ -177,6 +180,7 @@ private:
 }
 
 [[nodiscard]] bool ReadResourceEntries(const ImageReader& reader, size_t directory_offset,
+                                       size_t& remaining_entries,
                                        std::vector<ResourceEntry>& out_entries) {
     u16 named_count{};
     u16 id_count{};
@@ -186,6 +190,10 @@ private:
     }
 
     const size_t total = size_t{named_count} + size_t{id_count};
+    if (total > remaining_entries) {
+        return false;
+    }
+    remaining_entries -= total;
     out_entries.clear();
     out_entries.reserve(total);
     for (size_t i = 0; i < total; ++i) {
@@ -225,8 +233,10 @@ using ResourceSpans = std::map<u32, std::span<const u8>>;
 
 [[nodiscard]] bool CollectRcData(const ImageReader& reader, std::span<const Section> sections,
                                  size_t resource_base, ResourceSpans& out_resources) {
+    // A directory can be referenced more than once. Count every visit across all three levels.
+    size_t remaining_entries = MAX_RESOURCE_ENTRIES;
     std::vector<ResourceEntry> type_entries;
-    if (!ReadResourceEntries(reader, resource_base, type_entries)) {
+    if (!ReadResourceEntries(reader, resource_base, remaining_entries, type_entries)) {
         return false;
     }
 
@@ -237,7 +247,8 @@ using ResourceSpans = std::map<u32, std::span<const u8>>;
         }
 
         std::vector<ResourceEntry> name_entries;
-        if (!ReadResourceEntries(reader, resource_base + type_entry.offset, name_entries)) {
+        if (!ReadResourceEntries(reader, resource_base + type_entry.offset, remaining_entries,
+                                 name_entries)) {
             return false;
         }
 
@@ -247,7 +258,8 @@ using ResourceSpans = std::map<u32, std::span<const u8>>;
             }
 
             std::vector<ResourceEntry> language_entries;
-            if (!ReadResourceEntries(reader, resource_base + name_entry.offset, language_entries)) {
+            if (!ReadResourceEntries(reader, resource_base + name_entry.offset, remaining_entries,
+                                     language_entries)) {
                 return false;
             }
 
