@@ -451,7 +451,10 @@ private slots:
         steam->click();
         QVERIFY(!QFile::exists(destination));
         QVERIFY(message(QStringLiteral("Another import is in progress")));
+        QVERIFY(!steam->isEnabled() && !browse->isEnabled());
         other_import.unlock();
+        QTRY_VERIFY(steam->isEnabled() && browse->isEnabled());
+        QVERIFY(message(QStringLiteral("Found a compatible Lossless.dll")));
         steam->click();
         QTRY_VERIFY(browse->isEnabled());
         QVERIFY(!steam->isEnabled());
@@ -488,6 +491,22 @@ private slots:
         const auto backup = destination + QStringLiteral(".bak");
         QVERIFY(!QFile::exists(backup));
         QVERIFY(QFile::remove(destination));
+        // A second instance finishes installing the Steam copy while this page stays open.
+        enabled->checkbox->setChecked(false);
+        enabled->checkbox->setChecked(true);
+        QTRY_VERIFY(steam->isEnabled());
+        QVERIFY(other_import.tryLock(0));
+        steam->click();
+        QVERIFY(QFile::copy(copy, destination));
+        QTest::qWait(600); // Keep the lock across a retry, even with a valid model on disk.
+        QVERIFY(message(QStringLiteral("Another import is in progress")));
+        QVERIFY(!steam->isEnabled() && !browse->isEnabled());
+        other_import.unlock();
+        QTRY_VERIFY(browse->isEnabled());
+        QVERIFY(!steam->isEnabled());
+        QVERIFY(message(QStringLiteral("model ready")));
+        QVERIFY(!QFile::exists(backup));
+        QVERIFY(QFile::remove(destination));
         QVERIFY(QFile::copy(bad.fileName(), destination));
         enabled->checkbox->setChecked(false);
         enabled->checkbox->setChecked(true);
@@ -508,6 +527,7 @@ private slots:
         QCOMPARE(QFileInfo(destination).size(), 3);
         QVERIFY(!QFile::exists(backup));
         other_import.unlock();
+        QTRY_VERIFY(steam->isEnabled());
         QTimer::singleShot(
             0, &page, [] { QTest::keyClick(QApplication::activeModalWidget(), Qt::Key_Return); });
         steam->click();

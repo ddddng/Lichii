@@ -30,6 +30,7 @@ protected:
 
 private:
     void Scan();
+    void WaitForImport();
     void Import(const QString& path);
 
     GraphicsPanel::Notice* status;

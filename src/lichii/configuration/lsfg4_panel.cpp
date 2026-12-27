@@ -8,6 +8,7 @@
 #include <QFutureWatcher>
 #include <QLockFile>
 #include <QSaveFile>
+#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include "common/settings.h"
@@ -110,9 +111,32 @@ void Lsfg4Panel::showEvent(QShowEvent* event) {
     Scan();
 }
 
+void Lsfg4Panel::WaitForImport() {
+    status->SetMessage(tr("Another import is in progress. This panel will refresh automatically."));
+    scanning = true;
+    steam->setEnabled(false);
+    browse->setEnabled(false);
+    QTimer::singleShot(500, this, [this] {
+        scanning = false;
+        if (isVisible()) {
+            Scan();
+        }
+    });
+}
+
 void Lsfg4Panel::Scan() {
     if (scanning) {
         return;
+    }
+    // A replacement dialog can stay open indefinitely. Only read the model after it closes.
+    const QString lock_path = destination + QStringLiteral(".lock");
+    if (QFileInfo::exists(lock_path)) {
+        QLockFile lock(lock_path);
+        lock.setStaleLockTime(0);
+        if (!lock.tryLock(0) && lock.error() == QLockFile::LockFailedError) {
+            WaitForImport();
+            return;
+        }
     }
     scanning = true;
     steam->setEnabled(false);
@@ -172,10 +196,12 @@ void Lsfg4Panel::Import(const QString& path) {
     QLockFile lock(destination + QStringLiteral(".lock"));
     lock.setStaleLockTime(0); // The replacement dialog may stay open indefinitely.
     if (!lock.tryLock(0)) {
-        status->SetMessage(lock.error() == QLockFile::LockFailedError
-                               ? tr("Another import is in progress. Try again when it finishes.")
-                               : tr("Could not lock the model file. Check folder permissions."),
-                           Tone::Error);
+        if (lock.error() == QLockFile::LockFailedError) {
+            WaitForImport();
+        } else {
+            status->SetMessage(tr("Could not lock the model file. Check folder permissions."),
+                               Tone::Error);
+        }
         return;
     }
     const QFileInfo target(destination);
@@ -220,6 +246,7 @@ void Lsfg4Panel::Import(const QString& path) {
                            Tone::Error, output.errorString());
         return;
     }
+    lock.unlock();
     Scan();
 }
 
