@@ -28,7 +28,11 @@ If a file contains only one supported model, select
 that model or import a compatible copy from Steam. Replacing a shared file can affect
 other games. The confirmation warns if you would lose a model.
 
-Lichii reads the models as data without running the DLL. Importing immediately updates
+Use your own copy from Steam, including when you use **Browse…**. Lichii does not run
+the Windows DLL, but your GPU runs the shaders it supplies. Detecting a native 3.1
+shader set does not verify who published it.
+
+Importing immediately updates
 `lossless/Lossless.dll` in the user directory, even from per-game settings. When you confirm
 a replacement, Lichii saves the previous file beside it as `Lossless.dll.bak` or a numbered
 backup. To restore it, close Lichii and copy the backup back to `Lossless.dll`.
@@ -44,6 +48,10 @@ Before switching to an older build, back up your settings and keep a copy of the
 that worked there. In the newer build, change **LSFG 4.0** to **Optical Flow** in both
 global settings and any per-game overrides before starting a game in the older build.
 An older build can interpret the 4.0 selection as **FlyHigh** and use it immediately.
+If the newer build won't open, start the older one **without launching a game**.
+Turn off frame generation globally and in any per-game overrides before playing.
+Restoring the DLL alone won't change the selected frame generator.
+
 Older builds and builds compiled without LSFG 4.0 require native
 FP16 shaders for LSFG 3.1. A newer build can also use a Steam DLL without those shaders.
 If 3.1 stops working after a downgrade, close Lichii and restore the compatible DLL
