@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "graph.hpp"
-#include "kernel.hpp"
 #include "video_core/vulkan_common/vulkan_wrapper.h"
+#undef Bool
+#include "kernel.hpp"
 #include "pyramid_probe.hpp"
 #include <ff4/session.hpp>
 #include <cstring>
