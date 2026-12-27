@@ -840,7 +840,8 @@ void ConfigureDialog::SetupGraphics(int graphics) {
                 tr("Frame generation"),
                 {},
                 {QStringLiteral("frame_gen|%1|%2")
-                     .arg(tr("Frame generation"), tr("Adds frames between rendered frames")),
+                     .arg(tr("Frame generation"),
+                          tr("Smoother motion, but controls may feel slower")),
                  QStringLiteral("frame_gen_type|%1").arg(tr("Type")),
 #ifdef HAS_LSFG4
                  QStringLiteral("lsfg4_model"),

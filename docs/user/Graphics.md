@@ -43,6 +43,9 @@ from the backup above. Restoring settings alone will not restore the model.
 Older builds may save a different frame generator automatically on exit. When you
 upgrade again, restore your settings or select **LSFG 4.0** again.
 
+Frame generation smooths motion without making the game run faster or read input more often.
+Controls may feel slower. The performance overlay lists generated frames separately from game FPS.
+
 Choose a multiplier that fits your display. For a game running at 30 FPS, try 2× at 60 Hz,
 3× at 90 Hz or 4× at 120 Hz. If the game slows down, lower the multiplier. A fixed multiplier
 can make the game wait for the display even when the GPU has time to spare.

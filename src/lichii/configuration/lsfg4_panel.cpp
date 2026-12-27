@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <tuple>
 
 #include <QCheckBox>
 #include <QDateTime>
+#include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -12,6 +14,7 @@
 #include <QFutureWatcher>
 #include <QLockFile>
 #include <QSaveFile>
+#include <QScreen>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -32,6 +35,24 @@ using Settings::FrameGenType;
 using VideoCore::FrameGen::LosslessModels;
 using VideoCore::FrameGen::LosslessStatus;
 using VideoCore::FrameGen::ReadLosslessModels;
+
+class ModelDialog final : public QDialog {
+public:
+    using QDialog::QDialog;
+
+protected:
+    bool event(QEvent* event) override {
+        const bool handled = QDialog::event(event);
+        if (event->type() == QEvent::LayoutRequest && isVisible()) {
+            const int needed =
+                std::min(heightForWidth(width()), screen()->availableGeometry().height());
+            if (needed > height()) {
+                resize(width(), needed);
+            }
+        }
+        return handled;
+    }
+};
 
 bool Supports(LosslessModels models, FrameGenType type) {
     return type == FrameGenType::Lsfg4 ? models.lsfg4 : models.classic;
@@ -440,7 +461,7 @@ void Lsfg4Panel::AddToSettings(Spotlight::SettingsPage* page, int category, QWid
 }
 
 void Lsfg4Panel::OpenDialog(QWidget* parent) {
-    QDialog dialog(parent);
+    ModelDialog dialog(parent);
     auto* root = GraphicsPanel::DialogLayout(&dialog, tr("Frame generation"), 520);
     auto* panel = new Lsfg4Panel(&dialog);
     panel->SetRequirements(Settings::values.frame_gen_type.GetValue(),

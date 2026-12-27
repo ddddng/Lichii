@@ -387,6 +387,51 @@ private slots:
         QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::FileTooLarge);
     }
 
+    void Lsfg4DialogStatus_data() {
+        QTest::addColumn<bool>("big_picture");
+        QTest::newRow("desktop") << false;
+        QTest::newRow("controller") << true;
+    }
+
+    void Lsfg4DialogStatus() {
+        QFETCH(bool, big_picture);
+        using namespace Common::FS;
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto original = GetEdenPath(EdenPath::LosslessDir);
+        const bool old_big_picture = Spotlight::IsBigPictureActive();
+        SCOPE_EXIT {
+            SetEdenPath(EdenPath::LosslessDir, original);
+            Spotlight::SetBigPictureActive(old_big_picture);
+        };
+        SetEdenPath(EdenPath::LosslessDir, QDir(temp.path()).filesystemPath());
+        Spotlight::SetBigPictureActive(big_picture);
+        const auto path = QFileInfo(VideoCore::FrameGen::GetLosslessDllPath()).filePath();
+        QLockFile other_import(path + QStringLiteral(".lock"));
+        QVERIFY(other_import.tryLock());
+        QWidget parent;
+        QTimer::singleShot(0, &parent, [&] {
+            auto* dialog = parent.findChild<QDialog*>();
+            QVERIFY(dialog);
+            SCOPE_EXIT {
+                dialog->reject();
+            };
+            auto* notice = dialog->findChild<QWidget*>(QStringLiteral("graphicsPanelNotice"));
+            QVERIFY(notice && notice->isVisible());
+            for (auto* label : notice->findChildren<QLabel*>()) {
+                if (label->wordWrap()) {
+                    label->setText(
+                        QStringLiteral("An import failed. Please try again. ").repeated(12));
+                    const int needed = label->heightForWidth(label->width());
+                    QTRY_VERIFY_WITH_TIMEOUT(label->height() >= needed, 250);
+                    return;
+                }
+            }
+            QFAIL("Missing status text");
+        });
+        Lsfg4Panel::OpenDialog(&parent);
+    }
+
     void Lsfg4Import_data() {
         QTest::addColumn<bool>("per_game");
         QTest::newRow("global") << false;

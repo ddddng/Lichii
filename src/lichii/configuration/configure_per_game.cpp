@@ -944,7 +944,8 @@ void ConfigurePerGame::BuildSettings() {
          graphics_chip},
         {tr("Frame generation"),
          {},
-         {row("frame_gen", tr("Frame generation"), tr("Adds frames between rendered frames")),
+         {row("frame_gen", tr("Frame generation"),
+              tr("Smoother motion, but controls may feel slower")),
           row(">frame_gen_type", tr("Type")),
 #ifdef HAS_LSFG4
           QStringLiteral("lsfg4_model"),

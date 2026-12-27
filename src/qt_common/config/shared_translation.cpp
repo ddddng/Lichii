@@ -324,7 +324,8 @@ std::unique_ptr<TranslationMap> InitializeTranslations(QObject* parent) {
     INSERT(Settings, bg_blue, QString(), QString());
 
     INSERT(Settings, frame_gen, tr("Enable Frame Generation"),
-           tr("Generates intermediate frames for smoother motion. Requires Vulkan.\n"
+           tr("Adds frames for smoother motion. This does not speed up the game and can delay "
+              "your inputs. Requires Vulkan.\n"
               "Optical Flow Interpolation is built in. For LSFG, import Lossless.dll in Graphics. "
               "If there is no import button, put the file in the user directory's lossless folder."));
     INSERT(Settings, frame_gen_type, tr("Frame Generation Type"),
