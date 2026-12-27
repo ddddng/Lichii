@@ -276,26 +276,27 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format, VkEx
     generated = false;
     const auto blocked = present.TakeBlockedTime();
 
+    const bool enabled = Settings::values.frame_gen.GetValue();
     const Settings::FrameGenType chosen = Settings::values.frame_gen_type.GetValue();
     Settings::FrameGenType type = chosen == Settings::FrameGenType::NvidiaDlssG
                                       ? VideoCore::ActiveFrameGenType(chosen, DlssgBlocked())
                                       : chosen;
     // Like DLSS-G, FlyHigh gives way to Optical Flow while it can't run here.
-    const bool flyhigh_blocked = Settings::values.frame_gen.GetValue() &&
-                                 type == Settings::FrameGenType::FlyHigh &&
+    const bool flyhigh_blocked = enabled && type == Settings::FrameGenType::FlyHigh &&
                                  FlyHighBlocked(frame->color_space);
     if (flyhigh_blocked) {
         type = Settings::FrameGenType::OpticalFlow;
     }
-    if (type == Settings::FrameGenType::Lsfg && !shaders) {
+    const bool use_lsfg = enabled && type == Settings::FrameGenType::Lsfg;
+    if (use_lsfg && !shaders) {
         shaders.emplace(device);
     }
-    const bool unavailable = type == Settings::FrameGenType::Lsfg && !shaders->IsValid();
+    const bool unavailable = use_lsfg && !shaders->IsValid();
     const bool use_flyhigh = type == Settings::FrameGenType::FlyHigh;
 
     const bool nvidia_frame_gen = type == Settings::FrameGenType::NvidiaDlssG;
-    if (unavailable || !Settings::values.frame_gen.GetValue() || nvidia_frame_gen) {
-        if (!Settings::values.frame_gen.GetValue()) {
+    if (!enabled || unavailable || nvidia_frame_gen) {
+        if (!enabled) {
             SetState(VideoCore::FrameGenState::Pending, format);
         } else if (nvidia_frame_gen) {
             SetState(VideoCore::FrameGenState::NvidiaFrameGen, format);
@@ -307,7 +308,7 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format, VkEx
         pacer.Reset();
         lsfg4_failed = false;
         warm_streak = 0;
-        if (unavailable && Settings::values.frame_gen.GetValue()) {
+        if (unavailable) {
             SetState(shaders->IsDeviceSupported() ? VideoCore::FrameGenState::MissingLosslessDll
                                                   : VideoCore::FrameGenState::UnsupportedGpu,
                      format);
