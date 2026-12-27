@@ -106,6 +106,7 @@
 #include "lichii/util/steamgriddb.h"
 #include "lichii/util/util.h"
 #include "qt_common/abstract/frontend.h"
+#include "qt_common/config/shared_translation.h"
 #include "qt_common/config/uisettings.h"
 #include "qt_common/qt_common.h"
 #include "qt_common/util/game.h"
@@ -934,7 +935,9 @@ void ConfigurePerGame::BuildSettings() {
           row("scaling_filter", tr("Scaling filter")),
           row(">fsr_sharpening_slider", tr("RCAS sharpness")),
           row("anti_aliasing", tr("Anti-aliasing")), row("aspect_ratio", tr("Aspect ratio")),
-          row("fullscreen_mode", tr("Fullscreen mode")), row("backend", tr("Graphics API")),
+          row("fullscreen_mode", tr("Fullscreen mode")),
+          row("graphics_path", tr("Graphics path"), ConfigurationShared::GraphicsPathDescription()),
+          row("backend", tr("Graphics API")),
           row("vulkan_device", tr("GPU"))},
          graphics_chip},
         {{},
