@@ -23,6 +23,7 @@ enum class LosslessStatus : u32 {
     MissingShaders,
     TranslationFailed,
     CacheUnusable,
+    FileTooLarge,
 };
 
 using ShaderResources = std::map<u32, std::vector<u8>>;
@@ -54,6 +55,7 @@ struct LosslessModels {
     bool lsfg4{};
     // Older builds require the native FP16 set even before looking up the shader cache.
     bool native_fp16{};
+    bool fp16_only{};
 };
 
 /// Detect both model sets in the exact bytes the importer will save.

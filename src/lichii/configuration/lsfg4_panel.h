@@ -43,6 +43,7 @@ private:
     QString steam_path;
     Settings::FrameGenType selected = Settings::FrameGenType::Lsfg4;
     bool scanning = false;
+    bool rescan = false;
     bool locked = false;
     bool identical = false;
 };

@@ -372,19 +372,19 @@ private slots:
         QFile file(temp.filePath(QStringLiteral("Lossless.dll")));
         const auto path = QFileInfo(file).filesystemFilePath();
         std::vector<u8> bytes;
-        LosslessModels models{true, true, true};
+        LosslessModels models{true, true, true, true};
         QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::NotInstalled);
-        QVERIFY(!models.classic && !models.lsfg4 && !models.native_fp16);
+        QVERIFY(!models.classic && !models.lsfg4 && !models.native_fp16 && !models.fp16_only);
         QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::NotInstalled);
         QVERIFY(file.open(QIODevice::WriteOnly));
         QCOMPARE(file.write("MZ not a model"), 14);
         file.close();
         QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::MissingShaders);
         QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::MissingShaders);
-        QVERIFY(!models.classic && !models.lsfg4 && !models.native_fp16);
-        QVERIFY(file.resize(65 * 1024 * 1024));
-        QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::UnreadableFile);
-        QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::UnreadableFile);
+        QVERIFY(!models.classic && !models.lsfg4 && !models.native_fp16 && !models.fp16_only);
+        QVERIFY(file.resize(129 * 1024 * 1024));
+        QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::FileTooLarge);
+        QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::FileTooLarge);
     }
 
     void Lsfg4Import_data() {
@@ -404,7 +404,9 @@ private slots:
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
         const auto original = GetEdenPath(EdenPath::LosslessDir);
-        const auto dir = QDir(temp.path()).filesystemPath();
+        // Keep the files used by Browse outside the watched model directory.
+        QVERIFY(QDir(temp.path()).mkdir(QStringLiteral("lossless")));
+        const auto dir = QDir(temp.filePath(QStringLiteral("lossless"))).filesystemPath();
         const bool native_disabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
         const bool global = Settings::IsConfiguringGlobal();
         SCOPE_EXIT {
@@ -468,7 +470,7 @@ private slots:
         QVERIFY(!steam->isEnabled());
         std::vector<u8> bytes;
         QCOMPARE(ReadLsfg4Model(GetLosslessDllPath(), bytes), LosslessStatus::Ok);
-        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
+        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 detected")));
         LosslessModels models;
         std::vector<u8> inspected;
         QCOMPARE(ReadLosslessModels(GetLosslessDllPath(), inspected, models), LosslessStatus::Ok);
@@ -478,7 +480,7 @@ private slots:
         auto variant = ShaderVariant::NativeFp16;
         QCOMPARE(LoadShaderModules(variant, modules), LosslessStatus::Ok);
         QCOMPARE(variant, ShaderVariant::ClassicDxbc);
-        QVERIFY(!models.native_fp16);
+        QVERIFY(!models.native_fp16 && !models.fp16_only);
         QCOMPARE(modules.size(), 25U);
         ShaderModules cached;
         variant = ShaderVariant::NativeFp32;
@@ -487,6 +489,15 @@ private slots:
         QVERIFY(modules == cached);
         const QString copy = temp.filePath(QStringLiteral("Manual copy.dll"));
         QVERIFY(QFile::rename(destination, copy));
+        QTRY_VERIFY(steam->isEnabled());
+        // Extra data outside the resources must not apply the 4.0 limit to classic shaders.
+        QFile large(temp.filePath(QStringLiteral("Large.dll")));
+        QVERIFY(QFile::copy(copy, large.fileName()));
+        QVERIFY(large.resize(65 * 1024 * 1024));
+        const auto large_path = QFileInfo(large).filesystemFilePath();
+        QCOMPARE(ReadLsfg4Model(large_path, inspected), LosslessStatus::FileTooLarge);
+        QCOMPARE(ReadLosslessModels(large_path, inspected, models), LosslessStatus::Ok);
+        QVERIFY(models.classic && !models.lsfg4);
         const auto choose = [&](const QString& file, std::function<void()> on_confirm = {}) {
             QTimer::singleShot(0, &page, [file, on_confirm, &page] {
                 auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
@@ -518,11 +529,11 @@ private slots:
         QTRY_VERIFY(browse->isEnabled());
         const auto backup = destination + QStringLiteral(".bak");
         QVERIFY(!QFile::exists(backup));
+        // Another instance can replace the DLL after the scan has already finished.
+        // Leave the panel open without changing any settings.
         QVERIFY(QFile::remove(destination));
-        // A second instance finishes installing the Steam copy while this page stays open.
-        enabled->checkbox->setChecked(false);
-        enabled->checkbox->setChecked(true);
-        QTRY_VERIFY(steam->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(steam->isEnabled(), 3000);
+        QVERIFY(message(QStringLiteral("Found LSFG 3.1 and 4.0")));
         QVERIFY(other_import.tryLock(0));
         steam->click();
         QVERIFY(QFile::copy(copy, destination));
@@ -532,7 +543,7 @@ private slots:
         other_import.unlock();
         QTRY_VERIFY(browse->isEnabled());
         QVERIFY(!steam->isEnabled());
-        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
+        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 detected")));
         QVERIFY(!QFile::exists(backup));
         QVERIFY(QFile::remove(destination));
         // Finish the scan of the empty folder without processing its queued GUI callback.
@@ -546,20 +557,27 @@ private slots:
         other_import.unlock();
         QTRY_VERIFY(browse->isEnabled());
         QVERIFY(!steam->isEnabled());
-        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
+        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 detected")));
         QVERIFY(QFile::remove(destination));
         QVERIFY(QFile::copy(bad.fileName(), destination));
         enabled->checkbox->setChecked(false);
         enabled->checkbox->setChecked(true);
         QTRY_VERIFY(steam->isEnabled());
         bool locked_during_confirmation = false;
+        bool warned_unknown = false;
         QTimer::singleShot(0, &page, [&] {
             locked_during_confirmation = !other_import.tryLock(0) &&
                                          other_import.error() == QLockFile::LockFailedError;
-            QTest::keyClick(QApplication::activeModalWidget(), Qt::Key_Escape);
+            auto* dialog = QApplication::activeModalWidget();
+            QVERIFY(dialog);
+            warned_unknown = std::ranges::any_of(dialog->findChildren<QLabel*>(), [](auto* label) {
+                return label->text().contains(QStringLiteral("could not verify"));
+            });
+            QTest::keyClick(dialog, Qt::Key_Escape);
         });
         steam->click();
         QVERIFY(locked_during_confirmation);
+        QVERIFY(warned_unknown);
         QCOMPARE(QFileInfo(destination).size(), 3);
         QVERIFY(!QFile::exists(backup));
         QVERIFY(other_import.tryLock(0));
@@ -598,7 +616,7 @@ private slots:
         QTRY_VERIFY(browse->isVisible() && browse->isEnabled());
         QVERIFY(!steam->isEnabled());
         QVERIFY(!message(QStringLiteral("Turn HDR off")));
-        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 are ready")));
+        QVERIFY(message(QStringLiteral("LSFG 3.1 and 4.0 detected")));
         // Damage one model in a disposable copy. The other must remain detectable, and
         // choosing the wrong file must never overwrite the shared installation.
         ShaderResources resources;

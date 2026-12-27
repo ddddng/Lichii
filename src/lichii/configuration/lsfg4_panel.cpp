@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QLockFile>
 #include <QSaveFile>
@@ -47,6 +48,7 @@ struct ScanResult {
     LosslessModels available;
     QString source;
     bool found = false;
+    bool too_large = false;
     bool identical = false;
 };
 
@@ -59,9 +61,12 @@ ScanResult FindModel(const QString& destination, FrameGenType selected) {
         result.found = true;
         std::vector<u8> candidate;
         LosslessModels models;
-        if (ReadLosslessModels(QFileInfo(path).filesystemFilePath(), candidate, models) !=
-                LosslessStatus::Ok ||
-            !Supports(models, selected)) {
+        const auto status =
+            ReadLosslessModels(QFileInfo(path).filesystemFilePath(), candidate, models);
+        if (status == LosslessStatus::FileTooLarge) {
+            result.too_large = true;
+        }
+        if (status != LosslessStatus::Ok || !Supports(models, selected)) {
             continue;
         }
         const bool both = models.lsfg4 && models.classic;
@@ -82,6 +87,21 @@ ScanResult FindModel(const QString& destination, FrameGenType selected) {
 Lsfg4Panel::Lsfg4Panel(QWidget* parent)
     : QWidget(parent),
       destination(QFileInfo(VideoCore::FrameGen::GetLosslessDllPath()).filePath()) {
+    // Atomic replacements can preserve size and timestamps and invalidate a file watch.
+    auto* changes = new QFileSystemWatcher({QFileInfo(destination).absolutePath()}, this);
+    // Coalesce lock, backup and commit notifications from one import.
+    auto* refresh = new QTimer(this);
+    refresh->setSingleShot(true);
+    refresh->setInterval(250);
+    connect(changes, &QFileSystemWatcher::directoryChanged, refresh,
+            [refresh] { refresh->start(); });
+    connect(refresh, &QTimer::timeout, this, [this] {
+        if (scanning) {
+            rescan = true;
+        } else if (isVisible()) {
+            Scan();
+        }
+    });
     using Spotlight::PillButton;
     GraphicsPanel::RuntimeCard card(this, tr("Lossless Scaling"),
                                     tr("Import Lossless.dll once. All games share this file."),
@@ -176,6 +196,7 @@ void Lsfg4Panel::Scan() {
         return;
     }
     scanning = true;
+    rescan = false;
     steam->setEnabled(false);
     browse->setEnabled(false);
     status->SetMessage(tr("Checking the installed model and Steam libraries…"));
@@ -187,7 +208,7 @@ void Lsfg4Panel::Scan() {
         watcher->deleteLater();
         scanning = false;
         // A different instance may have completed its import and released the lock by now.
-        if (selected != type || ModelStamp(destination) != stamp) {
+        if (rescan || selected != type || ModelStamp(destination) != stamp) {
             if (isVisible()) {
                 Scan();
             }
@@ -203,19 +224,28 @@ void Lsfg4Panel::Scan() {
         identical = result.identical;
         steam->setEnabled(!locked && !identical);
         browse->setEnabled(!locked);
-        if (result.models.classic && result.models.lsfg4) {
-            status->SetMessage(tr("LSFG 3.1 and 4.0 are ready. No further import needed."),
+        if (result.models.fp16_only && selected == FrameGenType::Lsfg) {
+            status->SetMessage(tr("LSFG 3.1 detected. This file requires a GPU with FP16 support."),
+                               Tone::Warning, destination);
+        } else if (result.models.classic && result.models.lsfg4) {
+            status->SetMessage(tr("LSFG 3.1 and 4.0 detected. No further import needed."),
                                Tone::Ready, destination);
         } else if (Supports(result.models, selected)) {
-            status->SetMessage(result.models.classic ? tr("LSFG 3.1 only. This model is ready.")
-                                                     : tr("LSFG 4.0 only. This model is ready."),
+            status->SetMessage(result.models.classic ? tr("Only LSFG 3.1 detected.")
+                                                     : tr("Only LSFG 4.0 detected."),
                                Tone::Ready, destination);
+        } else if (result.available.fp16_only && selected == FrameGenType::Lsfg) {
+            status->SetMessage(tr("The Steam file requires a GPU with FP16 support for LSFG 3.1."),
+                               Tone::Warning, steam_path);
         } else if (!steam_path.isEmpty()) {
             status->SetMessage(
                 result.available.classic && result.available.lsfg4
                     ? tr("Found LSFG 3.1 and 4.0 in Steam. Import once to use either model.")
                     : tr("Found a compatible Lossless.dll in Steam for the selected model."),
                 Tone::Info, steam_path);
+        } else if (result.installed == LosslessStatus::FileTooLarge || result.too_large) {
+            status->SetMessage(tr("File exceeds the import size limit. See the Graphics guide "
+                                  "for manual LSFG 3.1 setup."), Tone::Warning);
         } else if (result.installed == LosslessStatus::Ok) {
             status->SetMessage(
                 result.models.classic
@@ -245,6 +275,11 @@ void Lsfg4Panel::Import(const QString& path) {
     std::vector<u8> bytes;
     LosslessModels models;
     const auto result = ReadLosslessModels(QFileInfo(path).filesystemFilePath(), bytes, models);
+    if (result == LosslessStatus::FileTooLarge) {
+        status->SetMessage(tr("File exceeds the import size limit. See the Graphics guide "
+                              "for manual LSFG 3.1 setup."), Tone::Warning);
+        return;
+    }
     if (result != LosslessStatus::Ok) {
         status->SetMessage(result == LosslessStatus::MissingShaders
                                ? tr("This file has no supported LSFG model. Choose "
@@ -288,9 +323,8 @@ void Lsfg4Panel::Import(const QString& path) {
     if (target.exists()) {
         std::vector<u8> existing;
         LosslessModels previous;
-        if (ReadLosslessModels(target.filesystemFilePath(), existing, previous) ==
-                LosslessStatus::Ok &&
-            existing == bytes) {
+        const auto installed = ReadLosslessModels(target.filesystemFilePath(), existing, previous);
+        if (installed == LosslessStatus::Ok && existing == bytes) {
             lock.unlock();
             Scan();
             return;
@@ -298,11 +332,17 @@ void Lsfg4Panel::Import(const QString& path) {
         QString details =
             tr("All games share this file. A backup will be saved in the same folder. "
                "This change takes effect immediately.");
-        if (previous.classic && !models.classic) {
+        if (installed != LosslessStatus::Ok) {
+            details += tr(" Lichii could not verify the installed models. Keep the backup for "
+                          "other games and older builds.");
+        } else if (previous.classic && !models.classic) {
             details += tr(" The replacement removes LSFG 3.1 support.");
         } else if (previous.native_fp16 && !models.native_fp16) {
             details += tr(" Restore the backup to use LSFG 3.1 in older builds or builds "
                           "without LSFG 4.0.");
+        }
+        if (models.fp16_only && !previous.fp16_only) {
+            details += tr(" With this file, LSFG 3.1 requires a GPU with FP16 support.");
         }
         if (previous.lsfg4 && !models.lsfg4) {
             details += tr(" The replacement removes LSFG 4.0 support.");

@@ -7,7 +7,7 @@ Graphical enhancements and visual quality improvments. This doesn't cover textur
 ### LSFG 3.1 and 4.0
 
 In [builds with LSFG 4.0 enabled](../Build.md#optional-lsfg-40-backend), one `Lossless.dll`
-can supply both models. **If both are ready, just switch Type under Frame generation.**
+can supply both models. **If both are detected, just switch Type under Frame generation.**
 Each game keeps its own model selection.
 
 1. Update Lossless Scaling in Steam using the default branch. Stop emulation and select
@@ -19,7 +19,9 @@ Each game keeps its own model selection.
    then use **Browse…** in Lichii to select `Lossless.dll`. You don't need `lsfg-vk.dll`.
 4. Set **Target frame rate** to **0** and start with **Multiplier** at **2×**.
 
-Lichii checks each model separately. If a file contains only one supported model, select
+Lichii checks the file for each model separately. If the panel says 3.1 requires FP16,
+your GPU and Vulkan driver must support shader float16 to use that file for 3.1.
+If a file contains only one supported model, select
 that model or import a compatible copy from Steam. Replacing a shared file can affect
 other games. The confirmation warns if you would lose a model.
 
@@ -27,6 +29,10 @@ Lichii reads the models as data without running the DLL. Importing immediately u
 `lossless/Lossless.dll` in the user directory, even from per-game settings. When you confirm
 a replacement, Lichii saves the previous file beside it as `Lossless.dll.bak` or a numbered
 backup. To restore it, close Lichii and copy the backup back to `Lossless.dll`.
+
+The importer accepts up to 64 MiB for LSFG 4.0 and 128 MiB for LSFG 3.1. To use a larger
+compatible 3.1 file, close Lichii, back up the current DLL and copy the file manually to
+`lossless/Lossless.dll`. The panel cannot verify files over the limit.
 
 Before switching to an older build, back up your settings and keep a copy of the DLL
 that worked there. Older builds and builds compiled without LSFG 4.0 require native

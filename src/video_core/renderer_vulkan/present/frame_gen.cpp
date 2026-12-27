@@ -354,7 +354,8 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format, VkEx
     }
     const auto plan = pacer.Plan(capacity, blocked);
     const auto available = GenerationsWithoutWaiting(plan.generations, present.FreeFrames());
-    if (!HasBackend() || built_type != type || changed || FlyHighSettingsChanged()) {
+    const bool backend_changed = built_type != type;
+    if (!HasBackend() || backend_changed || changed || FlyHighSettingsChanged()) {
         Rebuild(device, extent, format, flow_scale, type, multiplier);
         if (type == Settings::FrameGenType::Lsfg4 && lsfg4_failed) {
             // Re-enter through the normal Optical Flow surface check on the next frame.
@@ -370,7 +371,7 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format, VkEx
     SetState(flyhigh_blocked  ? VideoCore::FrameGenState::MissingFlyHigh
              : lsfg4_fallback ? VideoCore::FrameGenState::Lsfg4Fallback
                               : VideoCore::FrameGenState::Running,
-             format);
+             format, backend_changed);
 
     const u64 count = frame_count++;
     last_count = count;
@@ -442,8 +443,8 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format, VkEx
     }
 }
 
-void FrameGen::SetState(VideoCore::FrameGenState new_state, VkFormat format) {
-    if (state.exchange(new_state, std::memory_order_relaxed) == new_state) {
+void FrameGen::SetState(VideoCore::FrameGenState new_state, VkFormat format, bool backend_changed) {
+    if (state.exchange(new_state, std::memory_order_relaxed) == new_state && !backend_changed) {
         return;
     }
     switch (new_state) {

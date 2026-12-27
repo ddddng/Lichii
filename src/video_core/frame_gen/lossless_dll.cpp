@@ -435,7 +435,7 @@ constexpr u32 ShaderOffset(ShaderVariant variant) {
 
     const u64 length = file.GetSize();
     if (length > limit) {
-        return LosslessStatus::UnreadableFile;
+        return LosslessStatus::FileTooLarge;
     }
     out_image.resize(static_cast<size_t>(length));
     if (out_image.empty() || file.Read(out_image) != out_image.size()) {
@@ -514,7 +514,10 @@ std::filesystem::path GetLosslessDllPath() {
 LosslessStatus ReadLosslessModels(const std::filesystem::path& path, std::vector<u8>& image,
                                   LosslessModels& models) {
     models = {};
-    const auto result = ReadImageFile(path, image, ff4::maxFileBytes);
+    // Classic DLLs do not have the 4.0 size restriction. Bound each of the two buffers
+    // the importer may hold while comparing a Steam candidate with the installed file.
+    constexpr u64 max_import_bytes = 128 * 1024 * 1024;
+    const auto result = ReadImageFile(path, image, max_import_bytes);
     if (result != LosslessStatus::Ok) {
         return result;
     }
@@ -522,7 +525,13 @@ LosslessStatus ReadLosslessModels(const std::filesystem::path& path, std::vector
     auto variant = ShaderVariant::NativeFp16;
     models.classic = ParseShaderSpans(image, spans, &variant) == LosslessStatus::Ok;
     models.native_fp16 = models.classic && variant == ShaderVariant::NativeFp16;
-    models.lsfg4 = ff4::accepts(image);
+    // A GPU without FP16 requests native FP32 and can fall back to verified DXBC.
+    models.fp16_only = models.native_fp16 &&
+                       !HasNativeShaders(spans, ShaderVariant::NativeFp32) && !HasClassicDxbc(spans);
+    models.lsfg4 = image.size() <= ff4::maxFileBytes && ff4::accepts(image);
+    if (!models.classic && image.size() > ff4::maxFileBytes) {
+        return LosslessStatus::FileTooLarge;
+    }
     return models.classic || models.lsfg4 ? LosslessStatus::Ok : LosslessStatus::MissingShaders;
 }
 

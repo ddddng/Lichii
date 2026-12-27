@@ -60,8 +60,8 @@ private:
     [[nodiscard]] bool HasFlyHigh() const;
     [[nodiscard]] bool FlyHighSettingsChanged() const;
     [[nodiscard]] bool FlyHighBlocked(VkColorSpaceKHR color_space) const;
-    /// Updates the status bar state and logs each change with its reason.
-    void SetState(VideoCore::FrameGenState new_state, VkFormat format);
+    /// A backend switch can leave the status bar state at Running.
+    void SetState(VideoCore::FrameGenState new_state, VkFormat format, bool backend_changed = false);
     /// Logs every 10 s how many frames were generated, when that changes.
     void LogActivity();
     void DumpDebugImages(u64 count);
