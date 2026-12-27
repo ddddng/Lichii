@@ -38,6 +38,10 @@ class CheckScopeTest(unittest.TestCase):
     def test_a_document_in_the_program_builds(self) -> None:
         self.assertEqual(needed("docs/nx2/bug-report-privacy.md"), {"build"})
 
+    def test_lsfg4_notices_ship_with_the_program(self) -> None:
+        for notice in ("NOTICE.md", "README.md", "third_party/dxbc/LICENSE.md"):
+            self.assertEqual(needed("externals/lsfg4-vk/" + notice), {"build"})
+
     def test_what_the_build_jobs_run_builds(self) -> None:
         for file in (".github/workflows/build-check.yml", "tools/ci/cmake_probe_cache.py",
                      "tools/ci/prune-caches.sh"):

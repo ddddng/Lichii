@@ -129,8 +129,8 @@ endif()
 
 # LSFG 4.0 is an optional desktop backend in addition to the existing frame generators.
 option(ENABLE_LSFG "Enable frame generation (LSFG and Lichii Optical Flow)" ON)
-cmake_dependent_option(ENABLE_LSFG4 "Enable LSFG 4.0 with LSFG4-VK (requires the Vulkan SDK)" OFF
-                       "ENABLE_LSFG;NOT ANDROID;NOT APPLE" OFF)
+cmake_dependent_option(ENABLE_LSFG4 "Enable LSFG 4.0 with LSFG4-VK" OFF
+                       "ENABLE_LSFG;NOT ANDROID;NOT APPLE;NOT LICHII_STATIC_ROOM" OFF)
 
 option(ENABLE_RESHADE "Enable ReShade FX post-processing effects" ON)
 

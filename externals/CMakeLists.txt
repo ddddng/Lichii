@@ -21,16 +21,6 @@ set(BUILD_TESTING OFF)
 # Build only static externals
 set(BUILD_SHARED_LIBS OFF)
 
-if (ENABLE_LSFG4)
-    # Build the runtime only. The user supplies Lossless.dll separately.
-    AddJsonPackage(NAME lsfg4-vk)
-    if (MSVC)
-        # Keep the Vulkan loader optional at application startup (e.g. OpenGL users).
-        target_link_libraries(lsfg4 INTERFACE delayimp)
-        target_link_options(lsfg4 INTERFACE /DELAYLOAD:vulkan-1.dll)
-    endif()
-endif()
-
 # Skip install rules for all externals
 set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL ON)
 
@@ -111,6 +101,10 @@ endif()
 
 # Vulkan stuff
 AddDependentPackages(vulkan-headers vulkan-utility-libraries)
+
+if (ENABLE_LSFG4)
+    add_subdirectory(lsfg4-vk)
+endif()
 
 # frozen
 AddJsonPackage(frozen)

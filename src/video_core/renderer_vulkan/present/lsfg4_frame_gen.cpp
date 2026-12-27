@@ -33,7 +33,7 @@ std::vector<u8> ReadModel() {
     return bytes;
 }
 
-void CheckDevice(const Device& device, VkFormat format) {
+void CheckDevice(const Device& device, const ff4::Device& runtime, VkFormat format) {
     const auto physical = device.GetPhysical();
     const auto families = physical.GetQueueFamilyProperties();
     const auto family = device.GetGraphicsFamily();
@@ -50,7 +50,7 @@ void CheckDevice(const Device& device, VkFormat format) {
         throw std::runtime_error{"LSFG 4.0 needs vulkanMemoryModel enabled on the device"};
     }
     if (!device.IsRobustBufferAccessEnabled() || !device.IsStorageImageExtendedFormatsSupported() ||
-        !ff4::supports(physical)) {
+        !ff4::supports(runtime)) {
         throw std::runtime_error{
             "LSFG 4.0 needs Vulkan 1.1+, robust buffer access, extended storage "
             "image formats and formatless storage image writes"};
@@ -136,7 +136,8 @@ Lsfg4FrameGen::Lsfg4FrameGen(const Device& device, MemoryAllocator& allocator, V
         std::round((std::min)(size.width, size.height) * flow_scale) < 128.0f) {
         throw std::runtime_error{"Unsupported LSFG 4.0 extent, flow scale or multiplier"};
     }
-    CheckDevice(device, format);
+    ff4::Device runtime{device.GetPhysical(), *device.GetLogical(), &device.GetDispatchLoader()};
+    CheckDevice(device, runtime, format);
     const auto model = ReadModel();
 
     // The session keeps its own history. The scheduler orders all transfers and compute
@@ -150,10 +151,9 @@ Lsfg4FrameGen::Lsfg4FrameGen(const Device& device, MemoryAllocator& allocator, V
             allocator, extent, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_STORAGE_BIT));
         images.outputs.push_back(*outputs.back());
     }
-    ff4::Device runtime{device.GetPhysical(), *device.GetLogical()};
     runtime.mixedWeightDots = device.ApiVersion() >= VK_API_VERSION_1_2 &&
                               device.IsHostFloat16Supported() &&
-                              ff4::supportsMixedPrecision(runtime.physical);
+                              ff4::supportsMixedPrecision(runtime);
     session = std::make_unique<ff4::Session>(runtime, ff4::Config{extent, flow_scale, multiplier},
                                              images, model);
     LOG_INFO(Render_Vulkan, "LSFG 4.0 initialized at {}x{}, {}x, scale {:.2f}, {}", extent.width,

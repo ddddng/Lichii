@@ -352,25 +352,27 @@ function(lichii_add_version_info target description file_name)
     target_sources(${target} PRIVATE ${rc})
 endfunction()
 
-function(lichii_add_lsfg4_notices target)
-    if (NOT ENABLE_LSFG4)
-        return()
+if (ENABLE_LSFG4)
+    get_target_property(lsfg4_source lsfg4 SOURCE_DIR)
+    get_target_property(lsfg4_notices lsfg4 LICHII_NOTICES)
+    set(lsfg4_bin "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if (multi_config)
+        string(APPEND lsfg4_bin "/$<CONFIG>")
     endif()
-    # Preserve the relative license links in the runtime's NOTICE.md.
-    get_target_property(LSFG4_SOURCE_DIR lsfg4 SOURCE_DIR)
-    foreach(notice IN ITEMS LICENSE NOTICE.md third_party/dxbc/LICENSE.md third_party/picosha2/LICENSE)
+    add_custom_target(lsfg4_notices)
+    foreach(notice IN LISTS lsfg4_notices)
         get_filename_component(subdir "${notice}" DIRECTORY)
         set(dest "licenses/lsfg4-vk/${subdir}")
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target}>/${dest}"
+        add_custom_command(TARGET lsfg4_notices POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${lsfg4_bin}/${dest}"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${LSFG4_SOURCE_DIR}/${notice}" "$<TARGET_FILE_DIR:${target}>/${dest}"
+                "${lsfg4_source}/${notice}" "${lsfg4_bin}/${dest}"
             VERBATIM)
-        if (UNIX AND (NOT ENABLE_QT OR target STREQUAL "lichii"))
-            install(FILES "${LSFG4_SOURCE_DIR}/${notice}" DESTINATION "share/${dest}")
-        endif()
+        install(FILES "${lsfg4_source}/${notice}" DESTINATION "share/${dest}")
     endforeach()
-endfunction()
+    add_dependencies(lsfg4 lsfg4_notices)
+endif()
 
 if (LICHII_CMD)
     add_subdirectory(lichii_cmd)

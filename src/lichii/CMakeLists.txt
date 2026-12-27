@@ -635,7 +635,6 @@ if (ENABLE_LSFG4)
         configuration/lsfg4_steam.cpp
         configuration/lsfg4_steam.h
     )
-    lichii_add_lsfg4_notices(lichii)
 endif()
 
 if (ENABLE_WEB_SERVICE)

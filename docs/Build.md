@@ -39,9 +39,9 @@ If the configure phase fails, see the `Troubleshooting` section below. Usually, 
 
 ### Optional LSFG 4.0 backend
 
-On Windows or Linux, install the Vulkan SDK (headers and loader library) and configure with
-`-DENABLE_LSFG=ON -DENABLE_LSFG4=ON`. This builds the pinned [LSFG4-VK](https://github.com/AreChen/LSFG4-VK)
-runtime from source. The default build leaves this dependency off. Building and testing the
+On Windows or Linux, configure with `-DENABLE_LSFG=ON -DENABLE_LSFG4=ON`.
+This builds the reviewed [LSFG4-VK source](../externals/lsfg4-vk/README.md) in the repository.
+Official Windows and Linux packages include it. Local builds leave it off by default. Building and testing the
 frame-selection logic does not require a model. For playback, see the
 [graphics guide](user/Graphics.md#lsfg-31-and-40).
 
