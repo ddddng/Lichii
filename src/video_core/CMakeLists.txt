@@ -501,6 +501,9 @@ if (ENABLE_LSFG4)
         renderer_vulkan/present/lsfg4_frame_gen.h
     )
     target_link_libraries(video_core PRIVATE LSFG4::Vulkan)
+    if (LICHII_ENABLE_VTX_HLE)
+        target_compile_definitions(lsfg4 PRIVATE LICHII_ENABLE_VTX_HLE=1)
+    endif()
     target_compile_definitions(video_core PUBLIC HAS_LSFG4)
 endif()
 
