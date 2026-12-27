@@ -300,7 +300,11 @@ void Lsfg4Panel::Import(const QString& path) {
                "This change takes effect immediately.");
         if (previous.classic && !models.classic) {
             details += tr(" The replacement removes LSFG 3.1 support.");
-        } else if (previous.lsfg4 && !models.lsfg4) {
+        } else if (previous.native_fp16 && !models.native_fp16) {
+            details += tr(" Restore the backup to use LSFG 3.1 in older builds or builds "
+                          "without LSFG 4.0.");
+        }
+        if (previous.lsfg4 && !models.lsfg4) {
             details += tr(" The replacement removes LSFG 4.0 support.");
         }
         Spotlight::ConfirmDialog confirm(this, tr("Replace Lossless.dll?"), details, tr("Replace"),

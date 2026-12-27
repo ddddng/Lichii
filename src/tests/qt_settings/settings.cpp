@@ -372,16 +372,16 @@ private slots:
         QFile file(temp.filePath(QStringLiteral("Lossless.dll")));
         const auto path = QFileInfo(file).filesystemFilePath();
         std::vector<u8> bytes;
-        LosslessModels models{true, true};
+        LosslessModels models{true, true, true};
         QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::NotInstalled);
-        QVERIFY(!models.classic && !models.lsfg4);
+        QVERIFY(!models.classic && !models.lsfg4 && !models.native_fp16);
         QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::NotInstalled);
         QVERIFY(file.open(QIODevice::WriteOnly));
         QCOMPARE(file.write("MZ not a model"), 14);
         file.close();
         QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::MissingShaders);
         QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::MissingShaders);
-        QVERIFY(!models.classic && !models.lsfg4);
+        QVERIFY(!models.classic && !models.lsfg4 && !models.native_fp16);
         QVERIFY(file.resize(65 * 1024 * 1024));
         QCOMPARE(ReadLsfg4Model(path, bytes), LosslessStatus::UnreadableFile);
         QCOMPARE(ReadLosslessModels(path, bytes, models), LosslessStatus::UnreadableFile);
@@ -478,6 +478,7 @@ private slots:
         auto variant = ShaderVariant::NativeFp16;
         QCOMPARE(LoadShaderModules(variant, modules), LosslessStatus::Ok);
         QCOMPARE(variant, ShaderVariant::ClassicDxbc);
+        QVERIFY(!models.native_fp16);
         QCOMPARE(modules.size(), 25U);
         ShaderModules cached;
         variant = ShaderVariant::NativeFp32;

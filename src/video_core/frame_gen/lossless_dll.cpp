@@ -519,7 +519,9 @@ LosslessStatus ReadLosslessModels(const std::filesystem::path& path, std::vector
         return result;
     }
     ResourceSpans spans;
-    models.classic = ParseShaderSpans(image, spans) == LosslessStatus::Ok;
+    auto variant = ShaderVariant::NativeFp16;
+    models.classic = ParseShaderSpans(image, spans, &variant) == LosslessStatus::Ok;
+    models.native_fp16 = models.classic && variant == ShaderVariant::NativeFp16;
     models.lsfg4 = ff4::accepts(image);
     return models.classic || models.lsfg4 ? LosslessStatus::Ok : LosslessStatus::MissingShaders;
 }

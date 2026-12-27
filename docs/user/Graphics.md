@@ -28,9 +28,14 @@ Lichii reads the models as data without running the DLL. Importing immediately u
 a replacement, Lichii saves the previous file beside it as `Lossless.dll.bak` or a numbered
 backup. To restore it, close Lichii and copy the backup back to `Lossless.dll`.
 
-Before using a build that predates LSFG 4.0, back up your settings. Older builds may save
-a different frame generator automatically on exit. When you upgrade again, restore your
-settings or select **LSFG 4.0** again.
+Before switching to an older build, back up your settings and keep a copy of the DLL
+that worked there. Older builds and builds compiled without LSFG 4.0 require native
+FP16 shaders for LSFG 3.1. A newer build can also use a Steam DLL without those shaders.
+If 3.1 stops working after a downgrade, close Lichii and restore the compatible DLL
+from the backup above. Restoring settings alone will not restore the model.
+
+Older builds may save a different frame generator automatically on exit. When you
+upgrade again, restore your settings or select **LSFG 4.0** again.
 
 Choose a multiplier that fits your display. For a game running at 30 FPS, try 2× at 60 Hz,
 3× at 90 Hz or 4× at 120 Hz. If the game slows down, lower the multiplier. A fixed multiplier

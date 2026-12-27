@@ -52,6 +52,8 @@ constexpr u32 NATIVE_FP32_OFFSET = 98;
 struct LosslessModels {
     bool classic{};
     bool lsfg4{};
+    // Older builds require the native FP16 set even before looking up the shader cache.
+    bool native_fp16{};
 };
 
 /// Detect both model sets in the exact bytes the importer will save.
