@@ -98,7 +98,6 @@ class GameListPlaceholder;
 
 class QtAmiiboSettingsDialog;
 class QtControllerSelectorDialog;
-class QtProfileSelectionDialog;
 class QtSoftwareKeyboardDialog;
 class QtNXWebEngineView;
 
@@ -245,8 +244,6 @@ signals:
 
     void ErrorDisplayFinished();
 
-    void ProfileSelectorFinishedSelection(std::optional<Common::UUID> uuid);
-
     void SoftwareKeyboardSubmitNormalText(Service::AM::Frontend::SwkbdResult result,
                                           std::u16string submitted_text, bool confirmed);
     void SoftwareKeyboardSubmitInlineText(Service::AM::Frontend::SwkbdReplyType reply_type,
@@ -286,8 +283,6 @@ public slots:
     void SoftwareKeyboardExit();
     void ErrorDisplayDisplayError(QString error_code, QString error_text);
     void ErrorDisplayRequestExit();
-    void ProfileSelectorSelectProfile(const Core::Frontend::ProfileSelectParameters& parameters);
-    void ProfileSelectorRequestExit();
     void WebBrowserOpenWebPage(const std::string& main_url, const std::string& additional_args,
                                bool is_local);
     void WebBrowserRequestExit();
@@ -846,7 +841,6 @@ private:
     // Applets
     QtAmiiboSettingsDialog* cabinet_applet = nullptr;
     QtControllerSelectorDialog* controller_applet = nullptr;
-    QtProfileSelectionDialog* profile_select_applet = nullptr;
     QDialog* error_applet = nullptr;
     QtSoftwareKeyboardDialog* software_keyboard = nullptr;
     QtNXWebEngineView* web_applet = nullptr;
