@@ -3670,10 +3670,14 @@ NativeDrawAction PipelineCache::EvaluatePendingDrawAction(
         native ? mode != NativePendingMode::Wait && regs.zeta_enable != 0 &&
                      regs.depth_test_enable != 0 && has_target_history()
                : regs.zeta_enable != 0;
+    // Super Mario Party Jamboree's vertex allocation passes stretch character meshes for the
+    // session when one is dropped.
+    const bool data_draw =
+        DrawExistsForItsData(regs.rasterize_enable != 0, regs.transform_feedback_enabled != 0);
     // Native draws are judged by the heuristic only when a mode other than Wait is chosen.
     const bool can_discard = CanDiscardPendingDraw(
         native, depth_tested, draw_state.draw_element_count, draw_state.draw_element_count,
-        native && mode != NativePendingMode::Wait);
+        native && mode != NativePendingMode::Wait, data_draw);
     if (!native) {
         return can_discard ? NativeDrawAction::Skip : NativeDrawAction::Wait;
     }
