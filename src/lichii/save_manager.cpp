@@ -1,15 +1,22 @@
 // SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <fmt/format.h>
+
 #include <QDir>
 #include <QPointer>
 
 #include "common/fs/fs.h"
 #include "common/fs/path_util.h"
 #include "common/logging.h"
+#include "core/core.h"
+#include "core/file_sys/control_metadata.h"
+#include "core/file_sys/patch_manager.h"
 #include "frontend_common/data_manager.h"
 #include "lichii/save_manager.h"
 #include "qt_common/config/uisettings.h"
+#include "qt_common/qt_common.h"
+#include "qt_common/util/game.h"
 
 namespace fs = std::filesystem;
 namespace Backups = QtCommon::SaveBackups;
@@ -32,6 +39,59 @@ QString SizeText(u64 bytes) {
 }
 
 } // namespace
+
+SaveState ReadState(const Backups::Folders& folders, Backups::Save save, bool on_disk) {
+    SaveState state{.save = std::move(save)};
+    state.latest = Backups::Latest(folders, state.save.key);
+    state.has_versions = state.latest || !Backups::List(folders, state.save.key).empty();
+    if (!on_disk) {
+        return state;
+    }
+    Backups::Tree tree;
+    state.error = Files::Scan(state.save.path, tree);
+    state.exists = state.error || !tree.IsEmpty();
+    state.size = tree.size;
+    state.files = static_cast<u32>(tree.files.size());
+    state.saved = tree.modified / 1'000'000;
+    state.backed_up =
+        state.exists && !state.error && Backups::IsBackedUp(folders, state.save, tree);
+    return state;
+}
+
+std::vector<SaveState> ReadSaves(const Backups::Folders& folders, const fs::path& save_root,
+                                 const std::string& owner, std::optional<u64> title_id) {
+    const auto wanted = [&](const Backups::SaveKey& key) {
+        return Files::IsGame(key.title_id) && (key.owner == owner || key.IsShared()) &&
+               (!title_id || Files::BaseTitle(key.title_id) == Files::BaseTitle(*title_id));
+    };
+    std::vector<SaveState> states;
+    for (auto& save : Files::FindSaves(save_root)) {
+        if (wanted(save.key)) {
+            states.push_back(ReadState(folders, std::move(save), true));
+        }
+    }
+    for (const auto& key : Backups::Keys(folders)) {
+        const bool known = std::ranges::any_of(
+            states, [&key](const SaveState& state) { return state.save.key == key; });
+        if (known || !wanted(key)) {
+            continue;
+        }
+        const auto path = Files::FindSave(save_root, key);
+        std::error_code ec;
+        auto state = ReadState(folders, {key, path}, fs::exists(path, ec));
+        // A save in the newer layout can have its backups under the id it had before.
+        const auto same = std::ranges::find(
+            states, path, [](const SaveState& other) -> const auto& { return other.save.path; });
+        if (same != states.end() && !same->has_versions) {
+            *same = std::move(state);
+        } else {
+            states.push_back(std::move(state));
+        }
+    }
+    std::erase_if(states,
+                  [](const SaveState& state) { return !state.exists && !state.has_versions; });
+    return states;
+}
 
 SaveManager::SaveManager(QObject* parent) : QObject(parent) {
     instance = this;
@@ -96,9 +156,8 @@ QString SaveManager::Explain(const Backups::Error& error) {
         return tr("The save has a link or a file name that Lichii can't back up: %1")
             .arg(PathText(error.path));
     case Damaged:
-        return error.second == 0 ? tr("This backup is damaged.")
-                                 : tr("This backup is damaged. %1 of its %2 files don't match what "
-                                      "Lichii stored.")
+        return error.second == 0 ? tr("The backup can't be read back.")
+                                 : tr("%1 of %2 files in the backup changed since Lichii made it.")
                                        .arg(error.first)
                                        .arg(error.second);
     case NoSuchVersion:
@@ -156,6 +215,7 @@ QString SaveManager::BeginPlay(u64 title_id) {
         return Explain(error);
     }
     session = std::move(next);
+    emit Changed();
     return {};
 }
 
@@ -180,7 +240,10 @@ void SaveManager::EndPlay() {
             }
             ended.reset();
         },
-        [this, report] { Report(std::move(*report), false); });
+        [this, report] {
+            Report(std::move(*report), false);
+            emit Changed();
+        });
 }
 
 void SaveManager::AbortPlay() {
@@ -193,6 +256,57 @@ void SaveManager::Cancel() {
             pending->Cancel();
         }
     }
+}
+
+bool SaveManager::IsPlaying(std::optional<u64> title_id) const {
+    return session && (!title_id || session->Includes(*title_id));
+}
+
+SaveManager::Game SaveManager::FindGame(u64 title_id) const {
+    if (find_in_library) {
+        if (auto game = find_in_library(title_id)) {
+            return *std::move(game);
+        }
+    }
+    const auto [entry, added] = others.try_emplace(title_id);
+    auto& game = entry->second;
+    if (added) {
+        game.console = title_id >> 56 == 4 ? tr("Switch 2") : tr("Switch 1");
+        const auto artwork = QtCommon::Game::ReadCustomArtwork(title_id);
+        game.icon.loadFromData(artwork.data(), static_cast<uint>(artwork.size()));
+        auto& name = game.name;
+        name = QString::fromStdString(QtCommon::Game::ReadCustomTitle(title_id));
+        if (name.isEmpty()) {
+            const FileSys::PatchManager patch{title_id, QtCommon::system->GetFileSystemController(),
+                                              QtCommon::system->GetContentProvider()};
+            if (const auto control = patch.GetControlMetadata().first) {
+                name = QString::fromStdString(control->GetApplicationName());
+            }
+        }
+        if (name.isEmpty()) {
+            name =
+                tr("Unknown game %1").arg(QString::fromStdString(fmt::format("{:016X}", title_id)));
+        }
+    }
+    return game;
+}
+
+Backups::Error SaveManager::SetBackupFolder(const fs::path& folder) {
+    std::error_code ec;
+    auto& setting = UISettings::values.save_backup_folder;
+    const auto before = setting.GetValue();
+    setting = fs::equivalent(folder, DefaultBackupFolder(), ec)
+                  ? std::string{}
+                  : Common::FS::PathToUTF8String(folder);
+    if (!store_settings || store_settings()) {
+        return {};
+    }
+    // The file still has the old folder. The next time that anything stores the settings must not
+    // bring the new one back.
+    setting = before;
+    static_cast<void>(store_settings());
+    return {Backups::ErrorCode::WriteFailed,
+            Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "qt-config.ini"};
 }
 
 void SaveManager::Run(std::function<void()> work, std::function<void()> done) {
@@ -222,7 +336,7 @@ void SaveManager::Report(Backups::PlayReport report, bool before) {
                   Common::FS::PathToUTF8String(error.path));
     }
     emit PlayBackupFinished(report, before);
-    if (!report.made.empty()) {
-        emit VersionsChanged();
+    if (before && !report.made.empty()) {
+        emit Changed();
     }
 }

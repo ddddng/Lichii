@@ -240,6 +240,30 @@ private slots:
         QCOMPARE(Leftovers(*world), QStringList{});
     }
 
+    void deletedSaveComesBackInItsLayout() {
+        // A game with several programs asks for its own id and opens the newer layout first.
+        const auto user = NativePath(world->saves, PathUsage::Tree) / "user" / "save";
+        const std::vector<std::pair<Files::SaveKey, fs::path>> newer{
+            {{0x0400F2C0115B6000, Mila},
+             user / "account" / "ffeeddccbbaa99887766554433221100" / "0400F2C0115B6000" / "0"},
+            {{0x0400F2C0115B6000, Everyone}, user / "device" / "0400F2C0115B6000" / "0"},
+        };
+        for (const auto& [key, path] : newer) {
+            WriteFile(path / "a", "x");
+            const Backups::Save there{key, Files::FindSave(world->saves, key)};
+            QVERIFY(there.path == path);
+            const auto deleted = Backups::Delete(world->folders, there, Keep);
+            QVERIFY(!deleted.error);
+            QVERIFY(!fs::exists(path));
+            const Backups::Save gone{key, Files::FindSave(world->saves, key)};
+            QVERIFY(gone.path == path);
+            QVERIFY(!Backups::Restore(world->folders, gone, deleted.version->id, Keep).error);
+            QVERIFY(fs::exists(path / "a"));
+        }
+        QVERIFY(world->SaveOf(Mila, 0x0100000000010000).path ==
+                user / "0000000000000000" / Mila / "0100000000010000");
+    }
+
     void failedBackupChangesNothing_data() {
         QTest::addColumn<int>("way");
         QTest::newRow("backup folder missing") << 0;
@@ -667,7 +691,8 @@ private slots:
         QVERIFY(!Backups::Delete(world->folders, save, Keep).error);
         QVERIFY(!fs::exists(save.path));
         fs::create_directories(root / "new place");
-        QVERIFY(!Backups::Move(world->folders, root / "new place", [] {}));
+        QVERIFY(
+            !Backups::Move(world->folders, root / "new place", [] { return Backups::Error{}; }));
         QCOMPARE(Leftovers(*world), QStringList{});
     }
 
@@ -1233,6 +1258,20 @@ private slots:
         QCOMPARE(Files::OwnerOf({0x8899AABBCCDDEEFF, 0x0011223344556677}), Mila);
     }
 
+    void findsBackupsOfSavesThatAreGone() {
+        const auto shared = world->SaveOf(Everyone, 0x0100000000020000);
+        WriteOldSave(save.path);
+        WriteOldSave(shared.path);
+        QVERIFY(!Backups::BackUpChanged(world->folders, shared, Keep).error);
+        QVERIFY(!Backups::Delete(world->folders, save, Keep).error);
+        fs::create_directories(world->folders.backups / "not a title" / Mila);
+        auto keys = Backups::Keys(world->folders);
+        std::ranges::sort(keys, {}, &Files::SaveKey::title_id);
+        QCOMPARE(keys.size(), std::size_t{2});
+        QVERIFY(keys[0] == shared.key);
+        QVERIFY(keys[1] == save.key);
+    }
+
     void emptySavesAreNoProgress() {
         WriteFile(save.path / ".yuzu_save_size", std::string(16, '\0'));
         Files::Tree tree;
@@ -1296,10 +1335,13 @@ private slots:
         fs::create_directories(target.backups);
         QVERIFY(!Backups::BackUp(target, save, "was there").error);
         bool moved = false;
+        std::size_t before = 0;
         QVERIFY(!Backups::Move(world->folders, target.backups, [&] {
             moved = true;
-            QCOMPARE(Backups::List(world->folders, save.key).size(), std::size_t{2});
+            before = Backups::List(world->folders, save.key).size();
+            return Backups::Error{};
         }));
+        QCOMPARE(before, std::size_t{2});
         QVERIFY(moved);
         const auto versions = Backups::List(target, save.key);
         QCOMPARE(versions.size(), std::size_t{3});
@@ -1311,8 +1353,69 @@ private slots:
 
         // A move that fails leaves everything where it was.
         const Backups::Folders gone{world->folders.state, root / "gone"};
-        QVERIFY(Backups::Move(target, gone.backups, [] { QFAIL("moved"); }));
+        moved = false;
+        QVERIFY(Backups::Move(target, gone.backups, [&moved] {
+            moved = true;
+            return Backups::Error{};
+        }));
+        QVERIFY(!moved);
         QCOMPARE(Backups::List(target, save.key).size(), versions.size() + 0);
+    }
+
+    void moveKeepsTheOldFolderIfTheNewOneCantBeRemembered() {
+        WriteOldSave(save.path);
+        QVERIFY(!Backups::BackUp(world->folders, save, "named").error);
+        const Backups::Folders target{world->folders.state, root / "new place"};
+        fs::create_directories(target.backups);
+        const auto before = Read(world->folders.backups);
+        const auto error = Backups::Move(world->folders, target.backups, [&] {
+            return Backups::Error{ErrorCode::WriteFailed, root / "qt-config.ini"};
+        });
+        QVERIFY(error.code == ErrorCode::WriteFailed);
+        QVERIFY(error.path == root / "qt-config.ini");
+        QVERIFY(Read(world->folders.backups) == before);
+        QVERIFY(Backups::List(target, save.key).empty());
+    }
+
+    void knowsWhetherASaveIsBackedUp() {
+        const auto backed_up = [this] {
+            Backups::Tree tree;
+            return !Files::Scan(save.path, tree) && Backups::IsBackedUp(world->folders, save, tree);
+        };
+        const auto file = save.path / "slot_00" / "caption.jpg";
+        WriteOldSave(save.path);
+        QVERIFY(!backed_up());
+        const auto first = Backups::BackUp(world->folders, save, "first").version->id;
+        QVERIFY(backed_up());
+
+        // The same number of files, the same size and the same last date.
+        fs::rename(file, save.path / "slot_00" / "other.jpg");
+        QVERIFY(!backed_up());
+        fs::rename(save.path / "slot_00" / "other.jpg", file);
+        QVERIFY(backed_up());
+
+        fs::remove(save.path / "empty folder");
+        QVERIFY(!backed_up());
+        fs::create_directories(save.path / "empty folder");
+        QVERIFY(backed_up());
+
+        // Other dates alone make no other save.
+        const auto date = fs::last_write_time(file);
+        fs::last_write_time(file, date + std::chrono::hours(1));
+        QVERIFY(backed_up());
+        WriteFile(file, "OLD picture");
+        fs::last_write_time(file, date + std::chrono::hours(1));
+        QVERIFY(!backed_up());
+
+        // A version that can't be read doesn't count.
+        const auto second = Backups::BackUp(world->folders, save, "second").version->id;
+        QVERIFY(backed_up());
+        fs::resize_file(Archive(second), 10);
+        QVERIFY(!backed_up());
+        WriteFile(file, "old picture");
+        QVERIFY(backed_up());
+        fs::resize_file(Archive(first), 10);
+        QVERIFY(!backed_up());
     }
 
     void versionsStayAsTheyAreDuringAMove() {
@@ -1327,6 +1430,7 @@ private slots:
             change = Backups::Change(world->folders, save.key, id, "pinned", true).code;
             remove = Backups::Remove(world->folders, save, id).code;
             free_up = Backups::FreeUp(world->folders).code;
+            return Backups::Error{};
         }));
         QVERIFY(change == ErrorCode::Busy);
         QVERIFY(remove == ErrorCode::Busy);
@@ -1381,7 +1485,10 @@ private slots:
             bool moved = false;
             Files::SetSyncHookForTest(
                 [&](const fs::path&, bool) { return syncs++ == failing ? EIO : 0; });
-            const auto error = Backups::Move(world->folders, target.backups, [&] { moved = true; });
+            const auto error = Backups::Move(world->folders, target.backups, [&] {
+                moved = true;
+                return Backups::Error{};
+            });
             Files::SetSyncHookForTest({});
             QCOMPARE(moved, !error);
             QCOMPARE(fs::exists(Archive(id)), !moved);
