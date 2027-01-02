@@ -1012,6 +1012,7 @@ target_compile_definitions(shader_translation_tests PRIVATE
 target_sources(shader_translation_tests PRIVATE video_core/isberd_unhandled_fields.cpp)
 target_sources(shader_translation_tests PRIVATE video_core/integer_target_alpha_test.cpp)
 add_test(NAME shader_translation_tests COMMAND shader_translation_tests)
+target_sources(shader_translation_tests PRIVATE video_core/stage_misuse_refusal.cpp)
 
 if (TARGET vtx_shader_recompiler)
     add_executable(vtx_shader_tests video_core/vtx_input_bounds.cpp
